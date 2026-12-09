@@ -332,7 +332,7 @@ const fr: Messages = {
     ],
     consentCheckbox: "J'accepte que l'empreinte de mon visage soit gardée pour cet usage uniquement.",
     startEnroll: 'Commencer',
-    enrollInstructions: "Suivez les consignes sous l'image : tournez la tête, clignez des yeux. Une empreinte est prise à chaque position.",
+    enrollInstructions: "Suivez les consignes sous l'image : regardez devant vous, puis tournez la tête à droite et à gauche. Une empreinte est prise à chaque position.",
     verifyInstructions: "Suivez la consigne sous l'image, puis regardez la caméra.",
     loadingModels: 'Chargement de la reconnaissance faciale…',
     loadingModelsHint: 'Quelques secondes la première fois.',

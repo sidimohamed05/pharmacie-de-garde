@@ -11,7 +11,8 @@ export const TRACKING_INPUT_WIDTH = 320
  * "the user turned to their own right". Flip to -1 if the test shows it reversed.
  */
 export const YAW_RIGHT_SIGN = 1
-export const YAW_TURN_DEG = 20
+// 15° (was 20°): phones held at arm's length gave smaller measured turns.
+export const YAW_TURN_DEG = 15
 export const YAW_CENTER_DEG = 8
 
 // faceres (embedding) is loaded at start but only run on demand.
@@ -50,10 +51,13 @@ export const EMBEDDING_CONFIG: Partial<Config> = {
   face: { description: { enabled: true } },
 }
 
-export async function createHuman(): Promise<{ human: Human; loadMs: number }> {
+export type FaceBackend = 'webgl' | 'humangl' | 'wasm' | 'cpu'
+
+/** `backend` overrides the default (for diagnosis, e.g. ?backend=humangl). */
+export async function createHuman(backend?: FaceBackend): Promise<{ human: Human; loadMs: number }> {
   const start = performance.now()
   const { Human } = await import('@vladmandic/human')
-  const human = new Human(HUMAN_CONFIG)
+  const human = new Human({ ...HUMAN_CONFIG, ...(backend ? { backend } : {}) })
   await human.load()
   await human.warmup()
   return { human, loadMs: performance.now() - start }

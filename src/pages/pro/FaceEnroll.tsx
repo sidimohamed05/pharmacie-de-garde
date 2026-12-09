@@ -1,8 +1,9 @@
 import { CircleCheck, LoaderCircle, ScanFace, ShieldCheck, Trash2 } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
-import { Link } from 'react-router'
+import { Link, useSearchParams } from 'react-router'
 import { Alert, Button } from '../../components/Form'
 import { FaceCamera } from '../../face/FaceCamera'
+import { FaceDebugPanel } from '../../face/FaceDebugPanel'
 import { useFaceSession } from '../../face/useFaceSession'
 import { useI18n } from '../../i18n/context'
 import { supabase } from '../../lib/supabase'
@@ -16,6 +17,7 @@ const linkClass = 'text-sm text-primary underline underline-offset-2'
 function Camera({ onDone, onCancel }: { onDone: (embeddings: number[][]) => void; onCancel: () => void }) {
   const { t } = useI18n()
   const { videoRef, canvasRef, view, start, cancel } = useFaceSession('enroll', onDone)
+  const [params] = useSearchParams()
 
   useEffect(() => {
     void start()
@@ -24,6 +26,7 @@ function Camera({ onDone, onCancel }: { onDone: (embeddings: number[][]) => void
   return (
     <section className="flex flex-col gap-3">
       <FaceCamera videoRef={videoRef} canvasRef={canvasRef} view={view} />
+      {params.get('debug') === '1' && <FaceDebugPanel debug={view.debug} />}
       {view.error && (
         <Alert kind="error">{view.error === 'camera' ? t.presence.cameraError : t.presence.modelsError}</Alert>
       )}

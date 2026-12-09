@@ -50,10 +50,14 @@ export function FaceCamera({
 
   return (
     <div className="overflow-hidden rounded-lg border border-line bg-surface">
-      <div className="relative aspect-[4/3] bg-fg">
+      {/* The frame follows the stream's own shape (tall in portrait), so nothing is cropped away. */}
+      <div
+        className="relative mx-auto max-h-[60dvh] w-full bg-fg"
+        style={{ aspectRatio: view.aspect > 0 ? String(view.aspect) : '3 / 4' }}
+      >
         {/* Mirrored like a selfie; video and canvas share the same transform. */}
-        <video ref={videoRef} playsInline muted className="absolute inset-0 h-full w-full -scale-x-100 object-cover" />
-        <canvas ref={canvasRef} className="absolute inset-0 h-full w-full -scale-x-100 object-cover" />
+        <video ref={videoRef} playsInline muted className="absolute inset-0 h-full w-full -scale-x-100 object-contain" />
+        <canvas ref={canvasRef} className="absolute inset-0 h-full w-full -scale-x-100 object-contain" />
       </div>
       <div className="flex min-h-20 items-center gap-3 border-t border-line px-4 py-3" role="status" aria-live="polite">
         {icon && <icon.Icon size={32} strokeWidth={2} aria-hidden="true" className={`shrink-0 ${icon.className}`} />}

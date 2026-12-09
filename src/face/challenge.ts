@@ -4,10 +4,11 @@ export type Challenge = 'right' | 'left' | 'blink' | 'look'
 
 const POOL: Challenge[] = ['right', 'left', 'blink', 'look']
 export const CHALLENGE_COUNT = 3
-export const CHALLENGE_TIMEOUT_MS = 5000
+// 8 s (was 5 s) and 2 frames (was 3): phones analyse fewer frames per second.
+export const CHALLENGE_TIMEOUT_MS = 8000
 export const RETRY_DELAY_MS = 1500
 /** Consecutive frames the pose must hold (blink counts once). */
-export const HOLD_FRAMES = 3
+export const HOLD_FRAMES = 2
 
 /** Random sequence of distinct challenges. */
 export function randomSequence(count = CHALLENGE_COUNT): Challenge[] {

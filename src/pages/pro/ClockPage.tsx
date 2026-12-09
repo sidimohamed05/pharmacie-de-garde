@@ -1,11 +1,12 @@
 import { CircleCheck, CircleX, LoaderCircle, LocateFixed, TriangleAlert } from 'lucide-react'
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
-import { Link } from 'react-router'
+import { Link, useSearchParams } from 'react-router'
 import { useAuth } from '../../auth/context'
 import { Alert, Button } from '../../components/Form'
 import { Distance, TimeOfDay } from '../../components/Numbers'
 import { Template } from '../../components/Template'
 import { FaceCamera } from '../../face/FaceCamera'
+import { FaceDebugPanel } from '../../face/FaceDebugPanel'
 import { useFaceSession } from '../../face/useFaceSession'
 import { useI18n } from '../../i18n/context'
 import { distanceMeters, type LatLng } from '../../lib/geo'
@@ -29,12 +30,14 @@ const linkClass = 'text-sm text-primary underline underline-offset-2'
 function VerifyCamera({ onDone }: { onDone: (embedding: number[]) => void }) {
   const { t } = useI18n()
   const { videoRef, canvasRef, view, start } = useFaceSession('verify', (list) => onDone(list[0]))
+  const [params] = useSearchParams()
   useEffect(() => {
     void start()
   }, [start])
   return (
     <div className="flex flex-col gap-3">
       <FaceCamera videoRef={videoRef} canvasRef={canvasRef} view={view} />
+      {params.get('debug') === '1' && <FaceDebugPanel debug={view.debug} />}
       {view.error && (
         <>
           <Alert kind="error">{view.error === 'camera' ? t.presence.cameraError : t.presence.modelsError}</Alert>

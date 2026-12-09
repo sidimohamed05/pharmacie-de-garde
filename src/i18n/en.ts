@@ -332,7 +332,7 @@ const en: Messages = {
     ],
     consentCheckbox: 'I agree that my face fingerprint is kept for this purpose only.',
     startEnroll: 'Start',
-    enrollInstructions: 'Follow the instructions under the image: turn your head, blink. A fingerprint is taken at each position.',
+    enrollInstructions: 'Follow the instructions under the image: look straight ahead, then turn your head right and left. A fingerprint is taken at each position.',
     verifyInstructions: 'Follow the instruction under the image, then look at the camera.',
     loadingModels: 'Loading face recognition…',
     loadingModelsHint: 'This takes a few seconds the first time.',

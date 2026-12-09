@@ -1,9 +1,9 @@
-import type { Human } from '@vladmandic/human'
+import type { Config, Human } from '@vladmandic/human'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useI18n, type Lang } from '../i18n/context'
 import { playCue, preloadCues } from '../lib/audio'
 import { CHALLENGE_TIMEOUT_MS, RETRY_DELAY_MS, framesNeeded, isMet, randomSequence, type Challenge } from './challenge'
-import { EMBEDDING_CONFIG, TRACKING_CONFIG, YAW_CENTER_DEG, createHuman, eyeOpenness, yawDegrees } from './face'
+import { EMBEDDING_CONFIG, TRACKING_CONFIG, YAW_CENTER_DEG, createHuman, eyeOpenness, yawDegrees, type FaceBackend } from './face'
 
 // Blink = eyes drop below CLOSE x baseline, then reopen above OPEN x baseline (values from the lab).
 const CLOSE_FACTOR = 0.55
@@ -11,14 +11,39 @@ const OPEN_FACTOR = 0.8
 const UI_REFRESH_MS = 200
 /** Verify mode: after the challenge, the face must be roughly frontal for the embedding. */
 const FRONTAL_MAX_YAW = YAW_CENTER_DEG * 2
+/**
+ * Tracking frames are downscaled so that their SHORTER side is this many pixels.
+ * (A fixed 320 px width made a portrait phone frame, or a far face, too small for the mesh.)
+ */
+const TRACKING_SHORT_SIDE = 360
 
 /**
- * enroll: look / right / left in random order with a blink somewhere, one reference per head pose.
- * verify: one random challenge, then one frontal embedding.
+ * enroll: look / right / left in random order, one reference per head pose (no blink: optional).
+ * verify: one random challenge (blink included), then one frontal embedding.
  */
 export type FaceMode = 'enroll' | 'verify'
 
 export type FacePhase = 'idle' | 'loading' | 'challenge' | 'capturing' | 'done' | 'error'
+
+/** Live numbers for the ?debug=1 panel. */
+export type FaceDebug = {
+  backend: string
+  fps: number
+  detectMs: number
+  video: [number, number]
+  input: [number, number]
+  faceFound: boolean
+  faceScore: number | null
+  meshPoints: number
+  yaw: number | null
+  openness: number | null
+  baseline: number | null
+  blinks: number
+  status: string
+  challenge: string
+  holdFrames: number
+  lastError: string | null
+}
 
 export type FaceView = {
   phase: FacePhase
@@ -29,12 +54,18 @@ export type FaceView = {
   secondsLeft: number
   failed: boolean
   faceFound: boolean
+  /** Width / height of the camera stream (portrait on phones), 0 until known. */
+  aspect: number
+  debug: FaceDebug | null
 }
 
 // Models are loaded once per page session and shared by every screen.
 let humanPromise: Promise<Human> | null = null
-function loadHuman(): Promise<Human> {
-  humanPromise ??= createHuman()
+let humanBackend: FaceBackend | undefined
+function loadHuman(backend?: FaceBackend): Promise<Human> {
+  if (humanPromise && backend !== humanBackend) humanPromise = null
+  humanBackend = backend
+  humanPromise ??= createHuman(backend)
     .then(({ human }) => human)
     .catch((error) => {
       humanPromise = null
@@ -43,10 +74,14 @@ function loadHuman(): Promise<Human> {
   return humanPromise
 }
 
+/** ?backend=webgl|humangl|wasm|cpu, for diagnosis on a device. */
+function backendFromUrl(): FaceBackend | undefined {
+  const value = new URLSearchParams(window.location.search).get('backend')
+  return value === 'webgl' || value === 'humangl' || value === 'wasm' || value === 'cpu' ? value : undefined
+}
+
 function enrollSequence(): Challenge[] {
-  const poses = randomSequence(4).filter((c) => c !== 'blink') // look, right, left (shuffled)
-  const at = Math.floor(Math.random() * (poses.length + 1))
-  return [...poses.slice(0, at), 'blink', ...poses.slice(at)]
+  return randomSequence(4).filter((c) => c !== 'blink') // look, right, left (shuffled)
 }
 
 type Run = {
@@ -61,8 +96,8 @@ type Run = {
 
 function drawBox(canvas: HTMLCanvasElement | null, video: HTMLVideoElement | null, boxRaw: [number, number, number, number] | null) {
   if (!canvas || !video) return
-  canvas.width = video.videoWidth
-  canvas.height = video.videoHeight
+  if (canvas.width !== video.videoWidth) canvas.width = video.videoWidth
+  if (canvas.height !== video.videoHeight) canvas.height = video.videoHeight
   const ctx = canvas.getContext('2d')
   if (!ctx) return
   ctx.clearRect(0, 0, canvas.width, canvas.height)
@@ -83,6 +118,12 @@ const INITIAL_VIEW: FaceView = {
   secondsLeft: 0,
   failed: false,
   faceFound: false,
+  aspect: 0,
+  debug: null,
+}
+
+function errorText(error: unknown): string {
+  return error instanceof Error ? `${error.name}: ${error.message}` : String(error)
 }
 
 /** Camera + liveness challenge + embeddings, with voice cues. The video is mirrored by the view. */
@@ -114,18 +155,23 @@ export function useFaceSession(mode: FaceMode, onDone: (embeddings: number[][]) 
   useEffect(() => stop, [stop])
 
   const start = useCallback(async () => {
+    stop()
     setView({ ...INITIAL_VIEW, phase: 'loading' })
     let human: Human
     try {
-      human = await loadHuman()
+      human = await loadHuman(backendFromUrl())
     } catch (error) {
       console.error('[face] models', error)
-      setView({ ...INITIAL_VIEW, phase: 'error', error: 'models' })
+      setView({ ...INITIAL_VIEW, phase: 'error', error: 'models', debug: { ...emptyDebug(), lastError: errorText(error) } })
       return
     }
+    let videoW = 0
+    let videoH = 0
     try {
+      // No width/height constraints: each phone picks its natural front-camera size,
+      // in the orientation the phone is held (portrait gives a tall stream).
       const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } },
+        video: { facingMode: 'user', width: { ideal: 640 } },
         audio: false,
       })
       const video = videoRef.current
@@ -135,17 +181,33 @@ export function useFaceSession(mode: FaceMode, onDone: (embeddings: number[][]) 
       }
       video.srcObject = stream
       await video.play()
+      videoW = video.videoWidth
+      videoH = video.videoHeight
     } catch (error) {
       console.error('[face] camera', error)
-      setView({ ...INITIAL_VIEW, phase: 'error', error: 'camera' })
+      setView({ ...INITIAL_VIEW, phase: 'error', error: 'camera', debug: { ...emptyDebug(), lastError: errorText(error) } })
       return
     }
 
     runningRef.current = true
+    const backend = human.tf.getBackend()
     const blink = { closed: false, baseline: null as number | null, count: 0 }
     const embeddings: number[][] = []
     let wantEmbedding = 0 // pending captures, run on the next full-resolution frame
     let lastUi = 0
+    let frames = 0
+    let windowStart = performance.now()
+    let fps = 0
+    let detectMs = 0
+    let lastError: string | null = null
+
+    const trackingConfig = (): Partial<Config> => {
+      const w = videoRef.current?.videoWidth || videoW
+      const h = videoRef.current?.videoHeight || videoH
+      const short = Math.min(w, h) || TRACKING_SHORT_SIDE
+      const width = short <= TRACKING_SHORT_SIDE ? 0 : Math.round((w * TRACKING_SHORT_SIDE) / short)
+      return { ...TRACKING_CONFIG, filter: { width, height: 0 } }
+    }
 
     const newRun = (now: number): Run => {
       const sequence = mode === 'enroll' ? enrollSequence() : randomSequence(1)
@@ -158,9 +220,21 @@ export function useFaceSession(mode: FaceMode, onDone: (embeddings: number[][]) 
 
     while (runningRef.current) {
       const capture = wantEmbedding > 0
-      const result = await human.detect(videoRef.current!, capture ? EMBEDDING_CONFIG : TRACKING_CONFIG)
+      const t0 = performance.now()
+      let face: Awaited<ReturnType<Human['detect']>>['face'][number] | undefined
+      let input: [number, number] = [0, 0]
+      try {
+        const result = await human.detect(videoRef.current!, capture ? EMBEDDING_CONFIG : trackingConfig())
+        face = result.face[0]
+        input = [result.width, result.height]
+        if (result.error) lastError = result.error
+      } catch (error) {
+        lastError = errorText(error)
+        console.error('[face] detect', error)
+      }
       if (!runningRef.current) break
-      const face = result.face[0]
+      const elapsed = performance.now() - t0
+      if (!capture) detectMs = detectMs ? detectMs * 0.9 + elapsed * 0.1 : elapsed
       drawBox(canvasRef.current, videoRef.current, face ? face.boxRaw : null)
 
       if (capture && face?.embedding?.length) {
@@ -190,7 +264,7 @@ export function useFaceSession(mode: FaceMode, onDone: (embeddings: number[][]) 
         const blinked = blink.count > run.blinksAtStart
         run.holdFrames = face && isMet(current, yaw, blinked) ? run.holdFrames + 1 : 0
         if (run.holdFrames >= framesNeeded(current)) {
-          // Enrollment keeps one reference per head pose (never on blink: eyes may be closed).
+          // Enrollment keeps one reference per head pose.
           if (mode === 'enroll' && current !== 'blink') wantEmbedding++
           run.index++
           if (run.index >= run.sequence.length) {
@@ -225,8 +299,18 @@ export function useFaceSession(mode: FaceMode, onDone: (embeddings: number[][]) 
         return
       }
 
+      frames++
+      if (now - windowStart >= 1000) {
+        fps = (frames * 1000) / (now - windowStart)
+        frames = 0
+        windowStart = now
+      }
+
       if (now - lastUi >= UI_REFRESH_MS) {
         lastUi = now
+        const video = videoRef.current
+        const vw = video?.videoWidth ?? 0
+        const vh = video?.videoHeight ?? 0
         setView({
           phase: run.status === 'capturing' ? 'capturing' : 'challenge',
           error: null,
@@ -236,6 +320,25 @@ export function useFaceSession(mode: FaceMode, onDone: (embeddings: number[][]) 
           secondsLeft: run.status === 'running' ? Math.max(0, (CHALLENGE_TIMEOUT_MS - (now - run.startedAt)) / 1000) : 0,
           failed: run.status === 'failed',
           faceFound: Boolean(face),
+          aspect: vw && vh ? vw / vh : 0,
+          debug: {
+            backend,
+            fps,
+            detectMs,
+            video: [vw, vh],
+            input,
+            faceFound: Boolean(face),
+            faceScore: face ? face.faceScore ?? face.score : null,
+            meshPoints: face?.mesh?.length ?? 0,
+            yaw,
+            openness,
+            baseline: blink.baseline,
+            blinks: blink.count,
+            status: run.status,
+            challenge: run.status === 'running' ? `${run.sequence[run.index]} (${run.index + 1}/${run.sequence.length})` : '—',
+            holdFrames: run.holdFrames,
+            lastError,
+          },
         })
       }
       await new Promise(requestAnimationFrame)
@@ -249,4 +352,25 @@ export function useFaceSession(mode: FaceMode, onDone: (embeddings: number[][]) 
   }, [stop])
 
   return { videoRef, canvasRef, view, start, cancel }
+}
+
+function emptyDebug(): FaceDebug {
+  return {
+    backend: '—',
+    fps: 0,
+    detectMs: 0,
+    video: [0, 0],
+    input: [0, 0],
+    faceFound: false,
+    faceScore: null,
+    meshPoints: 0,
+    yaw: null,
+    openness: null,
+    baseline: null,
+    blinks: 0,
+    status: '—',
+    challenge: '—',
+    holdFrames: 0,
+    lastError: null,
+  }
 }
