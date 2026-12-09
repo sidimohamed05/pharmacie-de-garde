@@ -1,5 +1,4 @@
 import { useState, type ReactNode } from 'react'
-import { LanguageSwitcher } from '../components/LanguageSwitcher'
 import { Distance, Money, Phone, TimeRange } from '../components/Numbers'
 import { StatusBadge } from '../components/StatusBadge'
 import { useI18n } from '../i18n/context'
@@ -21,19 +20,13 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   )
 }
 
-export function DesignDemo() {
+export default function DesignDemo() {
   const { t } = useI18n()
   const [tokens] = useState(readTokenValues)
 
   return (
     <main className="mx-auto flex max-w-2xl flex-col gap-4 p-4">
-      <header className="flex items-center justify-between gap-3">
-        <div>
-          <p className="text-lg font-semibold text-primary">{t.appName}</p>
-          <h1 className="text-sm text-fg-muted">{t.demo.title}</h1>
-        </div>
-        <LanguageSwitcher />
-      </header>
+      <h1 className="text-lg font-semibold">{t.demo.title}</h1>
 
       <Section title={t.demo.colors}>
         <ul className="grid grid-cols-3 gap-3 sm:grid-cols-5">

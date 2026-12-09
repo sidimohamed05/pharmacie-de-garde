@@ -1,6 +1,5 @@
 import { CircleCheck, CircleX, LoaderCircle, RotateCcw } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
-import { LanguageSwitcher } from '../components/LanguageSwitcher'
 import { Ltr, Num } from '../components/Numbers'
 import { useI18n } from '../i18n/context'
 import { SUPABASE_URL, checkConnection, type ConnectionCheck as Result } from '../lib/supabase'
@@ -23,10 +22,7 @@ export default function ConnectionCheck() {
 
   return (
     <main className="mx-auto flex max-w-xl flex-col gap-4 p-4">
-      <header className="flex items-center justify-between gap-3">
-        <h1 className="text-lg font-semibold text-primary">{t.connection.title}</h1>
-        <LanguageSwitcher />
-      </header>
+      <h1 className="text-lg font-semibold">{t.connection.title}</h1>
 
       <section className="rounded-lg border border-line bg-surface p-4 text-sm">
         <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2">

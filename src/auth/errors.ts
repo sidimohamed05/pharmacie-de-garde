@@ -1,0 +1,33 @@
+import type { Messages } from '../i18n/ar'
+
+type ErrorKey = keyof Messages['auth']['errors']
+
+const BY_CODE: Record<string, ErrorKey> = {
+  invalid_credentials: 'invalidCredentials',
+  email_not_confirmed: 'emailNotConfirmed',
+  user_already_exists: 'userExists',
+  email_exists: 'userExists',
+  weak_password: 'weakPassword',
+  same_password: 'samePassword',
+  email_address_invalid: 'invalidEmail',
+  validation_failed: 'invalidEmail',
+  over_request_rate_limit: 'rateLimit',
+  over_email_send_rate_limit: 'emailRateLimit',
+  signup_disabled: 'signupDisabled',
+  email_provider_disabled: 'signupDisabled',
+  otp_expired: 'linkExpired',
+  flow_state_expired: 'linkExpired',
+  session_not_found: 'linkExpired',
+}
+
+/** Supabase Auth error → translated message (never shows raw English server text). */
+export function authErrorMessage(error: unknown, t: Messages): string {
+  const e = error as { code?: string; status?: number; name?: string } | null
+  if (e?.code && BY_CODE[e.code]) return t.auth.errors[BY_CODE[e.code]]
+  if (e?.status === 429) return t.auth.errors.rateLimit
+  if (e?.name === 'AuthRetryableFetchError' || e?.status === 0 || error instanceof TypeError) return t.auth.errors.network
+  console.error('[auth] unmapped error', error)
+  return t.auth.errors.unknown
+}
+
+export const MIN_PASSWORD_LENGTH = 8

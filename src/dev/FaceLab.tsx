@@ -15,7 +15,6 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { LanguageSwitcher } from '../components/LanguageSwitcher'
 import { Num } from '../components/Numbers'
 import { useI18n, type Lang } from '../i18n/context'
 import { playCue, preloadCues } from '../lib/audio'
@@ -415,10 +414,7 @@ export default function FaceLab() {
 
   return (
     <main className="mx-auto flex max-w-3xl flex-col gap-4 p-4">
-      <header className="flex items-center justify-between gap-3">
-        <h1 className="text-lg font-semibold text-primary">{t.face.title}</h1>
-        <LanguageSwitcher />
-      </header>
+      <h1 className="text-lg font-semibold">{t.face.title}</h1>
 
       <div className="flex flex-wrap gap-2">
         {cameraOn ? (

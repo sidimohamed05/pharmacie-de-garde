@@ -1,0 +1,44 @@
+import type { ComponentType } from 'react'
+import { createBrowserRouter } from 'react-router'
+import { RequireAuth } from './auth/RequireAuth'
+import { AppLayout } from './layouts/AppLayout'
+import { CheckEmail } from './pages/auth/CheckEmail'
+import { ForgotPassword } from './pages/auth/ForgotPassword'
+import { Login } from './pages/auth/Login'
+import { ResetPassword } from './pages/auth/ResetPassword'
+import { Signup } from './pages/auth/Signup'
+import { CitizenHome } from './pages/CitizenHome'
+import { NotFound } from './pages/NotFound'
+import { ProHome } from './pages/pro/ProHome'
+import { RoleChoice } from './pages/RoleChoice'
+import { RouteError } from './pages/RouteError'
+
+// Dev pages are code-split (Human/TensorFlow stays out of the main bundle).
+const lazyDefault = (load: () => Promise<{ default: ComponentType }>) => async () => ({
+  Component: (await load()).default,
+})
+
+export const router = createBrowserRouter([
+  {
+    Component: AppLayout,
+    errorElement: <RouteError />,
+    children: [
+      { path: '/', Component: RoleChoice },
+      { path: '/welcome', Component: RoleChoice },
+      { path: '/citizen', Component: CitizenHome },
+      { path: '/login', Component: Login },
+      { path: '/signup', Component: Signup },
+      { path: '/check-email', Component: CheckEmail },
+      { path: '/forgot-password', Component: ForgotPassword },
+      { path: '/reset-password', Component: ResetPassword },
+      {
+        Component: RequireAuth,
+        children: [{ path: '/pro', Component: ProHome }],
+      },
+      { path: '/dev/face', lazy: lazyDefault(() => import('./dev/FaceLab')) },
+      { path: '/dev/supabase', lazy: lazyDefault(() => import('./dev/ConnectionCheck')) },
+      { path: '/dev/design', lazy: lazyDefault(() => import('./pages/DesignDemo')) },
+      { path: '*', Component: NotFound },
+    ],
+  },
+])

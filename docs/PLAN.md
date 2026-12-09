@@ -29,9 +29,9 @@ Lien public : https://dawai-mr.vercel.app · Dépôt : https://github.com/sidimo
 | # | Étape | État |
 |---|---|---|
 | 1.1 | `supabase/migrations/001_core.sql` : 9 tables (sans `face_embeddings`), RLS partout, `private.is_member` / `private.is_owner`, trigger profil, `join_code` `PH-XXXX`, triggers → `pharmacy_status` / `availability`, Realtime. Appliqué via MCP (`001_core` + `001_core_grants`), test comportemental OK (annulé), advisor sécurité : 0 alerte | ✅ |
-| 1.2 | Écran de choix « Citoyen / Pharmacien » (localStorage avec try/catch, via `src/lib/storage.ts`) | ⬜ |
-| 1.3 | Comptes pharmaciens : inscription, vérification e-mail, mot de passe oublié | ⬜ |
-| 1.4 | RPC `create_pharmacy`, `join_pharmacy(code)` (statut pending), `approve_member`, `add_worker_by_email` + écrans | ⬜ |
+| 1.2 | Structure react-router 8 + en-tête ; écran de choix « Citoyen / Pharmacien » (`src/lib/role.ts`), compteur live « X pharmacies ouvertes » (Realtime) | ✅ |
+| 1.3 | Comptes pharmaciens : connexion, inscription, « vérifiez votre e-mail », mot de passe oublié / nouveau, `/pro` protégé | ✅ |
+| 1.4 | `002_pharmacy_rpc.sql` : RPC `create_pharmacy`, `join_pharmacy(code)` (pending), `approve_member`, `reject_member`, `add_worker_by_email`, `get_join_code` + écrans `/pro` (créer, rejoindre, attente, membres) | ⬜ |
 | 1.5 | Edge Function `resolve-maps-link` + mini-carte « Est-ce bien votre pharmacie ? » | ⬜ |
 | 1.6 | Catalogue `medicines` + stock `inventory` (propriétaire) ; vérifier le trigger → `availability` | ⬜ |
 | 1.7 | Recherche citoyen (`search_medicine`) + carte Leaflet + page pharmacie (WhatsApp / appel / itinéraire) | ⬜ |
@@ -41,7 +41,7 @@ Lien public : https://dawai-mr.vercel.app · Dépôt : https://github.com/sidimo
 | # | Étape | État |
 |---|---|---|
 | 2.1 | Test Human (détection, N, clignement, seuil) | ✅ (fait en 0.3) |
-| 2.2 | `002` : pgvector, `face_embeddings` `vector(1024)` (aucune lecture client), `enroll_face` + écran de consentement + suppression des données faciales | ⬜ |
+| 2.2 | `003` : pgvector, `face_embeddings` `vector(1024)` (aucune lecture client), `enroll_face` + écran de consentement + suppression des données faciales | ⬜ |
 | 2.3 | `check_in` / `check_out` : distance calculée côté serveur (message « Vous êtes à 340 m »), comparaison 1:1 pgvector, `demo_mode` | ⬜ |
 | 2.4 | Trigger → `pharmacy_status` + abonnement Realtime côté citoyen (« Ouverte maintenant » en direct) | ⬜ |
 
@@ -65,7 +65,7 @@ Lien public : https://dawai-mr.vercel.app · Dépôt : https://github.com/sidimo
 
 ## Reconnaissance faciale — valeurs mesurées (2026-12-09, laptop de l'utilisateur, Chrome Linux)
 - `@vladmandic/human` 3.3.6, backend **webgl**, modèles locaux dans `public/models/` (11,41 Mo) : `blazeface`, `facemesh`, `iris`, `faceres`. Recopie : `npm run models:copy`.
-- **N = 1024** (faceres) → `vector(1024)` dans `002`.
+- **N = 1024** (faceres) → `vector(1024)` dans `003`.
 - Chargement des modèles : 6 867 ms. FPS : 3,8–4,3 avec faceres à chaque image → **6,4 FPS, 158 ms/analyse** avec faceres à la demande.
 - Similarité cosinus (celle de pgvector) : même personne 0,711–0,984 (0,711 / 0,758 avec lunettes, référence sans) ; autre personne 0,515 / 0,525. Après le défi (références multiples) avec lunettes : 0,739 → accepté.
 - **Seuil d'acceptation : `FACE_MATCH_THRESHOLD = 0.65`** (cosinus, `src/dev/face.ts`) → à déplacer dans la fonction SQL de `check_in`.
@@ -86,6 +86,12 @@ Lien public : https://dawai-mr.vercel.app · Dépôt : https://github.com/sidimo
 - ✅ Arabe enregistré (m4a, iPhone). ⬜ Français et anglais à enregistrer.
 
 ## Décisions techniques à retenir
+- **Front (1.2–1.3)** :
+  - react-router **8.5.3** (mode data, `createBrowserRouter`) ; `RouterProvider` s'importe de `react-router/dom` (`react-router-dom` n'existe plus en v8). Routes dans `src/router.tsx` ; pages `/dev/*` en `lazy`.
+  - Auth : `AuthProvider` (`src/auth/`) ; flux `implicit` par défaut de supabase-js → un lien d'e-mail ouvert sur un autre appareil fonctionne. Liens d'e-mail → `window.location.origin` (`/pro`, `/reset-password`). Le `#` vide laissé par supabase-js est retiré.
+  - Erreurs Supabase Auth → messages traduits par `code` (`src/auth/errors.ts`), jamais le texte brut du serveur.
+  - Textes avec variables : `<Template text values>` ; pluriels (6 formes en arabe) : `<Plural n forms>` avec `Intl.PluralRules(lang)`.
+  - E-mails Auth envoyés via **SMTP Gmail** configuré par l'utilisateur dans Supabase (confirmation d'e-mail activée). `http://localhost:5173/**` et l'URL Vercel sont dans les Redirect URLs.
 - **Base de données (001)** :
   - Ce projet Supabase n'accorde **aucun privilège** par défaut sur les nouvelles tables (et donnait `TRUNCATE` à anon/authenticated) → chaque migration doit contenir ses `grant` explicites ; `001` fait `revoke all` puis accorde exactement le nécessaire.
   - Fonctions d'aide et de trigger dans le schéma **`private`** (non exposé en RPC). Les RPC publiques (1.4+) iront dans `public`, en `security definer`, `set search_path = ''`.
