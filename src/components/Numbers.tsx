@@ -61,3 +61,15 @@ export function TimeRange({ from, to }: { from: string; to: string }) {
     </Ltr>
   )
 }
+
+/** Time of day ("08:05") from an ISO timestamp, in Nouakchott time (UTC+0), always LTR. */
+export function TimeOfDay({ iso }: { iso: string }) {
+  const { lang } = useI18n()
+  const text = new Intl.DateTimeFormat(localeOf(lang), {
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+    timeZone: 'Africa/Nouakchott',
+  }).format(new Date(iso))
+  return <Ltr className="whitespace-nowrap">{text}</Ltr>
+}

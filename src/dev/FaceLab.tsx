@@ -25,7 +25,7 @@ import {
   isMet,
   randomSequence,
   type Challenge,
-} from './challenge'
+} from '../face/challenge'
 import {
   EMBEDDING_CONFIG,
   FACE_MATCH_THRESHOLD,
@@ -36,7 +36,7 @@ import {
   createHuman,
   eyeOpenness,
   yawDegrees,
-} from './face'
+} from '../face/face'
 
 // Blink = eyes drop below CLOSE x baseline, then reopen above OPEN x baseline.
 const CLOSE_FACTOR = 0.55

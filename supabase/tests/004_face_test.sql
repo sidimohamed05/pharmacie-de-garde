@@ -1,0 +1,170 @@
+-- Dawaï — test of 004_face. Paste into the SQL Editor (after 004_face.sql) and run.
+-- Everything it creates is rolled back; only the result table is returned.
+-- Fake "faces" are deterministic 1024-number vectors: same seed + small noise = same person.
+create or replace function pg_temp.test_004()
+returns table (test text, result text, detail text)
+language plpgsql
+as $fn$
+declare
+  names text[] := '{}';
+  oks boolean[] := '{}';
+  details text[] := '{}';
+  a uuid := gen_random_uuid();  -- owner (also clocks in)
+  w uuid := gen_random_uuid();  -- active worker, no face enrolled
+  x uuid := gen_random_uuid();  -- account without a pharmacy
+  ph uuid;
+  plat double precision := 18.1086875;
+  plng double precision := -15.9802344;
+  face_a jsonb;      -- owner, reference
+  face_a2 jsonb;     -- owner, another photo (small noise)
+  face_b jsonb;      -- someone else
+  r jsonb;
+  got text;
+  n int;
+  b boolean;
+begin
+  select jsonb_agg(round(sin(i * 1.1)::numeric, 6) order by i) into face_a from generate_series(1, 1024) i;
+  select jsonb_agg(round((sin(i * 1.1) + 0.2 * cos(i * 13.7))::numeric, 6) order by i) into face_a2 from generate_series(1, 1024) i;
+  select jsonb_agg(round(sin(i * 2.3)::numeric, 6) order by i) into face_b from generate_series(1, 1024) i;
+
+  begin
+    insert into auth.users (id, email, aud, role, raw_user_meta_data) values
+      (a, 't004.owner@dawai.test',  'authenticated', 'authenticated', '{"full_name":"Owner"}'),
+      (w, 't004.worker@dawai.test', 'authenticated', 'authenticated', '{"full_name":"Worker"}'),
+      (x, 't004.other@dawai.test',  'authenticated', 'authenticated', '{"full_name":"Nobody"}');
+
+    -- ---------- structure (as postgres) ----------
+    names := names || 'pgvector installed'; oks := oks || exists (select 1 from pg_extension where extname = 'vector'); details := details || '';
+    names := names || 'face table not readable by clients';
+    oks := oks || (not has_table_privilege('authenticated', 'private.face_embeddings', 'select')
+                   and not has_table_privilege('anon', 'private.face_embeddings', 'select'));
+    details := details || '';
+    select relrowsecurity into b from pg_class where oid = 'private.face_embeddings'::regclass;
+    names := names || 'RLS enabled on face table'; oks := oks || b; details := details || '';
+
+    -- ---------- owner: pharmacy + enrollment ----------
+    perform set_config('role', 'authenticated', true);
+    perform set_config('request.jwt.claims', json_build_object('sub', a, 'role', 'authenticated')::text, true);
+    ph := (public.create_pharmacy('Pharmacie Test 004', 'tevragh_zeina', null, '+22222456789', null, plat, plng, null) ->> 'id')::uuid;
+    perform set_config('role', 'postgres', true);
+    insert into public.pharmacy_members (pharmacy_id, user_id, role, status) values (ph, w, 'worker', 'active');
+    perform set_config('role', 'authenticated', true);
+
+    begin perform public.enroll_face(jsonb_build_array(face_a), false); got := 'no error'; exception when others then got := sqlerrm; end;
+    names := names || 'enroll without consent refused'; oks := oks || (got = 'consent_required'); details := details || got;
+
+    begin perform public.enroll_face('[[1,2,3]]'::jsonb, true); got := 'no error'; exception when others then got := sqlerrm; end;
+    names := names || 'enroll wrong size refused'; oks := oks || (got = 'invalid_embedding'); details := details || got;
+
+    begin perform public.enroll_face((select jsonb_agg(face_a) from generate_series(1, 11)), true); got := 'no error'; exception when others then got := sqlerrm; end;
+    names := names || 'enroll more than 10 refused'; oks := oks || (got = 'invalid_embedding'); details := details || got;
+
+    r := public.my_face_status();
+    names := names || 'status before enrollment'; oks := oks || ((r ->> 'enrolled')::boolean = false); details := details || r::text;
+
+    r := public.enroll_face(jsonb_build_array(face_a, face_a2, face_a), true);
+    names := names || 'enroll 3 references'; oks := oks || ((r ->> 'references')::int = 3); details := details || r::text;
+
+    r := public.enroll_face(jsonb_build_array(face_a, face_a2), true);
+    names := names || 're-enroll replaces old references';
+    oks := oks || ((public.my_face_status() ->> 'references')::int = 2); details := details || (public.my_face_status())::text;
+
+    begin select count(*) into n from private.face_embeddings; got := 'no error'; exception when others then got := sqlerrm; end;
+    names := names || 'member cannot read embeddings'; oks := oks || (got like 'permission denied%'); details := details || got;
+
+    -- ---------- check-in ----------
+    r := public.check_in(face_a2, plat + 0.01, plng);
+    names := names || 'check_in ~1.1 km away -> too_far'; oks := oks || (r ->> 'result' = 'too_far' and (r ->> 'distance_m')::int between 1050 and 1150); details := details || r::text;
+
+    r := public.check_in(face_a2, null, null);
+    names := names || 'check_in without location refused'; oks := oks || (r ->> 'result' = 'location_required'); details := details || r::text;
+
+    r := public.check_in(face_b, plat + 0.0002, plng);
+    names := names || 'check_in with another face -> face_mismatch'; oks := oks || (r ->> 'result' = 'face_mismatch'); details := details || r::text;
+
+    r := public.check_in('[1,2]'::jsonb, plat, plng);
+    names := names || 'check_in with bad embedding refused'; oks := oks || (r ->> 'result' = 'invalid_embedding'); details := details || r::text;
+
+    r := public.check_in(face_a2, plat + 0.0002, plng);
+    select is_open into b from public.pharmacy_status where pharmacy_id = ph;
+    names := names || 'check_in at the pharmacy -> ok, pharmacy open'; oks := oks || (r ->> 'result' = 'ok' and b); details := details || (r::text || ' is_open=' || b);
+
+    select method || ' / ' || distance_m into got from public.attendance where pharmacy_id = ph and user_id = a and check_out_at is null;
+    names := names || 'attendance row recorded'; oks := oks || (got like 'face / 2%'); details := details || coalesce(got, 'no row');
+
+    r := public.check_in(face_a2, plat, plng);
+    names := names || 'second check_in -> already_checked_in'; oks := oks || (r ->> 'result' = 'already_checked_in'); details := details || r::text;
+
+    -- ---------- check-out ----------
+    r := public.check_out(face_b, plat, plng);
+    select is_open into b from public.pharmacy_status where pharmacy_id = ph;
+    names := names || 'check_out with another face refused, still open'; oks := oks || (r ->> 'result' = 'face_mismatch' and b); details := details || r::text;
+
+    r := public.check_out(face_a, plat, plng);
+    select is_open into b from public.pharmacy_status where pharmacy_id = ph;
+    names := names || 'check_out -> ok, pharmacy closed'; oks := oks || (r ->> 'result' = 'ok' and not b); details := details || (r::text || ' is_open=' || b);
+
+    r := public.check_out(face_a, plat, plng);
+    names := names || 'check_out again -> not_checked_in'; oks := oks || (r ->> 'result' = 'not_checked_in'); details := details || r::text;
+
+    -- ---------- worker ----------
+    perform set_config('request.jwt.claims', json_build_object('sub', w, 'role', 'authenticated')::text, true);
+    r := public.check_in(face_b, plat, plng);
+    names := names || 'worker without face -> no_face_enrolled'; oks := oks || (r ->> 'result' = 'no_face_enrolled'); details := details || r::text;
+
+    begin perform public.set_pharmacy_settings(ph, 500, true); got := 'no error'; exception when others then got := sqlerrm; end;
+    names := names || 'worker cannot change settings'; oks := oks || (got = 'not_owner'); details := details || got;
+
+    -- ---------- settings ----------
+    perform set_config('request.jwt.claims', json_build_object('sub', a, 'role', 'authenticated')::text, true);
+    begin perform public.set_pharmacy_settings(ph, 5, false); got := 'no error'; exception when others then got := sqlerrm; end;
+    names := names || 'radius below 10 m refused'; oks := oks || (got = 'invalid_radius'); details := details || got;
+
+    perform public.set_pharmacy_settings(ph, 2000, false);
+    r := public.check_in(face_a2, plat + 0.01, plng);
+    names := names || 'radius 2000 m -> 1.1 km accepted'; oks := oks || (r ->> 'result' = 'ok'); details := details || r::text;
+    perform public.check_out(face_a2, plat + 0.01, plng);
+
+    perform public.set_pharmacy_settings(ph, 100, true);
+    r := public.check_in(face_a2, plat + 0.05, plng);
+    names := names || 'demo_mode -> 5.5 km accepted'; oks := oks || (r ->> 'result' = 'ok'); details := details || r::text;
+    r := public.check_out(face_a2, null, null);
+    names := names || 'demo_mode -> no location accepted'; oks := oks || (r ->> 'result' = 'ok'); details := details || r::text;
+
+    perform public.set_pharmacy_settings(ph, 100, true);
+    r := public.check_in(face_b, plat, plng);
+    names := names || 'demo_mode still checks the face'; oks := oks || (r ->> 'result' = 'face_mismatch'); details := details || r::text;
+
+    -- ---------- delete ----------
+    n := public.delete_my_face();
+    r := public.check_in(face_a2, plat, plng);
+    names := names || 'delete_my_face -> data gone'; oks := oks || (n = 2 and (public.my_face_status() ->> 'enrolled')::boolean = false and r ->> 'result' = 'no_face_enrolled'); details := details || ('deleted ' || n || ', ' || r::text);
+
+    -- ---------- account without pharmacy ----------
+    perform set_config('request.jwt.claims', json_build_object('sub', x, 'role', 'authenticated')::text, true);
+    begin perform public.enroll_face(jsonb_build_array(face_b), true); got := 'no error'; exception when others then got := sqlerrm; end;
+    names := names || 'non-member cannot enroll'; oks := oks || (got = 'not_member'); details := details || got;
+
+    -- ---------- anonymous ----------
+    perform set_config('role', 'anon', true);
+    perform set_config('request.jwt.claims', '{"role":"anon"}', true);
+    begin perform public.check_in(face_a, plat, plng); got := 'no error'; exception when others then got := sqlerrm; end;
+    names := names || 'anon cannot call check_in'; oks := oks || (got like 'permission denied%'); details := details || got;
+    begin perform public.my_face_status(); got := 'no error'; exception when others then got := sqlerrm; end;
+    names := names || 'anon cannot call my_face_status'; oks := oks || (got like 'permission denied%'); details := details || got;
+
+    raise exception 'test_rollback';
+  exception when others then
+    if sqlerrm <> 'test_rollback' then
+      names := names || 'UNEXPECTED ERROR (test stopped)'; oks := oks || false; details := details || sqlerrm;
+    end if;
+  end;
+
+  return query
+    select t.t_name, case when t.t_ok then 'نجح' else 'فشل' end, t.t_detail
+    from unnest(names, oks, details) with ordinality as t(t_name, t_ok, t_detail, t_i)
+    order by t.t_i;
+end;
+$fn$;
+
+select * from pg_temp.test_004();

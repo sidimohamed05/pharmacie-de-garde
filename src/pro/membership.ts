@@ -13,6 +13,10 @@ export type Membership = {
     address: string | null
     phone: string | null
     whatsapp: string | null
+    lat: number | null
+    lng: number | null
+    checkin_radius_m: number
+    demo_mode: boolean
   }
 }
 
@@ -21,7 +25,7 @@ const POLL_MS = 15000
 async function fetchMembership(userId: string): Promise<Membership | null> {
   const { data, error } = await supabase
     .from('pharmacy_members')
-    .select('pharmacy_id, role, status, pharmacy:pharmacies(id, name, quartier, address, phone, whatsapp)')
+    .select('pharmacy_id, role, status, pharmacy:pharmacies(id, name, quartier, address, phone, whatsapp, lat, lng, checkin_radius_m, demo_mode)')
     .eq('user_id', userId)
     .maybeSingle()
   if (error) console.error('[membership]', error)

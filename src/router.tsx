@@ -43,6 +43,9 @@ export const router = createBrowserRouter([
           { path: '/pro/create', Component: CreatePharmacy },
           { path: '/pro/created', Component: PharmacyCreated },
           { path: '/pro/join', Component: JoinPharmacy },
+          // Face screens are code-split: they load Human (TensorFlow) only when opened.
+          { path: '/pro/face', lazy: lazyDefault(() => import('./pages/pro/FaceEnroll')) },
+          { path: '/pro/clock', lazy: lazyDefault(() => import('./pages/pro/ClockPage')) },
         ],
       },
       { path: '/dev/face', lazy: lazyDefault(() => import('./dev/FaceLab')) },

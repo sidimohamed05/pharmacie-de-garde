@@ -24,6 +24,8 @@ import { proErrorMessage } from '../../pro/errors'
 import { JoinCodeCard } from '../../pro/JoinCodeCard'
 import { MembersPanel } from '../../pro/MembersPanel'
 import { StockPanel } from '../../pro/StockPanel'
+import { SettingsPanel } from '../../pro/SettingsPanel'
+import { AttendanceCard } from '../../pro/AttendanceCard'
 import { useMembership, type Membership } from '../../pro/membership'
 
 function useDisplayName(): string {
@@ -235,7 +237,7 @@ function SoonTab({ text }: { text: string }) {
   return <p className="rounded-lg border border-line bg-surface p-4 text-sm text-fg-muted">{text}</p>
 }
 
-function Dashboard({ membership }: { membership: Membership }) {
+function Dashboard({ membership, onChanged }: { membership: Membership; onChanged: () => void }) {
   const { t } = useI18n()
   const [params, setParams] = useSearchParams()
   const isOwner = membership.role === 'owner'
@@ -247,6 +249,7 @@ function Dashboard({ membership }: { membership: Membership }) {
   return (
     <>
       <PharmacySummary membership={membership} />
+      <AttendanceCard membership={membership} />
       {isOwner ? (
         <>
           <Tabs current={tab} onChange={choose} />
@@ -254,7 +257,7 @@ function Dashboard({ membership }: { membership: Membership }) {
             {tab === 'stock' && <StockPanel pharmacyId={membership.pharmacy_id} canEdit />}
             {tab === 'team' && <TeamTab membership={membership} />}
             {tab === 'attendance' && <SoonTab text={t.pro.tabs.attendanceSoon} />}
-            {tab === 'settings' && <SoonTab text={t.pro.tabs.settingsSoon} />}
+            {tab === 'settings' && <SettingsPanel membership={membership} onSaved={onChanged} />}
           </div>
         </>
       ) : (
@@ -284,7 +287,7 @@ export function ProHome() {
       ) : membership.status === 'pending' ? (
         <Pending membership={membership} onCancelled={refresh} />
       ) : (
-        <Dashboard membership={membership} />
+        <Dashboard membership={membership} onChanged={refresh} />
       )}
       <div className="border-t border-line pt-4">
         <SignOutButton />

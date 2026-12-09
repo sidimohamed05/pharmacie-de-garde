@@ -41,8 +41,8 @@ Lien public : https://dawai-mr.vercel.app · Dépôt : https://github.com/sidimo
 | # | Étape | État |
 |---|---|---|
 | 2.1 | Test Human (détection, N, clignement, seuil) | ✅ (fait en 0.3) |
-| 2.2 | `004` : pgvector, `face_embeddings` `vector(1024)` (aucune lecture client), `enroll_face` + écran de consentement + suppression des données faciales | ⬜ |
-| 2.3 | `check_in` / `check_out` : distance calculée côté serveur (message « Vous êtes à 340 m »), comparaison 1:1 pgvector, `demo_mode` | ⬜ |
+| 2.2 | `004_face` : pgvector, `private.face_embeddings` `vector(1024)` (schéma privé, aucune lecture client), `enroll_face` (consentement obligatoire, 1–10 références, remplace les anciennes), `my_face_status`, `delete_my_face` ; écran `/pro/face` (consentement, défi look/right/left + clignement, une référence par pose) | ⏳ WIP — code poussé, **non testé à la caméra** (pas de webcam sur le laptop) ; test SQL `supabase/tests/004_face_test.sql` à lancer |
+| 2.3 | `check_in` / `check_out` (distance côté serveur, rayon ou `demo_mode`, comparaison 1:1 meilleure similarité cosinus ≥ 0,65 constante SQL, codes de résultat) + carte « Présence » dans `/pro` + page `/pro/clock` (position → 1 défi → empreinte frontale) + onglet Réglages (`set_pharmacy_settings`) | ⏳ WIP — à tester sur téléphone (HTTPS Vercel) |
 | 2.4 | Trigger → `pharmacy_status` + abonnement Realtime côté citoyen (« Ouverte maintenant » en direct) | ⬜ |
 
 ## Phase 3 — Effet waouh 2 : code-barres
@@ -133,3 +133,9 @@ Lien public : https://dawai-mr.vercel.app · Dépôt : https://github.com/sidimo
   - Marqueurs : `CircleMarker` (ouverte = `open`, fermée = gris `fg-muted`, sélection = anneau `accent`).
   - **Décision design** : une pharmacie **fermée** = gris `fg-muted` + icône (pas rouge) ; le rouge `closed` est réservé à « Indisponible » et « Épuisé » (règle ajoutée à `CLAUDE.md`).
   - Realtime : les événements DELETE ne sont pas filtrables → écoutés sans filtre puis comparés côté client.
+- **Visage (004, WIP)** :
+  - Empreintes dans `private.face_embeddings` (pas `public`) : inaccessibles à l'API, RLS sans politique, aucun privilège client. Comparaison uniquement dans `private.verify_presence` (security definer).
+  - Seuil = `private.face_match_threshold()` (0,65). Max 10 références par personne.
+  - `check_out` exige aussi la distance (demandé) : risque qu'un oubli laisse la pharmacie « ouverte » → prévoir une clôture par le propriétaire ou exempter le départ (à décider).
+  - Front : `src/face/` (partagé avec `/dev/face`), `useFaceSession('enroll' | 'verify')` ; pages `/pro/face` et `/pro/clock` chargées à la demande (Human hors du bundle principal). La distance est pré-vérifiée côté client (indication seulement), le serveur recalcule.
+  - Le laptop n'a pas de caméra (`/dev/video*` absent) → tests visage sur téléphone via Vercel.
