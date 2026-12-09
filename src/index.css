@@ -1,1 +1,54 @@
+@import '@fontsource/ibm-plex-sans/400.css';
+@import '@fontsource/ibm-plex-sans/500.css';
+@import '@fontsource/ibm-plex-sans/600.css';
+@import '@fontsource/ibm-plex-sans-arabic/400.css';
+@import '@fontsource/ibm-plex-sans-arabic/500.css';
+@import '@fontsource/ibm-plex-sans-arabic/600.css';
 @import 'tailwindcss';
+
+/*
+ * Design tokens. Change colors here only.
+ * Tailwind's default palette is removed so only these colors exist.
+ * `static` emits every variable even if no utility uses it yet
+ * (without it, unused tokens like --color-warning are dropped).
+ */
+@theme static {
+  --color-*: initial;
+  --color-white: #ffffff;
+  --color-black: #000000;
+
+  --color-bg: #f7f7f5;
+  --color-surface: #ffffff;
+  --color-line: #e4e4e0;
+  --color-fg: #1c1c1a;
+  --color-fg-muted: #5f5f5a;
+  --color-primary: #0f5a3f;
+  /* Accent: selected item, hover, light backgrounds, borders, icons. Never for statuses.
+     Text on accent is always fg (dark). Links use primary + underline, not accent. */
+  --color-accent: #3dbe8b;
+  --color-accent-soft: #e8f7f1;
+  --color-open: #1e7a46;
+  --color-closed: #b42318;
+  --color-warning: #b54708;
+
+  /* Latin glyphs from Plex Sans, Arabic glyphs fall back to Plex Sans Arabic. */
+  --font-sans: 'IBM Plex Sans', 'IBM Plex Sans Arabic', system-ui, sans-serif;
+
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+}
+
+@layer base {
+  html {
+    background-color: var(--color-bg);
+    color: var(--color-fg);
+    font-family: var(--font-sans);
+    font-variant-numeric: tabular-nums;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  * {
+    border-color: var(--color-line);
+  }
+}

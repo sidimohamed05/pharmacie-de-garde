@@ -1,0 +1,63 @@
+import type { ReactNode } from 'react'
+import { localeOf, useI18n } from '../i18n/context'
+import { formatPhone } from '../lib/format'
+
+/*
+ * Every number, phone or distance shown in the UI goes through these components.
+ * They isolate the number from the surrounding text direction (RTL/LTR),
+ * so "1.340 م" or "+222 22 45 67 89" never come out reversed.
+ */
+
+/** Left-to-right island, isolated from the surrounding bidi context. */
+export function Ltr({ children, className }: { children: ReactNode; className?: string }) {
+  return (
+    <bdi dir="ltr" className={className} style={{ unicodeBidi: 'isolate' }}>
+      {children}
+    </bdi>
+  )
+}
+
+/** A number formatted for the current language. */
+export function Num({ value, options }: { value: number; options?: Intl.NumberFormatOptions }) {
+  const { lang } = useI18n()
+  return <Ltr>{new Intl.NumberFormat(localeOf(lang), options).format(value)}</Ltr>
+}
+
+/** Amount in ouguiya (MRU), always 2 decimals. */
+export function Money({ value }: { value: number }) {
+  const { t } = useI18n()
+  return (
+    <span className="whitespace-nowrap">
+      <Num value={value} options={{ minimumFractionDigits: 2, maximumFractionDigits: 2 }} />{' '}
+      {t.units.currency}
+    </span>
+  )
+}
+
+/** Distance in meters; shown in km (1 decimal) from 1000 m. */
+export function Distance({ meters }: { meters: number }) {
+  const { t } = useI18n()
+  const inKm = meters >= 1000
+  return (
+    <span className="whitespace-nowrap">
+      <Num
+        value={inKm ? meters / 1000 : Math.round(meters)}
+        options={{ maximumFractionDigits: inKm ? 1 : 0 }}
+      />{' '}
+      {inKm ? t.units.kilometer : t.units.meter}
+    </span>
+  )
+}
+
+export function Phone({ value }: { value: string }) {
+  return <Ltr className="whitespace-nowrap">{formatPhone(value)}</Ltr>
+}
+
+/** Time range "08:00 – 20:00", always LTR. Inputs are "HH:MM". */
+export function TimeRange({ from, to }: { from: string; to: string }) {
+  return (
+    <Ltr className="whitespace-nowrap">
+      {from} – {to}
+    </Ltr>
+  )
+}
