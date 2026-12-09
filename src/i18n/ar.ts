@@ -16,6 +16,23 @@ const ar = {
     kilometer: 'كم',
     currency: 'أوقية',
   },
+  config: {
+    title: 'إعداد Supabase ناقص',
+    help: 'أضف المتغيرين في ملف .env.local محلياً، أو في إعدادات Vercel، ثم أعد التشغيل.',
+  },
+  connection: {
+    title: 'اختبار الاتصال بـ Supabase',
+    project: 'المشروع',
+    checking: 'جارٍ الفحص…',
+    ok: 'الاتصال يعمل',
+    failed: 'فشل الاتصال',
+    status: 'رمز الاستجابة',
+    time: 'الزمن',
+    emailAuth: 'تسجيل الدخول بالبريد',
+    enabled: 'مفعّل',
+    disabled: 'غير مفعّل',
+    retry: 'إعادة الفحص',
+  },
   face: {
     title: 'تجربة التعرف على الوجه',
     loadingModels: 'جارٍ تحميل النماذج…',

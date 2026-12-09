@@ -1,17 +1,24 @@
-import { lazy, Suspense } from 'react'
+import { lazy, Suspense, type ComponentType, type LazyExoticComponent } from 'react'
+import { supabaseConfigError } from './lib/supabase'
+import { ConfigError } from './pages/ConfigError'
 import { DesignDemo } from './pages/DesignDemo'
 
-// Temporary dev page, loaded on demand so Human stays out of the main bundle.
-const FaceLab = lazy(() => import('./dev/FaceLab'))
+// Temporary dev pages, loaded on demand (Human stays out of the main bundle).
+const DEV_PAGES: Record<string, LazyExoticComponent<ComponentType>> = {
+  '/dev/face': lazy(() => import('./dev/FaceLab')),
+  '/dev/supabase': lazy(() => import('./dev/ConnectionCheck')),
+}
 
 function App() {
-  if (window.location.pathname === '/dev/face') {
+  const DevPage = DEV_PAGES[window.location.pathname.replace(/\/$/, '')]
+  if (DevPage) {
     return (
       <Suspense fallback={null}>
-        <FaceLab />
+        <DevPage />
       </Suspense>
     )
   }
+  if (supabaseConfigError) return <ConfigError message={supabaseConfigError} />
   return <DesignDemo />
 }
 

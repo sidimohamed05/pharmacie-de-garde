@@ -18,6 +18,23 @@ const en: Messages = {
     kilometer: 'km',
     currency: 'MRU',
   },
+  config: {
+    title: 'Supabase configuration missing',
+    help: 'Add both variables to .env.local locally, or in the Vercel settings, then restart.',
+  },
+  connection: {
+    title: 'Supabase connection test',
+    project: 'Project',
+    checking: 'Checking…',
+    ok: 'Connection OK',
+    failed: 'Connection failed',
+    status: 'Response code',
+    time: 'Time',
+    emailAuth: 'Email sign-in',
+    enabled: 'enabled',
+    disabled: 'disabled',
+    retry: 'Check again',
+  },
   face: {
     title: 'Face recognition test',
     loadingModels: 'Loading models…',

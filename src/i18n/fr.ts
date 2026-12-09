@@ -18,6 +18,23 @@ const fr: Messages = {
     kilometer: 'km',
     currency: 'MRU',
   },
+  config: {
+    title: 'Configuration Supabase incomplète',
+    help: 'Ajoutez les deux variables dans .env.local en local, ou dans les réglages Vercel, puis relancez.',
+  },
+  connection: {
+    title: 'Test de connexion Supabase',
+    project: 'Projet',
+    checking: 'Vérification…',
+    ok: 'Connexion OK',
+    failed: 'Échec de la connexion',
+    status: 'Code de réponse',
+    time: 'Durée',
+    emailAuth: 'Connexion par e-mail',
+    enabled: 'activée',
+    disabled: 'désactivée',
+    retry: 'Revérifier',
+  },
   face: {
     title: 'Test de reconnaissance faciale',
     loadingModels: 'Chargement des modèles…',
