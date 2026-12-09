@@ -7,6 +7,7 @@ import { useI18n } from '../i18n/context'
 import { matchesQuery } from '../lib/search'
 import { supabase } from '../lib/supabase'
 import { proErrorMessage } from './errors'
+import { StockImport } from './StockImport'
 
 /** At or below this quantity a medicine is shown as "low". */
 export const LOW_STOCK_THRESHOLD = 5
@@ -332,17 +333,23 @@ export function StockPanel({ pharmacyId, canEdit }: { pharmacyId: string; canEdi
       if (active) setItems(list)
     }
     fetchStock(pharmacyId).then(apply)
-    // Changes by another device (or, later, a sale) appear live.
+    // Changes by another device (or a sale) appear live. A file import sends one event
+    // per row: reload once when they stop arriving.
+    let timer: ReturnType<typeof setTimeout> | undefined
     const channel = supabase
       .channel(`stock-${pharmacyId}`)
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'inventory', filter: `pharmacy_id=eq.${pharmacyId}` },
-        () => void fetchStock(pharmacyId).then(apply),
+        () => {
+          clearTimeout(timer)
+          timer = setTimeout(() => void fetchStock(pharmacyId).then(apply), 400)
+        },
       )
       .subscribe()
     return () => {
       active = false
+      clearTimeout(timer)
       void supabase.removeChannel(channel)
     }
   }, [pharmacyId])
@@ -430,6 +437,13 @@ export function StockPanel({ pharmacyId, canEdit }: { pharmacyId: string; canEdi
   }
 
   const stockIds = useMemo(() => new Set((items ?? []).map((i) => i.medicine_id)), [items])
+  const stockQuantities = useMemo(() => new Map((items ?? []).map((i) => [i.medicine_id, i.quantity])), [items])
+
+  const afterImport = async () => {
+    const [list, medicines] = await Promise.all([fetchStock(pharmacyId), fetchCatalog()])
+    setItems(list)
+    setCatalog(medicines)
+  }
   const counts = useMemo(() => {
     const list = items ?? []
     return {
@@ -462,6 +476,8 @@ export function StockPanel({ pharmacyId, canEdit }: { pharmacyId: string; canEdi
           {notice && <Alert kind="success">{notice}</Alert>}
         </section>
       )}
+
+      {canEdit && <StockImport pharmacyId={pharmacyId} catalog={catalog} stock={stockQuantities} onImported={afterImport} />}
 
       {!canEdit && <Alert kind="info">{t.pro.stock.readOnly}</Alert>}
       {error && <Alert kind="error">{error}</Alert>}
