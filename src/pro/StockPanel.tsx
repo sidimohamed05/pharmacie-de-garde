@@ -59,12 +59,12 @@ function StockBadge({ quantity }: { quantity: number }) {
 function MedicineLabel({ m }: { m: Medicine }) {
   return (
     <span className="flex min-w-0 flex-col items-start">
-      <bdi dir="ltr" className="max-w-full truncate font-medium">
+      <bdi dir="ltr" className="max-w-full font-medium leading-snug break-words">
         {m.name}
         {m.form && <span className="font-normal text-fg-muted"> · {m.form}</span>}
       </bdi>
       {m.dci && (
-        <bdi dir="ltr" className="max-w-full truncate text-sm text-fg-muted">
+        <bdi dir="ltr" className="max-w-full text-sm leading-snug break-words text-fg-muted">
           {m.dci}
         </bdi>
       )}
@@ -516,8 +516,11 @@ export function StockPanel({ pharmacyId, canEdit }: { pharmacyId: string; canEdi
         ) : (
           <ul className="flex flex-col divide-y divide-line">
             {visible.map((item) => (
-              <li key={item.medicine_id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3">
-                <div className="flex min-w-0 flex-1 flex-col items-start gap-1">
+              <li
+                key={item.medicine_id}
+                className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4"
+              >
+                <div className="flex w-full min-w-0 flex-col items-start gap-1 sm:w-auto sm:flex-1">
                   <MedicineLabel m={item.medicine} />
                   <StockBadge quantity={item.quantity} />
                 </div>

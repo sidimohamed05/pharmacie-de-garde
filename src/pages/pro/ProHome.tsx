@@ -27,6 +27,7 @@ import { MembersPanel } from '../../pro/MembersPanel'
 import { StockPanel } from '../../pro/StockPanel'
 import { SettingsPanel } from '../../pro/SettingsPanel'
 import { AttendanceCard } from '../../pro/AttendanceCard'
+import { AttendancePanel } from '../../pro/AttendancePanel'
 import { useMembership, type Membership } from '../../pro/membership'
 
 function useDisplayName(): string {
@@ -234,10 +235,6 @@ function TeamTab({ membership }: { membership: Membership }) {
   )
 }
 
-function SoonTab({ text }: { text: string }) {
-  return <p className="rounded-lg border border-line bg-surface p-4 text-sm text-fg-muted">{text}</p>
-}
-
 function Dashboard({ membership, onChanged }: { membership: Membership; onChanged: () => void }) {
   const { t } = useI18n()
   const [params, setParams] = useSearchParams()
@@ -264,7 +261,7 @@ function Dashboard({ membership, onChanged }: { membership: Membership; onChange
           <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`} className="flex flex-col gap-4">
             {tab === 'stock' && <StockPanel pharmacyId={membership.pharmacy_id} canEdit />}
             {tab === 'team' && <TeamTab membership={membership} />}
-            {tab === 'attendance' && <SoonTab text={t.pro.tabs.attendanceSoon} />}
+            {tab === 'attendance' && <AttendancePanel pharmacyId={membership.pharmacy_id} />}
             {tab === 'settings' && <SettingsPanel membership={membership} onSaved={onChanged} />}
           </div>
         </>

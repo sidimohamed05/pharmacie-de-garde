@@ -3,7 +3,7 @@ import { Link } from 'react-router'
 import { Distance } from '../components/Numbers'
 import { useI18n } from '../i18n/context'
 import { isQuartier } from '../lib/quartiers'
-import { AvailabilityStatus, OnDutyBadge, OpenStatus } from './Badges'
+import { AvailabilityStatus, DemoBadge, OnDutyBadge, OpenStatus } from './Badges'
 import { ContactActions } from './ContactActions'
 import type { Pharmacy, PharmacyStatus } from './data'
 
@@ -63,7 +63,12 @@ export function PharmacyCard({
             </span>
           )}
         </div>
-        {isQuartier(pharmacy.quartier) && <span className="text-sm text-fg-muted">{t.quartiers[pharmacy.quartier]}</span>}
+        {(isQuartier(pharmacy.quartier) || pharmacy.is_demo) && (
+          <div className="flex flex-wrap items-center gap-2">
+            {isQuartier(pharmacy.quartier) && <span className="text-sm text-fg-muted">{t.quartiers[pharmacy.quartier]}</span>}
+            {pharmacy.is_demo && <DemoBadge />}
+          </div>
+        )}
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
           <OpenStatus open={status?.is_open ?? false} />
           {status?.on_duty_today && <OnDutyBadge />}

@@ -1,7 +1,7 @@
 import { ArrowLeft, ArrowRight, BriefcaseMedical, LoaderCircle, MapPin, Pill, Search } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router'
-import { AvailabilityStatus, OnDutyBadge, OpenStatus } from '../../citizen/Badges'
+import { AvailabilityStatus, DemoBadge, OnDutyBadge, OpenStatus } from '../../citizen/Badges'
 import { ContactActions } from '../../citizen/ContactActions'
 import { medicineLabel, PHARMACY_COLUMNS, usePharmacyStatus, type Medicine, type Pharmacy } from '../../citizen/data'
 import { MapPreview } from '../../components/MapPreview'
@@ -104,6 +104,7 @@ function Details({ pharmacy, medicineId }: { pharmacy: Pharmacy; medicineId: str
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
           {status ? <OpenStatus open={status.is_open} /> : <span className="text-sm text-fg-muted">{t.common.loading}</span>}
           {status?.on_duty_today && <OnDutyBadge />}
+          {pharmacy.is_demo && <DemoBadge />}
         </div>
         {searchedLabel && searchedAvailable !== null && (
           <AvailabilityStatus available={searchedAvailable} medicine={searchedLabel} />

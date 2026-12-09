@@ -11,6 +11,7 @@ export type Pharmacy = {
   lat: number | null
   lng: number | null
   maps_url: string | null
+  is_demo: boolean
 }
 
 export type PharmacyStatus = { pharmacy_id: string; is_open: boolean; on_duty_today: boolean; updated_at: string }
@@ -18,7 +19,7 @@ export type PharmacyStatus = { pharmacy_id: string; is_open: boolean; on_duty_to
 export type Medicine = { id: string; name: string; dci: string | null; form: string | null }
 
 // Public columns only (join_code is not readable by anyone, see 001).
-export const PHARMACY_COLUMNS = 'id, name, quartier, address, phone, whatsapp, lat, lng, maps_url'
+export const PHARMACY_COLUMNS = 'id, name, quartier, address, phone, whatsapp, lat, lng, maps_url, is_demo'
 
 /** "Doliprane · Comprimé 500 mg": how a medicine is named to a person. */
 export function medicineLabel(m: Pick<Medicine, 'name' | 'form'>): string {

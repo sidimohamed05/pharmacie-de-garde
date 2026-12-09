@@ -1,4 +1,4 @@
-import { CircleCheck, CircleX, Moon } from 'lucide-react'
+import { CircleCheck, CircleX, FlaskConical, Moon } from 'lucide-react'
 import { useI18n } from '../i18n/context'
 
 // A status is always a word + an icon, never color alone.
@@ -39,6 +39,17 @@ export function AvailabilityStatus({ available, medicine }: { available: boolean
           {medicine}
         </bdi>
       )}
+    </span>
+  )
+}
+
+/** Demo pharmacy (seed data): a quiet label, not a status. */
+export function DemoBadge() {
+  const { t } = useI18n()
+  return (
+    <span className="inline-flex items-center gap-1 rounded-sm border border-line px-1.5 py-px text-xs text-fg-muted">
+      <FlaskConical size={12} aria-hidden="true" />
+      {t.citizen.demoBadge}
     </span>
   )
 }

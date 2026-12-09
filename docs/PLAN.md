@@ -35,7 +35,7 @@ Lien public : https://dawai-mr.vercel.app · Dépôt : https://github.com/sidimo
 | 1.5 | Edge Function `resolve-maps-link` (déployée via MCP, testée avec 2 vrais liens) + mini-carte « Est-ce bien votre pharmacie ? » | ✅ |
 | 1.6 | `003_inventory` : catalogue initial (32 médicaments, sans code-barres), RPC `set_stock` / `adjust_stock` / `remove_from_stock` / `add_medicine` ; onglets propriétaire (Stock, Équipe, Présences, Réglages) ; employé en lecture seule ; trigger → `availability` vérifié (test 25 cas, `supabase/tests/003_inventory_test.sql`) | ✅ |
 | 1.7 | `/citizen` : carte plein écran (OSM filtré), recherche de médicament avec suggestions, filtres « Ouvertes maintenant » / « De garde ce soir » / « Près de moi », bottom sheet mobile / liste latérale ordinateur, cartes avec WhatsApp / appel / itinéraire, Realtime `pharmacy_status` + `availability` ; page `/p/:id` (détails, statut en direct, médicaments disponibles + recherche). Pas de migration nécessaire | ✅ |
-| 1.8 | Données de démo réelles de Nouakchott (seed) | ⬜ |
+| 1.8 | `008_demo_seed` : colonne `is_demo` (badge « Démo » discret), 6 pharmacies de démo (Tevragh Zeina, Ksar, Teyarett, Dar Naïm, Sebkha, Arafat ; 3 ouvertes, 2 de garde ; stock riche / moyen / faible), sans membres ni téléphone, propriétaire technique sans connexion ; jamais Omiz ni Tanganil (réservés à Pharmacie Paris) ; test `supabase/tests/008_demo_seed_test.sql` | ⏳ à coller |
 
 ## Phase 2 — Effet waouh 1 : pointage visage + GPS
 | # | Étape | État |
@@ -55,11 +55,11 @@ Lien public : https://dawai-mr.vercel.app · Dépôt : https://github.com/sidimo
 | # | Étape | État |
 |---|---|---|
 | 4.1 | Planning / gardes (`work_schedule`, `is_garde`) | ⬜ |
-| 4.2 | Tableau des présences (propriétaire) | ⬜ |
+| 4.2 | Onglet « Présences » du propriétaire : jour par jour (flèches + date), arrivée / départ ou « encore à la pharmacie », méthode, distance ; Realtime (`007_attendance_realtime`) | ✅ (007 à coller) |
 | 4.3 | Réglages (rayon de pointage, `demo_mode`) | ⬜ |
 | 4.4 | Repli PIN du propriétaire après 3 échecs de pointage | ⬜ |
 | 4.5 | Traductions FR/EN complètes + voix FR/EN + finitions mobile | ⬜ |
-| 4.6 | Retirer ou protéger les pages `/dev/*` avant la démo finale | ⬜ |
+| 4.6 | Pages `/dev/*` : routes uniquement en `npm run dev` (absentes du build de production) | ✅ |
 
 ---
 
@@ -142,3 +142,6 @@ Lien public : https://dawai-mr.vercel.app · Dépôt : https://github.com/sidimo
 - **Diagnostic visage mobile (2026-12-09)** : sur téléphone, toutes les épreuves expiraient (cadre visible, mouvement jamais accepté). Changements : `YAW_TURN_DEG` 20 → **15**, `HOLD_FRAMES` 3 → **2**, `CHALLENGE_TIMEOUT_MS` 5 s → **8 s** ; clignement retiré de l'enregistrement (gardé au pointage) ; images de suivi réduites à **360 px sur le petit côté** (au lieu de 320 px de large) ; caméra sans contrainte de hauteur, cadre qui suit l'orientation (portrait). Panneau `?debug=1` sur `/pro/face` et `/pro/clock` (backend, FPS, tailles, yaw, œil, défi, dernière erreur) ; `?backend=humangl|wasm|cpu` pour essayer un autre moteur.
 - **005** : `check_out` n'exige plus la distance (le visage reste exigé) → `private.verify_face`. `check_in` inchangé.
 - **Vente (006)** : codes-barres normalisés (espaces retirés ; GS1 `01`+GTIN-14 → EAN-13 côté client, `src/sell/scan.ts`). Le code-barres est partagé dans le catalogue : l'associer sert à toutes les pharmacies ; un médicament qui a déjà un code ne peut pas en changer (`medicine_has_barcode`). Pas encore de journal des ventes.
+- **Démo (008)** : propriétaire technique `00000000-0000-4000-8000-00000000d3a0` (banni, sans mot de passe). Statut écrit directement (reste tel quel : aucun pointage dans ces pharmacies). Stock déterministe (hash nom pharmacie + médicament). Script ré-exécutable. Suppression : `delete from public.pharmacies where owner_id = '00000000-0000-4000-8000-00000000d3a0';`
+- **Attention déploiement** : le front lit `pharmacies.is_demo` → coller 008 **avant** (ou juste après) le déploiement Vercel, sinon la carte citoyen échoue (colonne inconnue).
+- Dates longues : locale `ar-MR-u-nu-latn` en arabe (« الخميس، 10 دجمبر », mois mauritaniens, chiffres latins), composant `<DateText>`.

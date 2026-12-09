@@ -73,3 +73,16 @@ export function TimeOfDay({ iso }: { iso: string }) {
   }).format(new Date(iso))
   return <Ltr className="whitespace-nowrap">{text}</Ltr>
 }
+
+/** A calendar day ("2026-12-10") written out: "jeudi 10 décembre". Arabic month names, Western digits. */
+export function DateText({ day }: { day: string }) {
+  const { lang } = useI18n()
+  const locale = lang === 'ar' ? 'ar-MR-u-nu-latn' : localeOf(lang)
+  const text = new Intl.DateTimeFormat(locale, {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    timeZone: 'UTC',
+  }).format(new Date(`${day}T00:00:00Z`))
+  return <span className="whitespace-nowrap">{text}</span>
+}

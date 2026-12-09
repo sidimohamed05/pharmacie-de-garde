@@ -22,6 +22,16 @@ const lazyDefault = (load: () => Promise<{ default: ComponentType }>) => async (
   Component: (await load()).default,
 })
 
+// Development pages exist only with `npm run dev`: in a production build this is an empty
+// array and the bundler drops the pages entirely (/dev/* then shows "page not found").
+const devRoutes = import.meta.env.DEV
+  ? [
+      { path: '/dev/face', lazy: lazyDefault(() => import('./dev/FaceLab')) },
+      { path: '/dev/supabase', lazy: lazyDefault(() => import('./dev/ConnectionCheck')) },
+      { path: '/dev/design', lazy: lazyDefault(() => import('./pages/DesignDemo')) },
+    ]
+  : []
+
 export const router = createBrowserRouter([
   {
     Component: AppLayout,
@@ -49,9 +59,7 @@ export const router = createBrowserRouter([
           { path: '/pro/sell', lazy: lazyDefault(() => import('./pages/pro/SellPage')) },
         ],
       },
-      { path: '/dev/face', lazy: lazyDefault(() => import('./dev/FaceLab')) },
-      { path: '/dev/supabase', lazy: lazyDefault(() => import('./dev/ConnectionCheck')) },
-      { path: '/dev/design', lazy: lazyDefault(() => import('./pages/DesignDemo')) },
+      ...devRoutes,
       { path: '*', Component: NotFound },
     ],
   },
