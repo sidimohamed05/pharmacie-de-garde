@@ -70,3 +70,43 @@
     border-color: var(--color-line);
   }
 }
+
+/* Leaflet: thin borders instead of its default shadows, app font, calm controls. */
+@layer components {
+  /* Muted basemap (Positron-like): only the tiles are filtered, never the markers. */
+  .basemap-muted {
+    filter: grayscale(1) saturate(0.4) brightness(1.06) contrast(0.88);
+  }
+  .leaflet-container {
+    font-family: var(--font-sans);
+    background-color: var(--color-bg);
+  }
+  .leaflet-bar,
+  .leaflet-touch .leaflet-bar {
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-md);
+    box-shadow: none;
+    background-clip: padding-box;
+  }
+  .leaflet-bar a {
+    color: var(--color-fg);
+    border-bottom-color: var(--color-line);
+  }
+  .leaflet-bar a:hover {
+    background-color: var(--color-accent-soft);
+  }
+  .leaflet-tooltip {
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-md);
+    box-shadow: none;
+    color: var(--color-fg);
+    font-size: 0.8125rem;
+    font-weight: 500;
+  }
+  .leaflet-tooltip-top::before {
+    border-top-color: var(--color-line);
+  }
+  .leaflet-control-attribution a {
+    color: var(--color-primary);
+  }
+}

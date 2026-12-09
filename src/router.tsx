@@ -7,7 +7,8 @@ import { ForgotPassword } from './pages/auth/ForgotPassword'
 import { Login } from './pages/auth/Login'
 import { ResetPassword } from './pages/auth/ResetPassword'
 import { Signup } from './pages/auth/Signup'
-import { CitizenHome } from './pages/CitizenHome'
+import { CitizenHome } from './pages/citizen/CitizenHome'
+import { PharmacyPage } from './pages/citizen/PharmacyPage'
 import { NotFound } from './pages/NotFound'
 import { CreatePharmacy } from './pages/pro/CreatePharmacy'
 import { JoinPharmacy } from './pages/pro/JoinPharmacy'
@@ -29,6 +30,7 @@ export const router = createBrowserRouter([
       { path: '/', Component: RoleChoice },
       { path: '/welcome', Component: RoleChoice },
       { path: '/citizen', Component: CitizenHome },
+      { path: '/p/:id', Component: PharmacyPage },
       { path: '/login', Component: Login },
       { path: '/signup', Component: Signup },
       { path: '/check-email', Component: CheckEmail },

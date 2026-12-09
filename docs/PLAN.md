@@ -34,7 +34,7 @@ Lien public : https://dawai-mr.vercel.app · Dépôt : https://github.com/sidimo
 | 1.4 | `002_pharmacy_rpc.sql` : RPC `create_pharmacy`, `join_pharmacy(code)` (pending), `approve_member`, `reject_member`, `add_worker_by_email`, `get_join_code` + écrans `/pro` (créer, rejoindre, attente mise à jour en direct, membres, ajout par e-mail exact). SQL collé à la main dans le SQL Editor (refus MCP), test RPC de 38 cas OK (annulé) | ✅ |
 | 1.5 | Edge Function `resolve-maps-link` (déployée via MCP, testée avec 2 vrais liens) + mini-carte « Est-ce bien votre pharmacie ? » | ✅ |
 | 1.6 | `003_inventory` : catalogue initial (32 médicaments, sans code-barres), RPC `set_stock` / `adjust_stock` / `remove_from_stock` / `add_medicine` ; onglets propriétaire (Stock, Équipe, Présences, Réglages) ; employé en lecture seule ; trigger → `availability` vérifié (test 25 cas, `supabase/tests/003_inventory_test.sql`) | ✅ |
-| 1.7 | Recherche citoyen (`search_medicine`) + carte Leaflet + page pharmacie (WhatsApp / appel / itinéraire) | ⬜ |
+| 1.7 | `/citizen` : carte plein écran (OSM filtré), recherche de médicament avec suggestions, filtres « Ouvertes maintenant » / « De garde ce soir » / « Près de moi », bottom sheet mobile / liste latérale ordinateur, cartes avec WhatsApp / appel / itinéraire, Realtime `pharmacy_status` + `availability` ; page `/p/:id` (détails, statut en direct, médicaments disponibles + recherche). Pas de migration nécessaire | ✅ |
 | 1.8 | Données de démo réelles de Nouakchott (seed) | ⬜ |
 
 ## Phase 2 — Effet waouh 1 : pointage visage + GPS
@@ -127,3 +127,9 @@ Lien public : https://dawai-mr.vercel.app · Dépôt : https://github.com/sidimo
   - `inventory` est dans Realtime (les membres voient les changements en direct ; RLS appliqué).
   - « Faible » = quantité ≤ `LOW_STOCK_THRESHOLD` (5, `src/pro/StockPanel.tsx`) ; « Épuisé » = 0.
   - Modèle de test SQL : fonction `pg_temp.test_NNN()` → bloc interne terminé par `raise exception 'test_rollback'`, résultats gardés dans des tableaux (non annulés), puis `select * from pg_temp.test_NNN()`.
+- **Citoyen (1.7)** :
+  - Tout est lu publiquement (pharmacies, `pharmacy_status`, `medicines`, `availability`) ; la recherche de médicament se fait dans le navigateur (catalogue petit) → pas de RPC `search_medicine`.
+  - Fond de carte : tuiles **OpenStreetMap** standard + filtre CSS sur la seule couche de tuiles (`.basemap-muted` dans `index.css`) ; CARTO demandait une clé API. Attribution © OpenStreetMap obligatoire. Politique d'usage OSM : OK pour la démo, prévoir un fournisseur pour la production.
+  - Marqueurs : `CircleMarker` (ouverte = `open`, fermée = gris `fg-muted`, sélection = anneau `accent`).
+  - **Décision design** : une pharmacie **fermée** = gris `fg-muted` + icône (pas rouge) ; le rouge `closed` est réservé à « Indisponible » et « Épuisé » (règle ajoutée à `CLAUDE.md`).
+  - Realtime : les événements DELETE ne sont pas filtrables → écoutés sans filtre puis comparés côté client.

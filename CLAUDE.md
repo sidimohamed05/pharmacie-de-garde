@@ -70,12 +70,13 @@ Interdit : dégradés, violet/indigo, glassmorphism, lueurs, grosses ombres, coi
 Tokens (centralisés dans des variables CSS / thème Tailwind, pour pouvoir changer les couleurs en une minute) :
 - fond `#F7F7F5`, surface `#FFFFFF`, bordure `#E4E4E0`
 - texte `#1C1C1A`, texte secondaire `#5F5F5A`
-- primaire `#0F5A3F` ; accent `#3DBE8B` + `accent-soft` `#E8F7F1` ; ouvert `#1E7A46` ; fermé / indisponible `#B42318` ; alerte `#B54708`
+- primaire `#0F5A3F` ; accent `#3DBE8B` + `accent-soft` `#E8F7F1` ; ouvert `#1E7A46` ; indisponible / épuisé `#B42318` (`closed`) ; alerte `#B54708`
+- une **pharmacie fermée** s'affiche en gris `fg-muted` + icône (carte et cartes), jamais en rouge : le rouge `closed` est réservé à « Indisponible » et « Épuisé »
 - police : IBM Plex Sans Arabic + IBM Plex Sans ; chiffres tabulaires
 - rayon 6–8 px, bordures fines plutôt qu'ombres, icônes Lucide d'épaisseur constante
 - mobile d'abord ; la carte et les données sont l'interface
 - un statut = mot + icône (jamais la couleur seule)
-- **`accent` / `accent-soft`** : uniquement élément sélectionné, hover, fonds clairs, bordures, icônes. **Jamais** pour un statut (ouvert/fermé/disponible) : les statuts utilisent seulement `open`, `closed`, `warning`. Le texte posé sur `accent` est toujours `fg` (foncé), jamais blanc.
+- **`accent` / `accent-soft`** : uniquement élément sélectionné, hover, fonds clairs, bordures, icônes. **Jamais** pour un statut (ouvert/fermé/disponible) : les statuts utilisent seulement `open`, `closed`, `warning` (et `fg-muted` pour « Fermée »). Le texte posé sur `accent` est toujours `fg` (foncé), jamais blanc.
 - Liens : couleur `primary` + soulignés (pas `accent`, contraste insuffisant pour du petit texte).
 - **Chaque nombre, téléphone ou distance passe par les composants de `src/components/Numbers.tsx`** (`<Num>`, `<Money>`, `<Distance>`, `<Phone>`, `<TimeRange>`, `<Ltr>`) : isolation bidi (`<bdi dir="ltr">` + `unicode-bidi: isolate`) et `Intl.NumberFormat` selon la langue. Jamais de nombre brut dans le JSX. Le téléphone s'affiche toujours en LTR (`+222 22 45 67 89`) dans toutes les langues.
 - textes naturels et concrets ; données réelles de Nouakchott pour la démo

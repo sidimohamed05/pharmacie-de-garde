@@ -4,6 +4,7 @@ import { Alert, Button, TextField } from '../components/Form'
 import { Num } from '../components/Numbers'
 import { Plural } from '../components/Template'
 import { useI18n } from '../i18n/context'
+import { matchesQuery } from '../lib/search'
 import { supabase } from '../lib/supabase'
 import { proErrorMessage } from './errors'
 
@@ -31,15 +32,8 @@ async function fetchCatalog(): Promise<Medicine[]> {
   return (data as Medicine[] | null) ?? []
 }
 
-/** Case- and accent-insensitive text for search ("paracetamol" finds "Paracétamol"). */
-function fold(text: string): string {
-  return text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim()
-}
-
 function matches(m: Medicine, query: string): boolean {
-  const q = fold(query)
-  if (!q) return true
-  return [m.name, m.dci, m.form, m.barcode].some((v) => v && fold(v).includes(q))
+  return matchesQuery(query, [m.name, m.dci, m.form, m.barcode])
 }
 
 function levelOf(quantity: number): 'out' | 'low' | 'ok' {

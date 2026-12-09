@@ -6,7 +6,7 @@ type Status = 'openNow' | 'closed' | 'unavailable'
 // A status is always an icon + a word, never color alone.
 const STYLE: Record<Status, { icon: LucideIcon; className: string }> = {
   openNow: { icon: CircleCheck, className: 'text-open' },
-  closed: { icon: CircleX, className: 'text-closed' },
+  closed: { icon: CircleX, className: 'text-fg-muted' },
   unavailable: { icon: CircleX, className: 'text-closed' },
 }
 
