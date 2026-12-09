@@ -9,6 +9,9 @@ import { ResetPassword } from './pages/auth/ResetPassword'
 import { Signup } from './pages/auth/Signup'
 import { CitizenHome } from './pages/CitizenHome'
 import { NotFound } from './pages/NotFound'
+import { CreatePharmacy } from './pages/pro/CreatePharmacy'
+import { JoinPharmacy } from './pages/pro/JoinPharmacy'
+import { PharmacyCreated } from './pages/pro/PharmacyCreated'
 import { ProHome } from './pages/pro/ProHome'
 import { RoleChoice } from './pages/RoleChoice'
 import { RouteError } from './pages/RouteError'
@@ -33,7 +36,12 @@ export const router = createBrowserRouter([
       { path: '/reset-password', Component: ResetPassword },
       {
         Component: RequireAuth,
-        children: [{ path: '/pro', Component: ProHome }],
+        children: [
+          { path: '/pro', Component: ProHome },
+          { path: '/pro/create', Component: CreatePharmacy },
+          { path: '/pro/created', Component: PharmacyCreated },
+          { path: '/pro/join', Component: JoinPharmacy },
+        ],
       },
       { path: '/dev/face', lazy: lazyDefault(() => import('./dev/FaceLab')) },
       { path: '/dev/supabase', lazy: lazyDefault(() => import('./dev/ConnectionCheck')) },

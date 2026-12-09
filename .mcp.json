@@ -2,7 +2,7 @@
   "mcpServers": {
     "supabase": {
       "type": "http",
-      "url": "https://mcp.supabase.com/mcp?project_ref=rrvszizvxxmqemrpjgid&features=database,docs,debugging,development,functions"
+      "url": "https://mcp.supabase.com/mcp?project_ref=rrvszizvxxmqemrpjgid&features=database,docs,debugging,development,functions&skip_elicitations=apply_migration"
     }
   }
 }

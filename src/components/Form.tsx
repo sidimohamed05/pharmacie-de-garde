@@ -1,4 +1,4 @@
-import { CircleAlert, CircleCheck, Eye, EyeOff, Info, LoaderCircle } from 'lucide-react'
+import { ChevronDown, CircleAlert, CircleCheck, Eye, EyeOff, Info, LoaderCircle } from 'lucide-react'
 import { useId, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode } from 'react'
 import { useI18n } from '../i18n/context'
 
@@ -44,6 +44,73 @@ export function PasswordField({ label, hint, id, ...input }: FieldProps) {
         >
           {visible ? <EyeOff size={18} aria-hidden="true" /> : <Eye size={18} aria-hidden="true" />}
         </button>
+      </div>
+      {hint && <p className="text-xs text-fg-muted">{hint}</p>}
+    </div>
+  )
+}
+
+type SelectProps = Omit<InputHTMLAttributes<HTMLSelectElement>, 'children'> & {
+  label: string
+  placeholder: string
+  options: { value: string; label: string }[]
+}
+
+export function SelectField({ label, placeholder, options, id, ...select }: SelectProps) {
+  const autoId = useId()
+  const selectId = id ?? autoId
+  return (
+    <div className="flex flex-col gap-1.5">
+      <label htmlFor={selectId} className="text-sm font-medium">
+        {label}
+      </label>
+      <div className="relative">
+        <select id={selectId} className={`${inputClass} appearance-none pe-10`} {...select}>
+          <option value="" disabled>
+            {placeholder}
+          </option>
+          {options.map((o) => (
+            <option key={o.value} value={o.value}>
+              {o.label}
+            </option>
+          ))}
+        </select>
+        <ChevronDown size={18} aria-hidden="true" className="pointer-events-none absolute inset-y-0 end-3 my-auto text-fg-muted" />
+      </div>
+    </div>
+  )
+}
+
+/** Mauritanian number: fixed +222 prefix, the user types the 8 digits. Always LTR. */
+export function PhoneField({
+  label,
+  hint,
+  value,
+  onChange,
+  id,
+  ...input
+}: Omit<FieldProps, 'value' | 'onChange'> & { value: string; onChange: (digits: string) => void }) {
+  const autoId = useId()
+  const inputId = id ?? autoId
+  return (
+    <div className="flex flex-col gap-1.5">
+      <label htmlFor={inputId} className="text-sm font-medium">
+        {label}
+      </label>
+      <div dir="ltr" className="flex">
+        <span className="flex h-11 items-center rounded-s-md border border-e-0 border-line bg-bg px-3 text-fg-muted">+222</span>
+        <input
+          id={inputId}
+          type="tel"
+          inputMode="numeric"
+          autoComplete="tel-national"
+          pattern="[0-9]{8}"
+          maxLength={8}
+          className={`${inputClass} rounded-s-none`}
+          value={value}
+          onChange={(e) => onChange(e.target.value.replace(/\D/g, '').slice(0, 8))}
+          {...input}
+        />
       </div>
       {hint && <p className="text-xs text-fg-muted">{hint}</p>}
     </div>
