@@ -48,8 +48,8 @@ Lien public : https://dawai-mr.vercel.app · Dépôt : https://github.com/sidimo
 ## Phase 3 — Effet waouh 2 : code-barres
 | # | Étape | État |
 |---|---|---|
-| 3.1 | Page `/pro/sell` (membres) : scanner `@zxing/browser` 0.2.1 (caméra arrière ; EAN/UPC, Code 128, GS1 DataMatrix → GTIN), saisie manuelle, vibration + bip ; bouton « Vendre » dans `/pro` ; le propriétaire associe un code inconnu à un médicament du catalogue (`link_barcode`) | ⏳ à tester sur téléphone |
-| 3.2 | `006_sell` : `sell_medicine(pharmacy, barcode, quantité)` (membres, atomique, jamais < 0) + `link_barcode` (propriétaire) → trigger → `availability` « Indisponible » en direct ; test `supabase/tests/006_sell_test.sql` | ⏳ à coller + tester |
+| 3.1 | Page `/pro/sell` (membres) : scanner `@zxing/browser` 0.2.1 (caméra arrière ; EAN/UPC, Code 128, GS1 DataMatrix → GTIN), saisie manuelle, vibration + bip ; bouton « Vendre » dans `/pro` ; le propriétaire associe un code inconnu à un médicament du catalogue (`link_barcode`) | ✅ testé sur téléphone |
+| 3.2 | `006_sell` : `sell_medicine(pharmacy, barcode, quantité)` (membres, atomique, jamais < 0) + `link_barcode` (propriétaire) → trigger → `availability` « Indisponible » en direct ; test `supabase/tests/006_sell_test.sql` | ✅ collé, testé (SQL + téléphone : « Indisponible » en direct) |
 
 ## Phase 4 — Ensuite
 | # | Étape | État |
