@@ -23,12 +23,12 @@ Lien public : https://dawai-mr.vercel.app · Dépôt : https://github.com/sidimo
 | 0.3 | Labo visage `/dev/face` (Human, modèles locaux, clignement, défi de vivacité, références multiples, voix) | ✅ | `eaae9b8` |
 | 0.4 | Client Supabase + `/dev/supabase` + écran d'erreur de config + `vercel.json` (SPA) + voix arabes | ✅ | `3b25af6` |
 | 0.5 | GitHub (push) + déploiement Vercel, Site URL / Redirect URLs réglées dans Supabase | ✅ | — |
-| 0.6 | MCP Supabase (`.mcp.json`, portée projet) | ⏳ OAuth + rechargement de VS Code par l'utilisateur, puis test lecture seule : `list_tables` sur `public` (doit être vide) | — |
+| 0.6 | MCP Supabase (`.mcp.json`, portée projet, OAuth) — testé : `list_tables` sur `public` vide | ✅ | `51906ed` |
 
 ## Phase 1 — Base
 | # | Étape | État |
 |---|---|---|
-| 1.1 | `supabase/migrations/001_core.sql` : toutes les tables de `CLAUDE.md` **sauf** `face_embeddings` ; RLS sur toutes les tables avec politiques explicites ; `is_member(pharmacy_id)`, `is_owner(pharmacy_id)` ; trigger profil sur `auth.users` ; `join_code` unique auto (format `PH-4821`) ; `pharmacy_status` et `availability` publics mis à jour par triggers depuis `attendance` et `inventory` ; ajout à la publication Realtime. **Pas de RPC.** Exécutable en une seule fois. Livrer : tableau RLS + requêtes de vérification. | ⬜ |
+| 1.1 | `supabase/migrations/001_core.sql` : 9 tables (sans `face_embeddings`), RLS partout, `private.is_member` / `private.is_owner`, trigger profil, `join_code` `PH-XXXX`, triggers → `pharmacy_status` / `availability`, Realtime. Appliqué via MCP (`001_core` + `001_core_grants`), test comportemental OK (annulé), advisor sécurité : 0 alerte | ✅ |
 | 1.2 | Écran de choix « Citoyen / Pharmacien » (localStorage avec try/catch, via `src/lib/storage.ts`) | ⬜ |
 | 1.3 | Comptes pharmaciens : inscription, vérification e-mail, mot de passe oublié | ⬜ |
 | 1.4 | RPC `create_pharmacy`, `join_pharmacy(code)` (statut pending), `approve_member`, `add_worker_by_email` + écrans | ⬜ |
@@ -86,6 +86,14 @@ Lien public : https://dawai-mr.vercel.app · Dépôt : https://github.com/sidimo
 - ✅ Arabe enregistré (m4a, iPhone). ⬜ Français et anglais à enregistrer.
 
 ## Décisions techniques à retenir
+- **Base de données (001)** :
+  - Ce projet Supabase n'accorde **aucun privilège** par défaut sur les nouvelles tables (et donnait `TRUNCATE` à anon/authenticated) → chaque migration doit contenir ses `grant` explicites ; `001` fait `revoke all` puis accorde exactement le nécessaire.
+  - Fonctions d'aide et de trigger dans le schéma **`private`** (non exposé en RPC). Les RPC publiques (1.4+) iront dans `public`, en `security definer`, `set search_path = ''`.
+  - `pharmacies.join_code` n'est lisible par personne côté client (privilèges de colonne) → le propriétaire le reçoit via RPC (`create_pharmacy` le renvoie ; prévoir `get_join_code`).
+  - Aucune politique INSERT sur `pharmacies`, `pharmacy_members`, `attendance` : création uniquement par RPC (`create_pharmacy` doit insérer la pharmacie **et** la ligne membre `owner`/`active`).
+  - `is_open` = au moins un pointage ouvert (`check_out_at is null`) ; `on_duty_today` = garde planifiée aujourd'hui (heure de Nouakchott). Limite : `on_duty_today` n'est recalculé qu'à un changement de planning/pointage → ajouter un rafraîchissement quotidien (pg_cron) en 4.1.
+  - `availability` n'est réécrite que si `in_stock` change (pas d'événement Realtime inutile) ; supprimer une ligne d'`inventory` supprime la disponibilité.
+  - Test RLS : bloc `do $$ … raise exception $$` (tout est annulé) avec `set local role anon|authenticated` + `request.jwt.claims`.
 - Node v26 / npm 12 en local ; toutes les dépendances sont compatibles. Vercel : Node 24.x (ou 26.x si proposé).
 - TypeScript 7 (installé par le modèle Vite) : `tsc -b` fonctionne.
 - Tailwind 4 : `@theme static` (sinon les tokens non utilisés comme `warning` disparaissent) ; palette par défaut supprimée.

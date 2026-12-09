@@ -33,7 +33,7 @@ Le projet doit être accessible via un **lien public** (Vercel).
 - Icônes : lucide-react
 - i18n : arabe (par défaut, RTL), français, anglais (LTR) — tous les textes dans des fichiers de traduction
 - Déploiement : GitHub (`sidimohamed05/pharmacie-de-garde`) + Vercel
-- Le SQL est écrit dans `supabase/migrations/*.sql` ; l'utilisateur le colle dans le SQL Editor de Supabase (pas de CLI globale).
+- Le SQL est écrit dans `supabase/migrations/*.sql` et appliqué par Claude via le MCP Supabase (`apply_migration`), avec des `grant` explicites dans chaque migration (pas de CLI globale).
 
 ## Rôles
 1. **Citoyen** — sans compte. Cherche un médicament, voit les pharmacies ouvertes maintenant, contacte par WhatsApp/appel.
