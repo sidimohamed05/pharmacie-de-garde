@@ -41,15 +41,15 @@ Lien public : https://dawai-mr.vercel.app · Dépôt : https://github.com/sidimo
 | # | Étape | État |
 |---|---|---|
 | 2.1 | Test Human (détection, N, clignement, seuil) | ✅ (fait en 0.3) |
-| 2.2 | `004_face` : pgvector, `private.face_embeddings` `vector(1024)` (schéma privé, aucune lecture client), `enroll_face` (consentement obligatoire, 1–10 références, remplace les anciennes), `my_face_status`, `delete_my_face` ; écran `/pro/face` (consentement, défi look/right/left + clignement, une référence par pose) | ⏳ WIP — code poussé, **non testé à la caméra** (pas de webcam sur le laptop) ; test SQL `supabase/tests/004_face_test.sql` à lancer |
-| 2.3 | `check_in` / `check_out` (distance côté serveur, rayon ou `demo_mode`, comparaison 1:1 meilleure similarité cosinus ≥ 0,65 constante SQL, codes de résultat) + carte « Présence » dans `/pro` + page `/pro/clock` (position → 1 défi → empreinte frontale) + onglet Réglages (`set_pharmacy_settings`) | ⏳ WIP — à tester sur téléphone (HTTPS Vercel) |
-| 2.4 | Trigger → `pharmacy_status` + abonnement Realtime côté citoyen (« Ouverte maintenant » en direct) | ⬜ |
+| 2.2 | `004_face` : pgvector, `private.face_embeddings` `vector(1024)` (schéma privé, aucune lecture client), `enroll_face` (consentement obligatoire, 1–10 références, remplace les anciennes), `my_face_status`, `delete_my_face` ; écran `/pro/face` (consentement, défi look/right/left + clignement, une référence par pose) | ✅ testé sur téléphone (enregistrement, arrivée, départ, temps réel citoyen) |
+| 2.3 | `check_in` / `check_out` (distance côté serveur, rayon ou `demo_mode`, comparaison 1:1 meilleure similarité cosinus ≥ 0,65 constante SQL, codes de résultat) + carte « Présence » dans `/pro` + page `/pro/clock` (position → 1 défi → empreinte frontale) + onglet Réglages (`set_pharmacy_settings`) | ✅ testé sur téléphone (enregistrement, arrivée, départ, temps réel citoyen) |
+| 2.4 | Trigger → `pharmacy_status` + Realtime côté citoyen (« Ouverte maintenant » en direct) | ✅ |
 
 ## Phase 3 — Effet waouh 2 : code-barres
 | # | Étape | État |
 |---|---|---|
-| 3.1 | Scanner `@zxing/browser` (le `BarcodeDetector` natif ne marche pas sur Chrome Linux) | ⬜ |
-| 3.2 | RPC `sell_medicine` (stock −1) + Realtime `availability` → « Indisponible » en direct | ⬜ |
+| 3.1 | Page `/pro/sell` (membres) : scanner `@zxing/browser` 0.2.1 (caméra arrière ; EAN/UPC, Code 128, GS1 DataMatrix → GTIN), saisie manuelle, vibration + bip ; bouton « Vendre » dans `/pro` ; le propriétaire associe un code inconnu à un médicament du catalogue (`link_barcode`) | ⏳ à tester sur téléphone |
+| 3.2 | `006_sell` : `sell_medicine(pharmacy, barcode, quantité)` (membres, atomique, jamais < 0) + `link_barcode` (propriétaire) → trigger → `availability` « Indisponible » en direct ; test `supabase/tests/006_sell_test.sql` | ⏳ à coller + tester |
 
 ## Phase 4 — Ensuite
 | # | Étape | État |
@@ -140,3 +140,5 @@ Lien public : https://dawai-mr.vercel.app · Dépôt : https://github.com/sidimo
   - Front : `src/face/` (partagé avec `/dev/face`), `useFaceSession('enroll' | 'verify')` ; pages `/pro/face` et `/pro/clock` chargées à la demande (Human hors du bundle principal). La distance est pré-vérifiée côté client (indication seulement), le serveur recalcule.
   - Le laptop n'a pas de caméra (`/dev/video*` absent) → tests visage sur téléphone via Vercel.
 - **Diagnostic visage mobile (2026-12-09)** : sur téléphone, toutes les épreuves expiraient (cadre visible, mouvement jamais accepté). Changements : `YAW_TURN_DEG` 20 → **15**, `HOLD_FRAMES` 3 → **2**, `CHALLENGE_TIMEOUT_MS` 5 s → **8 s** ; clignement retiré de l'enregistrement (gardé au pointage) ; images de suivi réduites à **360 px sur le petit côté** (au lieu de 320 px de large) ; caméra sans contrainte de hauteur, cadre qui suit l'orientation (portrait). Panneau `?debug=1` sur `/pro/face` et `/pro/clock` (backend, FPS, tailles, yaw, œil, défi, dernière erreur) ; `?backend=humangl|wasm|cpu` pour essayer un autre moteur.
+- **005** : `check_out` n'exige plus la distance (le visage reste exigé) → `private.verify_face`. `check_in` inchangé.
+- **Vente (006)** : codes-barres normalisés (espaces retirés ; GS1 `01`+GTIN-14 → EAN-13 côté client, `src/sell/scan.ts`). Le code-barres est partagé dans le catalogue : l'associer sert à toutes les pharmacies ; un médicament qui a déjà un code ne peut pas en changer (`medicine_has_barcode`). Pas encore de journal des ventes.

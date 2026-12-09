@@ -6,6 +6,7 @@ import {
   LoaderCircle,
   LogOut,
   Package,
+  ScanBarcode,
   Settings,
   Store,
   Users,
@@ -250,6 +251,13 @@ function Dashboard({ membership, onChanged }: { membership: Membership; onChange
     <>
       <PharmacySummary membership={membership} />
       <AttendanceCard membership={membership} />
+      <Link
+        to="/pro/sell"
+        className="flex h-14 w-full items-center justify-center gap-2 rounded-md border border-line bg-surface text-lg font-semibold text-fg hover:border-accent hover:bg-accent-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+      >
+        <ScanBarcode size={22} aria-hidden="true" className="text-primary" />
+        {t.sell.dashboardButton}
+      </Link>
       {isOwner ? (
         <>
           <Tabs current={tab} onChange={choose} />
