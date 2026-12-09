@@ -34,6 +34,24 @@
   /* Latin glyphs from Plex Sans, Arabic glyphs fall back to Plex Sans Arabic. */
   --font-sans: 'IBM Plex Sans', 'IBM Plex Sans Arabic', system-ui, sans-serif;
 
+  /* Liveness cues: physical directions (never flipped by RTL). */
+  --animate-nudge-right: nudge-right 0.9s ease-in-out infinite;
+  --animate-nudge-left: nudge-left 0.9s ease-in-out infinite;
+  --animate-blink: blink 1.4s ease-in-out infinite;
+
+  @keyframes nudge-right {
+    0%, 100% { transform: translateX(0); }
+    50% { transform: translateX(10px); }
+  }
+  @keyframes nudge-left {
+    0%, 100% { transform: translateX(0); }
+    50% { transform: translateX(-10px); }
+  }
+  @keyframes blink {
+    0%, 40%, 60%, 100% { transform: scaleY(1); }
+    50% { transform: scaleY(0.1); }
+  }
+
   --radius-sm: 4px;
   --radius-md: 6px;
   --radius-lg: 8px;
