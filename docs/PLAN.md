@@ -1,0 +1,97 @@
+# Dawaï — Plan d'exécution approuvé
+
+> À lire au début de chaque session (avec `CLAUDE.md`).
+> Règle : une étape à la fois → dire comment tester → s'arrêter → commit **uniquement** après accord de l'utilisateur.
+> Légende : ✅ terminé · ⏳ en cours / bloqué sur une action de l'utilisateur · ⬜ à faire
+
+Lien public : https://dawai-mr.vercel.app · Dépôt : https://github.com/sidimohamed05/pharmacie-de-garde · Projet Supabase : `rrvszizvxxmqemrpjgid`
+
+## Modifications du plan validées par l'utilisateur
+- 0.1 + 0.2 fusionnées (init + Vite + Tailwind) ; 0.3 + 0.4 fusionnées (tokens + i18n/RTL).
+- Le test Human (détection, N, clignement) a été avancé juste après la phase 0.
+- Le repli par PIN du propriétaire (après 3 échecs) est déplacé en **phase 4**.
+- `resolve-maps-link` : déploiement sans installation globale (tableau de bord Supabase, `npx`, ou MCP `deploy_edge_function`).
+- Le SQL est appliqué par Claude via le **MCP Supabase** (au lieu du collage manuel), le fichier restant dans `supabase/migrations/`.
+
+---
+
+## Phase 0 — Fondations
+| # | Étape | État | Commit |
+|---|---|---|---|
+| 0.1 | `git init`, `.gitignore` (`.env*` sauf `.env.example`), `.env.example`, Vite (React + TS), Tailwind 4 | ✅ | `40eb3d3` |
+| 0.2 | Tokens de design (`@theme static`), polices IBM Plex locales (@fontsource), i18n ar/fr/en + RTL, composants de nombres | ✅ | `c6b5929` |
+| 0.3 | Labo visage `/dev/face` (Human, modèles locaux, clignement, défi de vivacité, références multiples, voix) | ✅ | `eaae9b8` |
+| 0.4 | Client Supabase + `/dev/supabase` + écran d'erreur de config + `vercel.json` (SPA) + voix arabes | ✅ | `3b25af6` |
+| 0.5 | GitHub (push) + déploiement Vercel, Site URL / Redirect URLs réglées dans Supabase | ✅ | — |
+| 0.6 | MCP Supabase (`.mcp.json`, portée projet) | ⏳ OAuth + rechargement de VS Code par l'utilisateur, puis test lecture seule : `list_tables` sur `public` (doit être vide) | — |
+
+## Phase 1 — Base
+| # | Étape | État |
+|---|---|---|
+| 1.1 | `supabase/migrations/001_core.sql` : toutes les tables de `CLAUDE.md` **sauf** `face_embeddings` ; RLS sur toutes les tables avec politiques explicites ; `is_member(pharmacy_id)`, `is_owner(pharmacy_id)` ; trigger profil sur `auth.users` ; `join_code` unique auto (format `PH-4821`) ; `pharmacy_status` et `availability` publics mis à jour par triggers depuis `attendance` et `inventory` ; ajout à la publication Realtime. **Pas de RPC.** Exécutable en une seule fois. Livrer : tableau RLS + requêtes de vérification. | ⬜ |
+| 1.2 | Écran de choix « Citoyen / Pharmacien » (localStorage avec try/catch, via `src/lib/storage.ts`) | ⬜ |
+| 1.3 | Comptes pharmaciens : inscription, vérification e-mail, mot de passe oublié | ⬜ |
+| 1.4 | RPC `create_pharmacy`, `join_pharmacy(code)` (statut pending), `approve_member`, `add_worker_by_email` + écrans | ⬜ |
+| 1.5 | Edge Function `resolve-maps-link` + mini-carte « Est-ce bien votre pharmacie ? » | ⬜ |
+| 1.6 | Catalogue `medicines` + stock `inventory` (propriétaire) ; vérifier le trigger → `availability` | ⬜ |
+| 1.7 | Recherche citoyen (`search_medicine`) + carte Leaflet + page pharmacie (WhatsApp / appel / itinéraire) | ⬜ |
+| 1.8 | Données de démo réelles de Nouakchott (seed) | ⬜ |
+
+## Phase 2 — Effet waouh 1 : pointage visage + GPS
+| # | Étape | État |
+|---|---|---|
+| 2.1 | Test Human (détection, N, clignement, seuil) | ✅ (fait en 0.3) |
+| 2.2 | `002` : pgvector, `face_embeddings` `vector(1024)` (aucune lecture client), `enroll_face` + écran de consentement + suppression des données faciales | ⬜ |
+| 2.3 | `check_in` / `check_out` : distance calculée côté serveur (message « Vous êtes à 340 m »), comparaison 1:1 pgvector, `demo_mode` | ⬜ |
+| 2.4 | Trigger → `pharmacy_status` + abonnement Realtime côté citoyen (« Ouverte maintenant » en direct) | ⬜ |
+
+## Phase 3 — Effet waouh 2 : code-barres
+| # | Étape | État |
+|---|---|---|
+| 3.1 | Scanner `@zxing/browser` (le `BarcodeDetector` natif ne marche pas sur Chrome Linux) | ⬜ |
+| 3.2 | RPC `sell_medicine` (stock −1) + Realtime `availability` → « Indisponible » en direct | ⬜ |
+
+## Phase 4 — Ensuite
+| # | Étape | État |
+|---|---|---|
+| 4.1 | Planning / gardes (`work_schedule`, `is_garde`) | ⬜ |
+| 4.2 | Tableau des présences (propriétaire) | ⬜ |
+| 4.3 | Réglages (rayon de pointage, `demo_mode`) | ⬜ |
+| 4.4 | Repli PIN du propriétaire après 3 échecs de pointage | ⬜ |
+| 4.5 | Traductions FR/EN complètes + voix FR/EN + finitions mobile | ⬜ |
+| 4.6 | Retirer ou protéger les pages `/dev/*` avant la démo finale | ⬜ |
+
+---
+
+## Reconnaissance faciale — valeurs mesurées (2026-12-09, laptop de l'utilisateur, Chrome Linux)
+- `@vladmandic/human` 3.3.6, backend **webgl**, modèles locaux dans `public/models/` (11,41 Mo) : `blazeface`, `facemesh`, `iris`, `faceres`. Recopie : `npm run models:copy`.
+- **N = 1024** (faceres) → `vector(1024)` dans `002`.
+- Chargement des modèles : 6 867 ms. FPS : 3,8–4,3 avec faceres à chaque image → **6,4 FPS, 158 ms/analyse** avec faceres à la demande.
+- Similarité cosinus (celle de pgvector) : même personne 0,711–0,984 (0,711 / 0,758 avec lunettes, référence sans) ; autre personne 0,515 / 0,525. Après le défi (références multiples) avec lunettes : 0,739 → accepté.
+- **Seuil d'acceptation : `FACE_MATCH_THRESHOLD = 0.65`** (cosinus, `src/dev/face.ts`) → à déplacer dans la fonction SQL de `check_in`.
+- Comparaison = **meilleure similarité parmi toutes les références** de l'utilisateur.
+- faceres ne tourne **que** pour une capture / comparaison, sur l'image pleine résolution (640 px) ; les images de suivi sont réduites à 320 px. Le seuil 0,65 a été mesuré en pleine résolution : garder ce réglage.
+- Attention : `human.detect(input, config)` **fusionne** la config dans la config permanente → toujours préciser explicitement `description.enabled` et `filter.width` à chaque appel.
+
+### Vivacité
+- Clignement : ligne de base adaptative ; fermé sous 0,55 × base, rouvert au-dessus de 0,8 × base. Mesuré : 11 détectés pour 10 clignements, 0 faux positif à l'arrêt.
+- Défi : 3 défis distincts tirés au hasard parmi `right`, `left`, `blink`, `look` ; 5 s chacun ; en cas d'échec, **nouvelle séquence aléatoire** après 1,5 s.
+- Yaw : `YAW_TURN_DEG = 20`, `YAW_CENTER_DEG = 8`, maintien 3 images consécutives (clignement : 1).
+- **`YAW_RIGHT_SIGN = 1` vérifié** : un yaw positif = droite réelle de l'utilisateur. L'aperçu vidéo est en miroir ; les flèches sont physiques (droite de l'écran = droite de l'utilisateur) et ne s'inversent pas en RTL.
+- Une référence est capturée à chaque pose réussie (`right`, `left`, `look`), jamais sur `blink`.
+
+### Voix
+- Fichiers : `public/audio/{ar,fr,en}/{look,right,left,blink,success,retry}.{mp3|m4a|wav|ogg}` (recherche dans cet ordre). Pas de `speechSynthesis`.
+- Fichier absent = silence, sans erreur (le serveur dev et Vercel renvoient `index.html` en 200 pour un fichier absent : on vérifie que le `content-type` commence par `audio/`).
+- ✅ Arabe enregistré (m4a, iPhone). ⬜ Français et anglais à enregistrer.
+
+## Décisions techniques à retenir
+- Node v26 / npm 12 en local ; toutes les dépendances sont compatibles. Vercel : Node 24.x (ou 26.x si proposé).
+- TypeScript 7 (installé par le modèle Vite) : `tsc -b` fonctionne.
+- Tailwind 4 : `@theme static` (sinon les tokens non utilisés comme `warning` disparaissent) ; palette par défaut supprimée.
+- Couleurs : `accent #3DBE8B` / `accent-soft #E8F7F1` pour sélection, survol, fonds, bordures, icônes ; texte sur accent = `fg` ; liens = `primary` + soulignés ; jamais d'accent pour un statut.
+- Nombres : toujours via `src/components/Numbers.tsx`. L'arabe utilise la locale `fr-MR` (chiffres latins, `1 340`, `1 018,50`).
+- i18n sans bibliothèque : `useI18n()` → `t.section.key`, dictionnaires typés (une clé manquante en fr/en casse le build).
+- Supabase : `src/lib/supabase.ts` refuse une clé secrète ou `service_role`. Test de connexion sans table : `GET /auth/v1/settings` (200 = URL + clé OK, 401 = mauvaise clé).
+- Vercel : les variables `VITE_*` sont injectées au build → **Redeploy** après tout changement. `vercel.json` réécrit toutes les routes vers `index.html` (les fichiers statiques sont servis d'abord).
+- MCP Supabase : `.mcp.json` (portée projet, `project_ref=rrvszizvxxmqemrpjgid`, `features=database,docs,debugging,development,functions`, sans `read_only` pour pouvoir appliquer les migrations), authentification OAuth, aucun secret dans le dépôt. Chaque appel d'outil reste soumis à l'approbation de l'utilisateur.

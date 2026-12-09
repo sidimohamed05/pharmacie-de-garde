@@ -9,6 +9,7 @@ Le projet doit être accessible via un **lien public** (Vercel).
 **Solution :** Dawaï montre au citoyen, en temps réel, les pharmacies **réellement ouvertes** (présence d'un employé prouvée par reconnaissance faciale + géolocalisation) et la **disponibilité** des médicaments (sans révéler les quantités).
 
 ## Règles de travail (obligatoires)
+- **Lis `docs/PLAN.md` au début de chaque session** (plan approuvé, état d'avancement, valeurs mesurées) et mets-le à jour après chaque étape validée.
 - Réponds à l'utilisateur **en arabe** (le code, les commentaires et les commits restent en anglais).
 - Avance **par petites étapes claires**. Après chaque étape : dis exactement comment tester, puis **arrête-toi** et attends la confirmation.
 - Ne fais **que** l'étape demandée. Ne commence pas l'étape suivante sans accord.
