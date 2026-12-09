@@ -1,0 +1,83 @@
+# Dawaï (دوائي) — Instructions pour Claude Code
+
+## Contexte
+Projet pour **Supabase Builder Day : Nouakchott** (hackathon, jeudi 10 décembre, 11h–15h).
+Développeur : Sidi Mohamed, seul, sur Ubuntu (HP Laptop 14).
+Le projet doit être accessible via un **lien public** (Vercel).
+
+**Problème :** à Nouakchott, une pharmacie « de garde » affichée sur la liste est souvent fermée, et on fait plusieurs pharmacies pour trouver un médicament.
+**Solution :** Dawaï montre au citoyen, en temps réel, les pharmacies **réellement ouvertes** (présence d'un employé prouvée par reconnaissance faciale + géolocalisation) et la **disponibilité** des médicaments (sans révéler les quantités).
+
+## Règles de travail (obligatoires)
+- Réponds à l'utilisateur **en arabe** (le code, les commentaires et les commits restent en anglais).
+- Avance **par petites étapes claires**. Après chaque étape : dis exactement comment tester, puis **arrête-toi** et attends la confirmation.
+- Ne fais **que** l'étape demandée. Ne commence pas l'étape suivante sans accord.
+- **Pas de `sudo npm`, pas d'installation globale.** Utilise `npx` si besoin.
+- **Vérifie les versions** installées (`node -v`, `npm view <pkg> version`, package.json) avant de supposer une API. Node actuel : v26 — si un paquet pose problème, signale-le avant de contourner.
+- Commits git petits et clairs après chaque étape validée.
+
+## Sécurité (non négociable)
+- **Jamais** de clé `service_role` / `sb_secret_...` dans le code, le dépôt ou le front-end.
+- Le front-end utilise uniquement `VITE_SUPABASE_URL` et `VITE_SUPABASE_PUBLISHABLE_KEY` dans `.env.local`.
+- `.env*` (sauf `.env.example`) doit être dans `.gitignore` **avant le premier commit**.
+- RLS activé sur **toutes** les tables. Les opérations sensibles passent par des fonctions RPC `security definer` avec vérification de `auth.uid()`.
+- Les empreintes faciales (embeddings) ne sont **jamais** lisibles depuis le client : comparaison uniquement dans une fonction SQL (pgvector). Aucune photo de visage n'est stockée.
+
+## Stack
+- Vite + React + TypeScript + Tailwind CSS
+- Supabase : Auth (email + vérification + mot de passe oublié), Postgres, RLS, Triggers, Realtime, pgvector, Edge Function
+- Reconnaissance faciale : `@vladmandic/human` (dans le navigateur) — vérifier la taille de l'embedding avec la version installée
+- Code-barres : `@zxing/browser` (le `BarcodeDetector` natif ne marche pas sur Chrome Linux)
+- Carte : Leaflet + OpenStreetMap (react-leaflet)
+- Icônes : lucide-react
+- i18n : arabe (par défaut, RTL), français, anglais (LTR) — tous les textes dans des fichiers de traduction
+- Déploiement : GitHub (`sidimohamed05/pharmacie-de-garde`) + Vercel
+- Le SQL est écrit dans `supabase/migrations/*.sql` ; l'utilisateur le colle dans le SQL Editor de Supabase (pas de CLI globale).
+
+## Rôles
+1. **Citoyen** — sans compte. Cherche un médicament, voit les pharmacies ouvertes maintenant, contacte par WhatsApp/appel.
+2. **Pharmacien propriétaire** — crée la pharmacie (reçoit un code d'invitation), gère stock, employés, planning, gardes, voit les présences, réglages.
+3. **Pharmacien employé** — rejoint avec le code (statut « en attente » jusqu'à validation) ou ajouté par le propriétaire via **email exact** ; pointe arrivée/départ ; vend (scan code-barres).
+
+Premier écran : choix « Citoyen / Pharmacien » (mémorisé dans localStorage, avec try/catch).
+
+## Modèle de données
+- `profiles` (id → auth.users, full_name, email)
+- `pharmacies` (name, quartier, address, phone, whatsapp (+222 + 8 chiffres), lat, lng, maps_url, owner_id, join_code unique, checkin_radius_m défaut 100, demo_mode bool)
+- `pharmacy_members` (pharmacy_id, user_id, role owner|worker, status pending|active)
+- `work_schedule` (pharmacy_id, user_id, date, start_time, end_time, is_garde)
+- `attendance` (pharmacy_id, user_id, check_in_at, check_out_at, lat, lng, distance_m, method face|pin)
+- `pharmacy_status` (pharmacy_id, is_open, on_duty_today, updated_at) — **public + Realtime**, mis à jour par triggers
+- `medicines` (name, dci, form, barcode unique) — catalogue partagé, lecture publique
+- `inventory` (pharmacy_id, medicine_id, quantity) — **privé** aux membres ; seul le propriétaire modifie ; la vente passe par RPC
+- `availability` (pharmacy_id, medicine_id, in_stock) — **public + Realtime**, mis à jour par trigger depuis `inventory`
+- `face_embeddings` (user_id, embedding vector(N)) — aucune lecture client
+
+RPC prévues : `create_pharmacy`, `join_pharmacy(code)`, `add_worker_by_email`, `approve_member`, `sell_medicine(pharmacy_id, barcode)`, `enroll_face(embeddings)`, `check_in(embedding, lat, lng)`, `check_out(embedding, lat, lng)`, `search_medicine(q)`.
+Edge Function : `resolve-maps-link` (déplie un lien court Google Maps et extrait lat/lng). Le front affiche une mini-carte « Est-ce bien votre pharmacie ? » avant validation.
+
+## Pointage (employé, depuis son téléphone)
+1. Position GPS → distance calculée **côté serveur** ; refus si > `checkin_radius_m` (message clair : « Vous êtes à 340 m, rapprochez-vous »). `demo_mode` ignore la distance.
+2. Visage + **preuve de vivacité** (clignement) → embedding → comparaison pgvector avec ses propres empreintes (1:1).
+3. Arrivée / départ enregistrés. Si c'est une garde, `pharmacy_status.is_open` passe à vrai → tous les citoyens le voient en direct.
+4. Après 3 échecs : validation par PIN du propriétaire.
+Consentement explicite avant l'enregistrement du visage ; possibilité de supprimer ses données faciales.
+
+## Design — professionnel, PAS « généré par IA »
+Interdit : dégradés, violet/indigo, glassmorphism, lueurs, grosses ombres, coins très arrondis, emojis dans l'interface, hero géant avec image décorative, phrases creuses (« le futur de la santé »).
+
+Tokens (centralisés dans des variables CSS / thème Tailwind, pour pouvoir changer les couleurs en une minute) :
+- fond `#F7F7F5`, surface `#FFFFFF`, bordure `#E4E4E0`
+- texte `#1C1C1A`, texte secondaire `#5F5F5A`
+- primaire `#0F5A3F` ; ouvert `#1E7A46` ; fermé / indisponible `#B42318` ; alerte `#B54708`
+- police : IBM Plex Sans Arabic + IBM Plex Sans ; chiffres tabulaires
+- rayon 6–8 px, bordures fines plutôt qu'ombres, icônes Lucide d'épaisseur constante
+- mobile d'abord ; la carte et les données sont l'interface
+- un statut = mot + icône (jamais la couleur seule)
+- textes naturels et concrets ; données réelles de Nouakchott pour la démo
+
+## Priorités
+1. **Base :** choix du rôle, comptes pharmaciens, création/adhésion pharmacie, stock, recherche citoyen + carte + page pharmacie (WhatsApp/appel/itinéraire).
+2. **Effet waouh 1 :** pointage visage + GPS → « Ouverte maintenant » en temps réel.
+3. **Effet waouh 2 :** scan code-barres → stock −1 → « Indisponible » en temps réel.
+4. Puis : planning/gardes, tableau des présences, finitions, traductions FR/EN.
