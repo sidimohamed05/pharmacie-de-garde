@@ -11,7 +11,7 @@ Lien public : https://dawai-mr.vercel.app · Dépôt : https://github.com/sidimo
 - Le test Human (détection, N, clignement) a été avancé juste après la phase 0.
 - Le repli par PIN du propriétaire (après 3 échecs) est déplacé en **phase 4**.
 - `resolve-maps-link` : déploiement sans installation globale (tableau de bord Supabase, `npx`, ou MCP `deploy_edge_function`).
-- Le SQL est appliqué par Claude via le **MCP Supabase** (au lieu du collage manuel), le fichier restant dans `supabase/migrations/`.
+- Le SQL devait être appliqué par Claude via le **MCP Supabase**. **Depuis le 2026-12-09, le MCP ne se connecte plus dans VS Code** : chaque migration est écrite dans `supabase/migrations/` et **collée à la main** par l'utilisateur dans le SQL Editor, suivie d'un fichier de test `supabase/tests/NNN_*_test.sql` qui renvoie un tableau (test, نجح/فشل, détail) et annule tout.
 
 ---
 
@@ -33,7 +33,7 @@ Lien public : https://dawai-mr.vercel.app · Dépôt : https://github.com/sidimo
 | 1.3 | Comptes pharmaciens : connexion, inscription, « vérifiez votre e-mail », mot de passe oublié / nouveau, `/pro` protégé | ✅ |
 | 1.4 | `002_pharmacy_rpc.sql` : RPC `create_pharmacy`, `join_pharmacy(code)` (pending), `approve_member`, `reject_member`, `add_worker_by_email`, `get_join_code` + écrans `/pro` (créer, rejoindre, attente mise à jour en direct, membres, ajout par e-mail exact). SQL collé à la main dans le SQL Editor (refus MCP), test RPC de 38 cas OK (annulé) | ✅ |
 | 1.5 | Edge Function `resolve-maps-link` (déployée via MCP, testée avec 2 vrais liens) + mini-carte « Est-ce bien votre pharmacie ? » | ✅ |
-| 1.6 | `003_inventory` : catalogue initial `medicines` (~30) + RPC stock ; onglets propriétaire (Stock, Équipe, Présences, Réglages) ; vérifier le trigger → `availability` | ⬜ |
+| 1.6 | `003_inventory` : catalogue initial (32 médicaments, sans code-barres), RPC `set_stock` / `adjust_stock` / `remove_from_stock` / `add_medicine` ; onglets propriétaire (Stock, Équipe, Présences, Réglages) ; employé en lecture seule ; trigger → `availability` vérifié (test 25 cas, `supabase/tests/003_inventory_test.sql`) | ✅ |
 | 1.7 | Recherche citoyen (`search_medicine`) + carte Leaflet + page pharmacie (WhatsApp / appel / itinéraire) | ⬜ |
 | 1.8 | Données de démo réelles de Nouakchott (seed) | ⬜ |
 
@@ -121,3 +121,9 @@ Lien public : https://dawai-mr.vercel.app · Dépôt : https://github.com/sidimo
   - On ne suit que les redirections des hôtes `goo.gl` (5 max) ; jamais de récupération de pages Google Maps.
   - `verify_jwt` laisse passer la clé publishable (rôle `anon`) → la fonction exige elle-même `role = authenticated` (401 `sign_in_required`).
   - Vérifié : Pharmacie Paris → 18.1086875, -15.9802344 ; Pharmacie Al-Bur' → 18.0761125, -15.9552969.
+- **Stock (003)** :
+  - Écriture du stock **uniquement par RPC** (`revoke insert, update, delete on inventory`, `revoke insert on medicines`) ; chaque RPC vérifie `private.is_owner`. Les politiques RLS d'écriture de 001 restent en défense en profondeur.
+  - Unicité du catalogue : `(lower(name), lower(form))`. Code-barres nettoyé (espaces retirés), unique.
+  - `inventory` est dans Realtime (les membres voient les changements en direct ; RLS appliqué).
+  - « Faible » = quantité ≤ `LOW_STOCK_THRESHOLD` (5, `src/pro/StockPanel.tsx`) ; « Épuisé » = 0.
+  - Modèle de test SQL : fonction `pg_temp.test_NNN()` → bloc interne terminé par `raise exception 'test_rollback'`, résultats gardés dans des tableaux (non annulés), puis `select * from pg_temp.test_NNN()`.

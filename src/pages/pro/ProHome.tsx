@@ -1,6 +1,18 @@
-import { BriefcaseMedical, Clock, KeyRound, LoaderCircle, LogOut, Store, type LucideIcon } from 'lucide-react'
+import {
+  BriefcaseMedical,
+  ClipboardCheck,
+  Clock,
+  KeyRound,
+  LoaderCircle,
+  LogOut,
+  Package,
+  Settings,
+  Store,
+  Users,
+  type LucideIcon,
+} from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { Link, useNavigate } from 'react-router'
+import { Link, useNavigate, useSearchParams } from 'react-router'
 import { useAuth } from '../../auth/context'
 import { Alert, Button } from '../../components/Form'
 import { Phone } from '../../components/Numbers'
@@ -11,6 +23,7 @@ import { supabase } from '../../lib/supabase'
 import { proErrorMessage } from '../../pro/errors'
 import { JoinCodeCard } from '../../pro/JoinCodeCard'
 import { MembersPanel } from '../../pro/MembersPanel'
+import { StockPanel } from '../../pro/StockPanel'
 import { useMembership, type Membership } from '../../pro/membership'
 
 function useDisplayName(): string {
@@ -122,50 +135,131 @@ function Pending({ membership, onCancelled }: { membership: Membership; onCancel
   )
 }
 
-function Dashboard({ membership }: { membership: Membership }) {
+type Tab = 'stock' | 'team' | 'attendance' | 'settings'
+const OWNER_TABS: { key: Tab; icon: LucideIcon }[] = [
+  { key: 'stock', icon: Package },
+  { key: 'team', icon: Users },
+  { key: 'attendance', icon: ClipboardCheck },
+  { key: 'settings', icon: Settings },
+]
+
+function isTab(value: string | null): value is Tab {
+  return OWNER_TABS.some((tab) => tab.key === value)
+}
+
+function Tabs({ current, onChange }: { current: Tab; onChange: (tab: Tab) => void }) {
+  const { t } = useI18n()
+  return (
+    // Baseline drawn as an inset line (not a border) so the selected underline can sit on it
+    // without overflowing: no vertical scrollbar, and the horizontal one stays hidden on small screens.
+    <div
+      role="tablist"
+      aria-label={t.pro.tabs.label}
+      className="flex gap-1 overflow-x-auto overflow-y-hidden shadow-[inset_0_-1px_0_var(--color-line)] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+    >
+      {OWNER_TABS.map(({ key, icon: Icon }) => {
+        const selected = key === current
+        return (
+          <button
+            key={key}
+            id={`tab-${key}`}
+            type="button"
+            role="tab"
+            aria-selected={selected}
+            aria-controls={`panel-${key}`}
+            onClick={() => onChange(key)}
+            className={`inline-flex h-11 shrink-0 items-center gap-2 border-b-2 px-3 text-sm font-medium ${
+              selected ? 'border-accent text-fg' : 'border-transparent text-fg-muted hover:text-fg'
+            }`}
+          >
+            <Icon size={18} aria-hidden="true" className={selected ? 'text-primary' : undefined} />
+            {t.pro.tabs[key]}
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
+function PharmacySummary({ membership }: { membership: Membership }) {
   const { t } = useI18n()
   const { pharmacy } = membership
-  const isOwner = membership.role === 'owner'
-  const [code, setCode] = useState<string | null>(null)
+  return (
+    <section className="flex flex-col gap-2 rounded-lg border border-line bg-surface p-4">
+      <h2 className="inline-flex items-center gap-2 text-lg font-semibold">
+        <BriefcaseMedical size={20} aria-hidden="true" className="text-primary" />
+        <bdi>{pharmacy.name}</bdi>
+      </h2>
+      <dl className="flex flex-wrap gap-x-6 gap-y-1 text-sm">
+        <div className="flex gap-2">
+          <dt className="text-fg-muted">{t.pro.yourRole}</dt>
+          <dd className="font-medium">{membership.role === 'owner' ? t.pro.roleOwner : t.pro.roleWorker}</dd>
+        </div>
+        {isQuartier(pharmacy.quartier) && (
+          <div className="flex gap-2">
+            <dt className="text-fg-muted">{t.pro.quartier}</dt>
+            <dd>{t.quartiers[pharmacy.quartier]}</dd>
+          </div>
+        )}
+        {pharmacy.phone && (
+          <div className="flex gap-2">
+            <dt className="text-fg-muted">{t.pro.phone}</dt>
+            <dd>
+              <Phone value={pharmacy.phone} />
+            </dd>
+          </div>
+        )}
+      </dl>
+    </section>
+  )
+}
 
+function TeamTab({ membership }: { membership: Membership }) {
+  const [code, setCode] = useState<string | null>(null)
   useEffect(() => {
-    if (!isOwner) return
     // join_code is hidden from table reads; the owner gets it through an RPC.
     supabase.rpc('get_join_code', { p_pharmacy_id: membership.pharmacy_id }).then(({ data, error }) => {
       if (error) console.error('[join-code]', error)
       setCode((data as string | null) ?? null)
     })
-  }, [isOwner, membership.pharmacy_id])
+  }, [membership.pharmacy_id])
+  return (
+    <>
+      {code && <JoinCodeCard code={code} pharmacyName={membership.pharmacy.name} />}
+      <MembersPanel pharmacyId={membership.pharmacy_id} />
+    </>
+  )
+}
+
+function SoonTab({ text }: { text: string }) {
+  return <p className="rounded-lg border border-line bg-surface p-4 text-sm text-fg-muted">{text}</p>
+}
+
+function Dashboard({ membership }: { membership: Membership }) {
+  const { t } = useI18n()
+  const [params, setParams] = useSearchParams()
+  const isOwner = membership.role === 'owner'
+  const requested = params.get('tab')
+  const tab: Tab = isOwner && isTab(requested) ? requested : 'stock'
+
+  const choose = (next: Tab) => setParams(next === 'stock' ? {} : { tab: next }, { replace: true })
 
   return (
     <>
-      <section className="flex flex-col gap-2 rounded-lg border border-line bg-surface p-5">
-        <h2 className="inline-flex items-center gap-2 text-lg font-semibold">
-          <BriefcaseMedical size={20} aria-hidden="true" className="text-primary" />
-          <bdi>{pharmacy.name}</bdi>
-        </h2>
-        <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1 text-sm">
-          <dt className="text-fg-muted">{t.pro.yourRole}</dt>
-          <dd className="font-medium">{isOwner ? t.pro.roleOwner : t.pro.roleWorker}</dd>
-          {isQuartier(pharmacy.quartier) && (
-            <>
-              <dt className="text-fg-muted">{t.pro.quartier}</dt>
-              <dd>{t.quartiers[pharmacy.quartier]}</dd>
-            </>
-          )}
-          {pharmacy.phone && (
-            <>
-              <dt className="text-fg-muted">{t.pro.phone}</dt>
-              <dd>
-                <Phone value={pharmacy.phone} />
-              </dd>
-            </>
-          )}
-        </dl>
-        <p className="mt-2 text-sm text-fg-muted">{t.pro.dashboardSoon}</p>
-      </section>
-      {isOwner && code && <JoinCodeCard code={code} pharmacyName={pharmacy.name} />}
-      {isOwner && <MembersPanel pharmacyId={membership.pharmacy_id} />}
+      <PharmacySummary membership={membership} />
+      {isOwner ? (
+        <>
+          <Tabs current={tab} onChange={choose} />
+          <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`} className="flex flex-col gap-4">
+            {tab === 'stock' && <StockPanel pharmacyId={membership.pharmacy_id} canEdit />}
+            {tab === 'team' && <TeamTab membership={membership} />}
+            {tab === 'attendance' && <SoonTab text={t.pro.tabs.attendanceSoon} />}
+            {tab === 'settings' && <SoonTab text={t.pro.tabs.settingsSoon} />}
+          </div>
+        </>
+      ) : (
+        <StockPanel pharmacyId={membership.pharmacy_id} canEdit={false} />
+      )}
     </>
   )
 }
