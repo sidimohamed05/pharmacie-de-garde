@@ -15,7 +15,8 @@ const MAX_QUANTITY = 100000
 
 type Medicine = { id: string; name: string; dci: string | null; form: string | null; barcode: string | null }
 type StockItem = { medicine_id: string; quantity: number; medicine: Medicine }
-type Filter = 'all' | 'low' | 'out'
+export type StockFilter = 'all' | 'low' | 'out'
+type Filter = StockFilter
 
 async function fetchStock(pharmacyId: string): Promise<StockItem[]> {
   const { data, error } = await supabase
@@ -316,12 +317,25 @@ function NewMedicineForm({
 }
 
 /** Stock tab. The owner edits; a worker only reads (sales come later, by barcode). */
-export function StockPanel({ pharmacyId, canEdit }: { pharmacyId: string; canEdit: boolean }) {
+export function StockPanel({
+  pharmacyId,
+  canEdit,
+  filter: controlledFilter,
+  onFilterChange,
+}: {
+  pharmacyId: string
+  canEdit: boolean
+  /** Optional: filter kept by the parent (e.g. in the URL, so the summary can open "low"). */
+  filter?: Filter
+  onFilterChange?: (filter: Filter) => void
+}) {
   const { t } = useI18n()
   const [items, setItems] = useState<StockItem[] | null>(null)
   const [catalog, setCatalog] = useState<Medicine[]>([])
   const [query, setQuery] = useState('')
-  const [filter, setFilter] = useState<Filter>('all')
+  const [localFilter, setLocalFilter] = useState<Filter>('all')
+  const filter = controlledFilter ?? localFilter
+  const setFilter = onFilterChange ?? setLocalFilter
   const [busyId, setBusyId] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)

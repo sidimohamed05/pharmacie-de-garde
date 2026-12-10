@@ -206,6 +206,12 @@ const ar = {
     statusPending: 'بانتظار الموافقة',
     statusActive: 'نشط',
     yourRole: 'دورك',
+    summary: {
+      label: 'ملخص الصيدلية الآن',
+      pharmacy: 'الصيدلية',
+      presentNow: 'في الصيدلية الآن',
+      lowStock: 'قليلة أو نافدة',
+    },
     tabs: {
       label: 'أقسام لوحة الصيدلية',
       stock: 'المخزون',

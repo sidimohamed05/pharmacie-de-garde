@@ -6,13 +6,12 @@ import {
   LoaderCircle,
   LogOut,
   Package,
-  ScanBarcode,
   Settings,
   Store,
   Users,
   type LucideIcon,
 } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { useAuth } from '../../auth/context'
 import { Alert, Button } from '../../components/Form'
@@ -24,9 +23,9 @@ import { supabase } from '../../lib/supabase'
 import { proErrorMessage } from '../../pro/errors'
 import { JoinCodeCard } from '../../pro/JoinCodeCard'
 import { MembersPanel } from '../../pro/MembersPanel'
-import { StockPanel } from '../../pro/StockPanel'
+import { StockPanel, type StockFilter } from '../../pro/StockPanel'
 import { SettingsPanel } from '../../pro/SettingsPanel'
-import { AttendanceCard } from '../../pro/AttendanceCard'
+import { QuickActions, SummaryTiles } from '../../pro/DashboardTop'
 import { AttendancePanel } from '../../pro/AttendancePanel'
 import { useMembership, type Membership } from '../../pro/membership'
 
@@ -147,6 +146,11 @@ const OWNER_TABS: { key: Tab; icon: LucideIcon }[] = [
   { key: 'settings', icon: Settings },
 ]
 
+const STOCK_FILTERS: StockFilter[] = ['all', 'low', 'out']
+function isStockFilter(value: string | null): value is StockFilter {
+  return STOCK_FILTERS.some((f) => f === value)
+}
+
 function isTab(value: string | null): value is Tab {
   return OWNER_TABS.some((tab) => tab.key === value)
 }
@@ -185,16 +189,17 @@ function Tabs({ current, onChange }: { current: Tab; onChange: (tab: Tab) => voi
   )
 }
 
+/** One line under the greeting: pharmacy name, then role, quartier, phone. */
 function PharmacySummary({ membership }: { membership: Membership }) {
   const { t } = useI18n()
   const { pharmacy } = membership
   return (
-    <section className="flex flex-col gap-2 rounded-lg border border-line bg-surface p-4">
-      <h2 className="inline-flex items-center gap-2 text-lg font-semibold">
-        <BriefcaseMedical size={20} aria-hidden="true" className="text-primary" />
+    <section className="flex flex-col gap-1">
+      <h2 className="inline-flex items-center gap-2 font-semibold">
+        <BriefcaseMedical size={18} aria-hidden="true" className="shrink-0 text-primary" />
         <bdi>{pharmacy.name}</bdi>
       </h2>
-      <dl className="flex flex-wrap gap-x-6 gap-y-1 text-sm">
+      <dl className="flex flex-wrap gap-x-5 gap-y-1 text-sm">
         <div className="flex gap-2">
           <dt className="text-fg-muted">{t.pro.yourRole}</dt>
           <dd className="font-medium">{membership.role === 'owner' ? t.pro.roleOwner : t.pro.roleWorker}</dd>
@@ -236,30 +241,34 @@ function TeamTab({ membership }: { membership: Membership }) {
 }
 
 function Dashboard({ membership, onChanged }: { membership: Membership; onChanged: () => void }) {
-  const { t } = useI18n()
   const [params, setParams] = useSearchParams()
   const isOwner = membership.role === 'owner'
   const requested = params.get('tab')
   const tab: Tab = isOwner && isTab(requested) ? requested : 'stock'
 
+  const requestedFilter = params.get('filter')
+  const stockFilter: StockFilter = isStockFilter(requestedFilter) ? requestedFilter : 'all'
+  const tabsRef = useRef<HTMLDivElement>(null)
+
   const choose = (next: Tab) => setParams(next === 'stock' ? {} : { tab: next }, { replace: true })
+  const chooseFilter = (next: StockFilter) => setParams(next === 'all' ? {} : { filter: next }, { replace: true })
+  const openStockAlerts = (next: 'low' | 'out') => {
+    chooseFilter(next)
+    tabsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }
 
   return (
     <>
       <PharmacySummary membership={membership} />
-      <AttendanceCard membership={membership} />
-      <Link
-        to="/pro/sell"
-        className="flex h-14 w-full items-center justify-center gap-2 rounded-md border border-line bg-surface text-lg font-semibold text-fg hover:border-accent hover:bg-accent-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-      >
-        <ScanBarcode size={22} aria-hidden="true" className="text-primary" />
-        {t.sell.dashboardButton}
-      </Link>
+      <SummaryTiles membership={membership} onStockAlerts={openStockAlerts} />
+      <QuickActions membership={membership} />
       {isOwner ? (
         <>
-          <Tabs current={tab} onChange={choose} />
+          <div ref={tabsRef} className="scroll-mt-4">
+            <Tabs current={tab} onChange={choose} />
+          </div>
           <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`} className="flex flex-col gap-4">
-            {tab === 'stock' && <StockPanel pharmacyId={membership.pharmacy_id} canEdit />}
+            {tab === 'stock' && <StockPanel pharmacyId={membership.pharmacy_id} canEdit filter={stockFilter} onFilterChange={chooseFilter} />}
             {tab === 'team' && <TeamTab membership={membership} />}
             {tab === 'attendance' && <AttendancePanel pharmacyId={membership.pharmacy_id} />}
             {tab === 'settings' && <SettingsPanel membership={membership} onSaved={onChanged} />}

@@ -208,6 +208,12 @@ const fr: Messages = {
     statusPending: 'En attente',
     statusActive: 'Actif',
     yourRole: 'Votre rôle',
+    summary: {
+      label: 'Résumé de la pharmacie en ce moment',
+      pharmacy: 'Pharmacie',
+      presentNow: 'Présents',
+      lowStock: 'Stock faible',
+    },
     tabs: {
       label: 'Sections du tableau de bord',
       stock: 'Stock',

@@ -62,6 +62,7 @@ Lien public : https://dawai-mr.vercel.app · Dépôt : https://github.com/sidimo
 | 4.4 | Repli PIN du propriétaire après 3 échecs de pointage | ⬜ |
 | 4.5 | Traductions FR/EN complètes + voix FR/EN + finitions mobile | ⬜ |
 | 4.6 | Pages `/dev/*` : routes uniquement en `npm run dev` (absentes du build de production) | ✅ |
+| 4.7 | Haut de `/pro` : 3 tuiles en direct sur une ligne (pharmacie ouverte / fermée ; personnes présentes ; stock faible ou épuisé, propriétaire seulement → onglet Stock filtré `?filter=low`, ou `out` s'il n'y a que des épuisés), puis « Pointer » et « Vendre » côte à côte, puis les onglets. `011_present_count` : RPC `present_count(pharmacy)` (membres actifs, renvoie un nombre seulement) ; test `supabase/tests/011_present_count_test.sql` | ⏳ à coller |
 
 ---
 
@@ -145,6 +146,7 @@ Lien public : https://dawai-mr.vercel.app · Dépôt : https://github.com/sidimo
 - **005** : `check_out` n'exige plus la distance (le visage reste exigé) → `private.verify_face`. `check_in` inchangé.
 - **Vente (006)** : codes-barres normalisés (espaces retirés ; GS1 `01`+GTIN-14 → EAN-13 côté client, `src/sell/scan.ts`). Le code-barres est partagé dans le catalogue : l'associer sert à toutes les pharmacies ; un médicament qui a déjà un code ne peut pas en changer (`medicine_has_barcode`). Pas encore de journal des ventes.
 - **Démo (008)** : propriétaire technique `00000000-0000-4000-8000-00000000d3a0` (banni, sans mot de passe). Statut écrit directement (reste tel quel : aucun pointage dans ces pharmacies). Stock déterministe (hash nom pharmacie + médicament). Script ré-exécutable. Suppression : `delete from public.pharmacies where owner_id = '00000000-0000-4000-8000-00000000d3a0';`
+- **Résumé /pro (011)** : un employé ne lit que ses propres pointages (RLS) → le nombre de présents vient de `present_count`. Le propriétaire reçoit tous les événements `attendance` (temps réel exact) ; l'employé recharge sur ses propres événements, sur les changements de `pharmacy_status` (ouverte ↔ fermée) et toutes les 30 s. Le nombre n'est pas ajouté à `pharmacy_status` pour ne pas rendre public l'effectif présent.
 - **Identité visuelle** : logo = croix de pharmacie à traits arrondis (`accent`) dans un carré `primary` à coins de 8 px, sans dégradé. `src/components/Logo.tsx` (rayon fixe 8 px quelle que soit la taille ; en-tête 28 px, premier écran 56 px), `public/favicon.svg`, `public/apple-touch-icon.png` 180 px (carré plein, iOS arrondit lui-même) généré par `npm run icons` (`scripts/make-icons.mjs`, sans dépendance).
 - **Vente (010)** : l'écran de vente appelle toujours `sell_medicine` avec `p_medicine_id` (le médicament est déjà identifié, par code-barres ou par nom) ; le chemin par code-barres reste côté serveur. L'ancienne signature à 3 paramètres est supprimée (une seule fonction, pas de surcharge ambiguë pour PostgREST).
 - **Import (009)** :
