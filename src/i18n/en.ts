@@ -208,6 +208,13 @@ const en: Messages = {
     statusPending: 'Pending',
     statusActive: 'Active',
     yourRole: 'Your role',
+    details: {
+      title: 'Pharmacy details',
+      whatsappHint: 'Optional. The 8 digits after {prefix}, or leave empty.',
+      locationNote: 'Changing the location also changes the point the clock-in distance is measured from.',
+      save: 'Save details',
+      saved: 'Details saved. Citizens see them now.',
+    },
     summary: {
       label: 'Pharmacy summary right now',
       pharmacy: 'Pharmacy',

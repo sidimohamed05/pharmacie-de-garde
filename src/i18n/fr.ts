@@ -208,6 +208,13 @@ const fr: Messages = {
     statusPending: 'En attente',
     statusActive: 'Actif',
     yourRole: 'Votre rôle',
+    details: {
+      title: 'Informations de la pharmacie',
+      whatsappHint: 'Facultatif. Les 8 chiffres après {prefix}, ou laissez vide.',
+      locationNote: "Changer l'emplacement change aussi le point à partir duquel la distance de pointage est mesurée.",
+      save: 'Enregistrer les informations',
+      saved: 'Informations enregistrées. Les citoyens les voient dès maintenant.',
+    },
     summary: {
       label: 'Résumé de la pharmacie en ce moment',
       pharmacy: 'Pharmacie',

@@ -25,6 +25,7 @@ import { JoinCodeCard } from '../../pro/JoinCodeCard'
 import { MembersPanel } from '../../pro/MembersPanel'
 import { StockPanel, type StockFilter } from '../../pro/StockPanel'
 import { SettingsPanel } from '../../pro/SettingsPanel'
+import { PharmacyDetailsPanel } from '../../pro/PharmacyDetailsPanel'
 import { QuickActions, SummaryTiles } from '../../pro/DashboardTop'
 import { AttendancePanel } from '../../pro/AttendancePanel'
 import { useMembership, type Membership } from '../../pro/membership'
@@ -271,7 +272,12 @@ function Dashboard({ membership, onChanged }: { membership: Membership; onChange
             {tab === 'stock' && <StockPanel pharmacyId={membership.pharmacy_id} canEdit filter={stockFilter} onFilterChange={chooseFilter} />}
             {tab === 'team' && <TeamTab membership={membership} />}
             {tab === 'attendance' && <AttendancePanel pharmacyId={membership.pharmacy_id} />}
-            {tab === 'settings' && <SettingsPanel membership={membership} onSaved={onChanged} />}
+            {tab === 'settings' && (
+              <>
+                <PharmacyDetailsPanel membership={membership} onSaved={onChanged} />
+                <SettingsPanel membership={membership} onSaved={onChanged} />
+              </>
+            )}
           </div>
         </>
       ) : (
