@@ -1,5 +1,6 @@
 import { BriefcaseMedical, CircleCheck, Search, type LucideIcon } from 'lucide-react'
 import { Navigate, useLocation, useNavigate } from 'react-router'
+import { Logo } from '../components/Logo'
 import { Plural } from '../components/Template'
 import { useI18n } from '../i18n/context'
 import { getRole, homePathFor, setRole, type Role } from '../lib/role'
@@ -53,7 +54,13 @@ export function RoleChoice() {
 
   return (
     <main className="mx-auto flex max-w-3xl flex-col gap-6 px-4 py-8">
-      <h1 className="text-xl font-semibold">{t.role.tagline}</h1>
+      <div className="flex items-center gap-3">
+        <Logo size={56} />
+        <div className="flex flex-col">
+          <span className="text-2xl font-semibold text-primary">{t.appName}</span>
+          <h1 className="text-lg font-semibold">{t.role.tagline}</h1>
+        </div>
+      </div>
       <div className="grid gap-3 md:grid-cols-2">
         <RoleCard
           icon={Search}

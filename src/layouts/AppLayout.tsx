@@ -1,5 +1,6 @@
 import { Link, Outlet, useLocation } from 'react-router'
 import { LanguageSwitcher } from '../components/LanguageSwitcher'
+import { Logo } from '../components/Logo'
 import { useI18n } from '../i18n/context'
 import { getRole } from '../lib/role'
 import { supabaseConfigError } from '../lib/supabase'
@@ -15,7 +16,8 @@ export function AppLayout() {
     <div className="flex min-h-dvh flex-col">
       <header className="border-b border-line bg-surface">
         <div className="mx-auto flex h-14 max-w-3xl items-center justify-between gap-3 px-4">
-          <Link to="/" className="text-lg font-semibold text-primary">
+          <Link to="/" className="inline-flex items-center gap-2 text-lg font-semibold text-primary">
+            <Logo size={28} />
             {t.appName}
           </Link>
           <div className="flex items-center gap-4">
