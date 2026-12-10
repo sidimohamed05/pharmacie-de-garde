@@ -1,4 +1,4 @@
-import { CircleX, Link2, LoaderCircle, Minus, PackagePlus, Pill, Plus, ScanBarcode, Search, TriangleAlert } from 'lucide-react'
+import { ChevronLeft, ChevronRight, CircleX, Link2, LoaderCircle, Minus, PackagePlus, Pill, Plus, ScanBarcode, Search, TriangleAlert } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
 import { Alert, Button, TextField } from '../../components/Form'
@@ -15,8 +15,13 @@ import { isValidBarcode, normalizeBarcode, scanFeedback, unlockFeedback } from '
 
 type Medicine = { id: string; name: string; dci: string | null; form: string | null; barcode: string | null }
 
-/** What the scanned code points to, for this pharmacy. quantity null = not in the stock list. */
-type Lookup = { code: string; medicine: Medicine | null; quantity: number | null }
+/**
+ * What is being sold. code = scanned / typed barcode, or null when picked by name.
+ * quantity null = not in the stock list.
+ */
+type Lookup = { code: string | null; medicine: Medicine | null; quantity: number | null }
+type StockEntry = { quantity: number; medicine: Medicine }
+type Mode = 'scan' | 'name'
 
 const MAX_SALE = 100
 const linkClass = 'text-sm text-primary underline underline-offset-2'
@@ -39,6 +44,29 @@ async function lookup(pharmacyId: string, code: string): Promise<Lookup> {
     .maybeSingle()
   if (stockError) throw stockError
   return { code, medicine: medicine as Medicine, quantity: stock ? (stock.quantity as number) : null }
+}
+
+async function lookupById(pharmacyId: string, medicine: Medicine): Promise<Lookup> {
+  const { data, error } = await supabase
+    .from('inventory')
+    .select('quantity')
+    .eq('pharmacy_id', pharmacyId)
+    .eq('medicine_id', medicine.id)
+    .maybeSingle()
+  if (error) throw error
+  return { code: null, medicine, quantity: data ? (data.quantity as number) : null }
+}
+
+/** This pharmacy's stock list, for the search by name (members can read it). */
+async function fetchStockList(pharmacyId: string): Promise<StockEntry[]> {
+  const { data, error } = await supabase
+    .from('inventory')
+    .select('quantity, medicine:medicines(id, name, dci, form, barcode)')
+    .eq('pharmacy_id', pharmacyId)
+  if (error) throw error
+  return ((data as unknown as StockEntry[] | null) ?? []).sort(
+    (a, b) => a.medicine.name.localeCompare(b.medicine.name) || (a.medicine.form ?? '').localeCompare(b.medicine.form ?? ''),
+  )
 }
 
 function MedicineTitle({ m }: { m: Medicine }) {
@@ -101,7 +129,7 @@ function SaleCard({
     setError(null)
     const { data, error } = await supabase.rpc('sell_medicine', {
       p_pharmacy_id: pharmacyId,
-      p_barcode: found.code,
+      p_medicine_id: found.medicine.id,
       p_quantity: count,
     })
     setBusy(false)
@@ -274,10 +302,101 @@ function LinkBarcode({ pharmacyId, code, onLinked }: { pharmacyId: string; code:
   )
 }
 
+/** Search this pharmacy's stock by brand name or active ingredient (no case, no accents). */
+function StockSearch({ pharmacyId, onPick }: { pharmacyId: string; onPick: (entry: StockEntry) => void }) {
+  const { t, dir } = useI18n()
+  const [list, setList] = useState<StockEntry[] | null>(null)
+  const [failed, setFailed] = useState<string | null>(null)
+  const [query, setQuery] = useState('')
+
+  useEffect(() => {
+    let active = true
+    fetchStockList(pharmacyId).then(
+      (entries) => {
+        if (active) setList(entries)
+      },
+      (e: unknown) => {
+        if (active) setFailed(proErrorMessage(e, t))
+      },
+    )
+    return () => {
+      active = false
+    }
+  }, [pharmacyId, t])
+
+  const results = useMemo(
+    () => (list ?? []).filter((e) => matchesQuery(query, [e.medicine.name, e.medicine.dci])).slice(0, 30),
+    [list, query],
+  )
+  const Chevron = dir === 'rtl' ? ChevronLeft : ChevronRight
+
+  return (
+    <section className="flex flex-col gap-3">
+      <div className="relative">
+        <Search size={18} aria-hidden="true" className="pointer-events-none absolute inset-y-0 start-3 my-auto text-fg-muted" />
+        <input
+          type="search"
+          aria-label={t.sell.nameSearchLabel}
+          placeholder={t.sell.nameSearchPlaceholder}
+          autoComplete="off"
+          autoFocus
+          className="h-12 w-full rounded-md border border-line bg-surface ps-10 pe-3 placeholder:text-fg-muted focus-visible:border-primary focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-primary"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+        />
+      </div>
+      {failed ? (
+        <Alert kind="error">{failed}</Alert>
+      ) : list === null ? (
+        <p className="text-sm text-fg-muted">{t.common.loading}</p>
+      ) : list.length === 0 ? (
+        <p className="text-sm text-fg-muted">{t.sell.nameSearchEmptyStock}</p>
+      ) : query.trim() === '' ? (
+        <p className="text-sm text-fg-muted">{t.sell.nameSearchHint}</p>
+      ) : results.length === 0 ? (
+        <p className="text-sm text-fg-muted">{t.sell.nameSearchNoMatch}</p>
+      ) : (
+        <ul className="flex flex-col divide-y divide-line rounded-md border border-line bg-surface">
+          {results.map((e) => (
+            <li key={e.medicine.id}>
+              <button
+                type="button"
+                className="flex w-full items-center justify-between gap-3 px-3 py-3 text-start hover:bg-accent-soft"
+                onClick={() => onPick(e)}
+              >
+                <MedicineTitle m={e.medicine} />
+                <span className="flex shrink-0 items-center gap-2">
+                  <span className={`text-sm tabular-nums ${e.quantity <= 0 ? 'text-closed' : 'text-fg-muted'}`}>
+                    {e.quantity <= 0 ? (
+                      <span className="inline-flex items-center gap-1">
+                        <CircleX size={14} aria-hidden="true" />
+                        {t.pro.stock.out}
+                      </span>
+                    ) : (
+                      <Plural n={e.quantity} forms={t.sell.boxCount} />
+                    )}
+                  </span>
+                  <Chevron size={18} aria-hidden="true" className="text-fg-muted" />
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  )
+}
+
+const modeButton = (active: boolean) =>
+  `inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-md border px-3 text-sm font-medium ${
+    active ? 'border-accent bg-accent-soft text-fg' : 'border-line bg-surface text-fg-muted hover:border-accent'
+  }`
+
 function Seller({ membership }: { membership: Membership }) {
   const { t } = useI18n()
   const pharmacyId = membership.pharmacy_id
   const isOwner = membership.role === 'owner'
+  const [mode, setMode] = useState<Mode>('scan')
   const [scanning, setScanning] = useState(true)
   const [manual, setManual] = useState('')
   const [current, setCurrent] = useState<Lookup | null>(null)
@@ -310,12 +429,28 @@ function Seller({ membership }: { membership: Membership }) {
     [pharmacyId, t],
   )
 
-  const refresh = async () => {
-    if (current) await open(current.code, false)
+  const pick = (entry: StockEntry) => {
+    setScanning(false)
+    setSold(null)
+    setError(null)
+    setCurrent({ code: null, medicine: entry.medicine, quantity: entry.quantity })
   }
 
-  const again = () => {
+  const refresh = async () => {
+    if (!current) return
+    if (current.code) return open(current.code, false)
+    if (!current.medicine) return
+    try {
+      setCurrent(await lookupById(pharmacyId, current.medicine))
+    } catch (e) {
+      setError(proErrorMessage(e, t))
+    }
+  }
+
+  /** Back to choosing a medicine, by camera / code or by name. */
+  const choose = (next: Mode) => {
     unlockFeedback()
+    setMode(next)
     setCurrent(null)
     setSold(null)
     setError(null)
@@ -326,6 +461,21 @@ function Seller({ membership }: { membership: Membership }) {
   return (
     <>
       {scanning && (
+        <div role="group" aria-label={t.sell.modeLabel} className="flex gap-2">
+          <button type="button" aria-pressed={mode === 'scan'} className={modeButton(mode === 'scan')} onClick={() => choose('scan')}>
+            <ScanBarcode size={18} aria-hidden="true" />
+            {t.sell.modeScan}
+          </button>
+          <button type="button" aria-pressed={mode === 'name'} className={modeButton(mode === 'name')} onClick={() => choose('name')}>
+            <Search size={18} aria-hidden="true" />
+            {t.sell.modeName}
+          </button>
+        </div>
+      )}
+
+      {scanning && mode === 'name' && <StockSearch pharmacyId={pharmacyId} onPick={pick} />}
+
+      {scanning && mode === 'scan' && (
         <section className="flex flex-col gap-3">
           <BarcodeScanner onScan={(text) => void open(text, true)} />
           <form
@@ -376,9 +526,11 @@ function Seller({ membership }: { membership: Membership }) {
 
       {current && !loading && (
         <section className="flex flex-col gap-4 rounded-lg border border-line bg-surface p-4">
-          <p className="text-xs text-fg-muted">
-            {t.sell.code} <Ltr className="font-medium text-fg">{current.code}</Ltr>
-          </p>
+          {current.code && (
+            <p className="text-xs text-fg-muted">
+              {t.sell.code} <Ltr className="font-medium text-fg">{current.code}</Ltr>
+            </p>
+          )}
           {current.medicine ? (
             <>
               <MedicineTitle m={current.medicine} />
@@ -402,21 +554,34 @@ function Seller({ membership }: { membership: Membership }) {
                 <TriangleAlert size={18} aria-hidden="true" />
                 <span className="text-fg">{t.sell.unknown}</span>
               </p>
-              {isOwner ? (
+              {isOwner && current.code ? (
                 <LinkBarcode pharmacyId={pharmacyId} code={current.code} onLinked={() => void refresh()} />
               ) : (
                 <p className="text-sm text-fg-muted">{t.sell.askOwnerLink}</p>
               )}
+              <div className="flex flex-col gap-2 border-t border-line pt-3">
+                {isOwner && <p className="text-sm text-fg-muted">{t.sell.orSellByName}</p>}
+                <Button variant={isOwner ? 'secondary' : 'primary'} onClick={() => choose('name')} className="w-full">
+                  <Search size={18} aria-hidden="true" />
+                  {t.sell.searchByNameAndSell}
+                </Button>
+              </div>
             </>
           )}
         </section>
       )}
 
       {!scanning && (
-        <Button variant="secondary" onClick={again} className="h-12 w-full">
-          <ScanBarcode size={20} aria-hidden="true" />
-          {t.sell.scanAnother}
-        </Button>
+        <div className="flex flex-col gap-2 sm:flex-row">
+          <Button variant="secondary" onClick={() => choose('scan')} className="h-12 flex-1">
+            <ScanBarcode size={20} aria-hidden="true" />
+            {t.sell.scanAnother}
+          </Button>
+          <Button variant="secondary" onClick={() => choose('name')} className="h-12 flex-1">
+            <Search size={20} aria-hidden="true" />
+            {t.sell.searchAnother}
+          </Button>
+        </div>
       )}
       {sold && current?.quantity === 0 && (
         <p className="inline-flex items-center gap-2 text-sm">
@@ -428,7 +593,7 @@ function Seller({ membership }: { membership: Membership }) {
   )
 }
 
-/** Sale by barcode for every active member. Code-split (loads the scanner). */
+/** Sale by barcode or by name, for every active member. Code-split (loads the scanner). */
 export default function SellPage() {
   const { t } = useI18n()
   const { membership, loading } = useMembership()

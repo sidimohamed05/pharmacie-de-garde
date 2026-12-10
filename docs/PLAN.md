@@ -51,6 +51,7 @@ Lien public : https://dawai-mr.vercel.app · Dépôt : https://github.com/sidimo
 |---|---|---|
 | 3.1 | Page `/pro/sell` (membres) : scanner `@zxing/browser` 0.2.1 (caméra arrière ; EAN/UPC, Code 128, GS1 DataMatrix → GTIN), saisie manuelle, vibration + bip ; bouton « Vendre » dans `/pro` ; le propriétaire associe un code inconnu à un médicament du catalogue (`link_barcode`) | ✅ testé sur téléphone |
 | 3.2 | `006_sell` : `sell_medicine(pharmacy, barcode, quantité)` (membres, atomique, jamais < 0) + `link_barcode` (propriétaire) → trigger → `availability` « Indisponible » en direct ; test `supabase/tests/006_sell_test.sql` | ✅ collé, testé (SQL + téléphone : « Indisponible » en direct) |
+| 3.3 | Vente sans code-barres : dans `/pro/sell`, choix « Scanner » / « Chercher par nom » (stock de la pharmacie uniquement, nom commercial ou DCI, sans casse ni accents) → même écran de vente ; « Code-barres non associé » propose aussi « Chercher par nom et vendre » (employé et propriétaire). `010_sell_by_medicine` : `sell_medicine(pharmacy, barcode default null, quantité default 1, medicine_id default null)`, exactement l'un des deux (`invalid_input`), anciens appels inchangés ; test `supabase/tests/010_sell_by_medicine_test.sql` | ⏳ à coller |
 
 ## Phase 4 — Ensuite
 | # | Étape | État |
@@ -144,6 +145,7 @@ Lien public : https://dawai-mr.vercel.app · Dépôt : https://github.com/sidimo
 - **005** : `check_out` n'exige plus la distance (le visage reste exigé) → `private.verify_face`. `check_in` inchangé.
 - **Vente (006)** : codes-barres normalisés (espaces retirés ; GS1 `01`+GTIN-14 → EAN-13 côté client, `src/sell/scan.ts`). Le code-barres est partagé dans le catalogue : l'associer sert à toutes les pharmacies ; un médicament qui a déjà un code ne peut pas en changer (`medicine_has_barcode`). Pas encore de journal des ventes.
 - **Démo (008)** : propriétaire technique `00000000-0000-4000-8000-00000000d3a0` (banni, sans mot de passe). Statut écrit directement (reste tel quel : aucun pointage dans ces pharmacies). Stock déterministe (hash nom pharmacie + médicament). Script ré-exécutable. Suppression : `delete from public.pharmacies where owner_id = '00000000-0000-4000-8000-00000000d3a0';`
+- **Vente (010)** : l'écran de vente appelle toujours `sell_medicine` avec `p_medicine_id` (le médicament est déjà identifié, par code-barres ou par nom) ; le chemin par code-barres reste côté serveur. L'ancienne signature à 3 paramètres est supprimée (une seule fonction, pas de surcharge ambiguë pour PostgREST).
 - **Import (009)** :
   - Lecture dans le navigateur, bibliothèques chargées à la demande. `xlsx` (SheetJS) écarté : la version npm (0.18.5) n'est plus maintenue et a des failles connues. `write-excel-file` écarté (faille npm audit via `archiver-node`) → le modèle est un xlsx minimal écrit à la main + `fflate` (colonne code-barres au format texte, feuille RTL en arabe).
   - En-têtes reconnus en ar / fr / en (sans accents ni casse) ; CSV : UTF-8 puis Windows-1256 ; séparateur deviné (`,` `;` tabulation).
