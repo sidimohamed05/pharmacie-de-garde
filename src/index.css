@@ -77,6 +77,16 @@
   .basemap-muted {
     filter: grayscale(1) saturate(0.4) brightness(1.06) contrast(0.88);
   }
+  /* Page background map (BackdropMap): tiles barely visible over --color-bg. */
+  .basemap-faint {
+    opacity: 0.22;
+  }
+  .backdrop-map .leaflet-container {
+    cursor: default;
+  }
+  .backdrop-map .leaflet-pane {
+    pointer-events: none;
+  }
   .leaflet-container {
     font-family: var(--font-sans);
     background-color: var(--color-bg);

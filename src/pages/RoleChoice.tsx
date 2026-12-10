@@ -1,6 +1,7 @@
 import { BriefcaseMedical, CircleCheck, Search, type LucideIcon } from 'lucide-react'
 import { Navigate, useLocation, useNavigate } from 'react-router'
 import { Logo } from '../components/Logo'
+import { BackdropMap } from '../components/map/BackdropMap'
 import { Plural } from '../components/Template'
 import { useI18n } from '../i18n/context'
 import { getRole, homePathFor, setRole, type Role } from '../lib/role'
@@ -53,36 +54,42 @@ export function RoleChoice() {
   }
 
   return (
-    <main className="mx-auto flex max-w-3xl flex-col gap-6 px-4 py-8">
-      <div className="flex items-center gap-3">
-        <Logo size={56} />
-        <div className="flex flex-col">
-          <span className="text-2xl font-semibold text-primary">{t.appName}</span>
-          <h1 className="text-lg font-semibold">{t.role.tagline}</h1>
+    // isolate: the background map (-z-10) stays inside this page, under the white surfaces.
+    <div className="relative isolate min-h-[calc(100dvh-3.5rem-1px)]">
+      <BackdropMap />
+      <main className="mx-auto flex max-w-3xl flex-col gap-4 px-4 py-8">
+        <div className="flex flex-col gap-3 rounded-lg border border-line bg-surface p-5">
+          <div className="flex items-center gap-3">
+            <Logo size={56} />
+            <div className="flex flex-col">
+              <span className="text-2xl font-semibold text-primary">{t.appName}</span>
+              <h1 className="text-lg font-semibold">{t.role.tagline}</h1>
+            </div>
+          </div>
+          {openCount !== null && openCount > 0 && (
+            <p className="inline-flex items-center gap-1.5 text-sm font-medium text-open" aria-live="polite">
+              <CircleCheck size={16} aria-hidden="true" />
+              <Plural n={openCount} forms={t.role.openNow} />
+            </p>
+          )}
         </div>
-      </div>
-      <div className="grid gap-3 md:grid-cols-2">
-        <RoleCard
-          icon={Search}
-          title={t.role.citizenTitle}
-          text={t.role.citizenText}
-          note={t.role.citizenNote}
-          onClick={() => choose('citizen')}
-        />
-        <RoleCard
-          icon={BriefcaseMedical}
-          title={t.role.pharmacistTitle}
-          text={t.role.pharmacistText}
-          note={t.role.pharmacistNote}
-          onClick={() => choose('pharmacist')}
-        />
-      </div>
-      {openCount !== null && openCount > 0 && (
-        <p className="inline-flex items-center gap-1.5 text-sm font-medium text-open" aria-live="polite">
-          <CircleCheck size={16} aria-hidden="true" />
-          <Plural n={openCount} forms={t.role.openNow} />
-        </p>
-      )}
-    </main>
+        <div className="grid gap-3 md:grid-cols-2">
+          <RoleCard
+            icon={Search}
+            title={t.role.citizenTitle}
+            text={t.role.citizenText}
+            note={t.role.citizenNote}
+            onClick={() => choose('citizen')}
+          />
+          <RoleCard
+            icon={BriefcaseMedical}
+            title={t.role.pharmacistTitle}
+            text={t.role.pharmacistText}
+            note={t.role.pharmacistNote}
+            onClick={() => choose('pharmacist')}
+          />
+        </div>
+      </main>
+    </div>
   )
 }
