@@ -1,0 +1,243 @@
+-- =============================================================================
+-- Dawaï — 015_anonymous_guard
+-- Anonymous Supabase users (citizens who reserve) get the role `authenticated`, like
+-- pharmacists. This migration makes sure they can do NOTHING a pharmacist does:
+--
+-- 1. private.is_anonymous(): the single check (JWT claim is_anonymous = true).
+-- 2. Every pharmacist RPC of 001–014 is moved, unchanged, to the private schema and
+--    replaced in public by a thin wrapper with the same signature that first calls
+--    private.assert_not_anonymous() ('anonymous_not_allowed'). The original bodies are
+--    not copied, so they cannot drift; the originals are no longer callable by clients.
+--    Allowed to anonymous users: create_reservation, cancel_reservation, and the public
+--    reads (get_medicine_availability, pharmacies, statuses, catalog, availability).
+-- 3. RESTRICTIVE RLS policies (ANDed with the existing ones): anonymous users cannot read
+--    or write private tables (profiles, members, schedule, attendance, inventory), cannot
+--    write public ones (pharmacies, medicines), and read only their own reservations.
+-- 4. Reservations: a pending reservation without an answer expires 30 min after it was
+--    created (same "expired when read" logic as accepted ones, no cron); it no longer
+--    counts in the limit. accept_reservation refuses an expired pending one.
+-- Run once, as a whole.
+-- =============================================================================
+
+-- -----------------------------------------------------------------------------
+-- 1. The check
+-- -----------------------------------------------------------------------------
+
+create function private.is_anonymous()
+returns boolean
+language sql stable set search_path = ''
+as $$
+  select coalesce((auth.jwt() ->> 'is_anonymous')::boolean, false);
+$$;
+
+create function private.assert_not_anonymous()
+returns void
+language plpgsql stable set search_path = ''
+as $$
+begin
+  if private.is_anonymous() then
+    raise exception 'anonymous_not_allowed';
+  end if;
+end;
+$$;
+
+-- is_anonymous is used inside RLS policies, so the querying role must be able to run it.
+revoke all on function private.is_anonymous() from public, anon;
+grant execute on function private.is_anonymous() to authenticated;
+revoke all on function private.assert_not_anonymous() from public, anon, authenticated;
+
+-- -----------------------------------------------------------------------------
+-- 4a. Pending reservations expire after 30 min (before the wrappers: accept changes)
+-- -----------------------------------------------------------------------------
+
+create function private.reservation_pending_minutes()
+returns integer language sql immutable set search_path = '' as $$ select 30 $$;
+revoke all on function private.reservation_pending_minutes() from public, anon, authenticated;
+
+-- A pending reservation gets expires_at at creation; accepting replaces it (+45 min).
+create function private.set_pending_expiry()
+returns trigger
+language plpgsql set search_path = ''
+as $$
+begin
+  if new.status = 'pending' and new.expires_at is null then
+    new.expires_at := now() + make_interval(mins => private.reservation_pending_minutes());
+  end if;
+  return new;
+end;
+$$;
+revoke all on function private.set_pending_expiry() from public, anon, authenticated;
+
+create trigger reservations_set_pending_expiry
+  before insert on public.reservations
+  for each row execute function private.set_pending_expiry();
+
+-- Reservations already waiting get the same deadline, counted from their creation.
+update public.reservations
+set expires_at = created_at + make_interval(mins => private.reservation_pending_minutes())
+where status = 'pending' and expires_at is null;
+
+-- Same signature as 014: pending or accepted past expires_at = expired.
+create or replace function private.reservation_status(p_status text, p_expires_at timestamptz)
+returns text
+language sql stable set search_path = ''
+as $$
+  select case
+    when p_status in ('pending', 'accepted') and p_expires_at <= now() then 'expired'
+    else p_status
+  end;
+$$;
+
+-- Same columns as 014; only effective_status changes.
+create or replace view public.reservation_details
+with (security_invoker = true) as
+select
+  r.id, r.code, r.status,
+  case when r.status in ('pending', 'accepted') and r.expires_at <= now() then 'expired' else r.status end as effective_status,
+  r.pharmacy_id, p.name as pharmacy_name, p.phone as pharmacy_phone, p.quartier as pharmacy_quartier,
+  p.lat as pharmacy_lat, p.lng as pharmacy_lng, p.maps_url as pharmacy_maps_url,
+  r.medicine_id, m.name as medicine_name, m.dci as medicine_dci, m.form as medicine_form,
+  r.quantity, r.customer_name, r.customer_phone, r.note, r.reject_reason,
+  r.created_at, r.accepted_at, r.expires_at, r.rejected_at, r.cancelled_at, r.collected_at, r.updated_at,
+  r.user_id
+from public.reservations r
+join public.pharmacies p on p.id = r.pharmacy_id
+join public.medicines m on m.id = r.medicine_id;
+
+-- accept: an expired pending reservation can no longer be accepted.
+-- Errors: not_found, not_member, reservation_expired, not_pending. Returns {expires_at}.
+create or replace function public.accept_reservation(p_reservation_id uuid)
+returns jsonb
+language plpgsql security definer set search_path = ''
+as $$
+declare
+  v_res public.reservations := private.member_reservation(p_reservation_id);
+  v_expires timestamptz := now() + make_interval(mins => private.reservation_hold_minutes());
+begin
+  if private.reservation_status(v_res.status, v_res.expires_at) = 'expired' then
+    raise exception 'reservation_expired';
+  end if;
+  if v_res.status <> 'pending' then
+    raise exception 'not_pending';
+  end if;
+  update public.reservations
+  set status = 'accepted', accepted_at = now(), expires_at = v_expires, handled_by = (select auth.uid())
+  where id = v_res.id;
+  return jsonb_build_object('expires_at', v_expires);
+end;
+$$;
+
+-- -----------------------------------------------------------------------------
+-- 2. Pharmacist RPCs: original moved to private, guarded wrapper in public
+-- -----------------------------------------------------------------------------
+
+do $$
+declare
+  f regprocedure;
+  v_name text;
+  v_args text;       -- full argument list, defaults included (PostgREST named calls keep working)
+  v_identity text;   -- argument types only
+  v_result text;
+  v_volatility text;
+  v_call text;       -- p_x => p_x, ...
+  v_body text;
+begin
+  foreach f in array array[
+    -- 002 pharmacy and members
+    'public.create_pharmacy(text, text, text, text, text, double precision, double precision, text)'::regprocedure,
+    'public.join_pharmacy(text)'::regprocedure,
+    'public.approve_member(uuid, uuid)'::regprocedure,
+    'public.reject_member(uuid, uuid)'::regprocedure,
+    'public.add_worker_by_email(uuid, text)'::regprocedure,
+    'public.get_join_code(uuid)'::regprocedure,
+    -- 003 stock
+    'public.set_stock(uuid, uuid, integer)'::regprocedure,
+    'public.adjust_stock(uuid, uuid, integer)'::regprocedure,
+    'public.remove_from_stock(uuid, uuid)'::regprocedure,
+    'public.add_medicine(uuid, text, text, text, text, integer)'::regprocedure,
+    -- 004 / 005 face and attendance, settings
+    'public.enroll_face(jsonb, boolean)'::regprocedure,
+    'public.my_face_status()'::regprocedure,
+    'public.delete_my_face()'::regprocedure,
+    'public.check_in(jsonb, double precision, double precision)'::regprocedure,
+    'public.check_out(jsonb, double precision, double precision)'::regprocedure,
+    'public.set_pharmacy_settings(uuid, integer, boolean)'::regprocedure,
+    -- 006 / 010 sale and barcode
+    'public.sell_medicine(uuid, text, integer, uuid)'::regprocedure,
+    'public.link_barcode(uuid, uuid, text)'::regprocedure,
+    -- 009, 011, 012
+    'public.bulk_import_stock(uuid, jsonb, text)'::regprocedure,
+    'public.present_count(uuid)'::regprocedure,
+    'public.update_pharmacy(uuid, text, text, text, text, text, double precision, double precision, text)'::regprocedure,
+    -- 014 reservations, pharmacy side
+    'public.accept_reservation(uuid)'::regprocedure,
+    'public.reject_reservation(uuid, text)'::regprocedure,
+    'public.mark_reservation_collected(uuid)'::regprocedure
+  ] loop
+    select
+      p.proname,
+      pg_get_function_arguments(p.oid),
+      pg_get_function_identity_arguments(p.oid),
+      pg_get_function_result(p.oid),
+      case p.provolatile when 'i' then 'immutable' when 's' then 'stable' else 'volatile' end,
+      coalesce((
+        select string_agg(format('%1$I => %1$I', a.name), ', ' order by a.i)
+        from unnest(p.proargnames) with ordinality as a(name, i)
+      ), '')
+    into v_name, v_args, v_identity, v_result, v_volatility, v_call
+    from pg_proc p
+    where p.oid = f;
+
+    -- The original keeps its body, owner and settings; clients can no longer call it.
+    execute format('alter function %s set schema private', f);
+    execute format('revoke all on function private.%I(%s) from public, anon, authenticated', v_name, v_identity);
+
+    if v_result = 'void' then
+      v_body := format('begin perform private.assert_not_anonymous(); perform private.%I(%s); end;', v_name, v_call);
+    else
+      v_body := format('begin perform private.assert_not_anonymous(); return private.%I(%s); end;', v_name, v_call);
+    end if;
+
+    execute format(
+      'create function public.%I(%s) returns %s language plpgsql %s security definer set search_path = '''' as %L',
+      v_name, v_args, v_result, v_volatility, v_body
+    );
+    execute format('comment on function public.%I(%s) is %L', v_name, v_identity,
+      'Refuses anonymous users (015), then runs private.' || v_name || '.');
+    execute format('revoke all on function public.%I(%s) from public, anon', v_name, v_identity);
+    execute format('grant execute on function public.%I(%s) to authenticated', v_name, v_identity);
+  end loop;
+end;
+$$;
+
+-- -----------------------------------------------------------------------------
+-- 3. Restrictive RLS policies (ANDed with every existing policy of the table)
+-- -----------------------------------------------------------------------------
+
+-- Private tables: nothing at all for anonymous users.
+create policy "no anonymous" on public.profiles as restrictive for all to authenticated
+  using (not private.is_anonymous()) with check (not private.is_anonymous());
+create policy "no anonymous" on public.pharmacy_members as restrictive for all to authenticated
+  using (not private.is_anonymous()) with check (not private.is_anonymous());
+create policy "no anonymous" on public.work_schedule as restrictive for all to authenticated
+  using (not private.is_anonymous()) with check (not private.is_anonymous());
+create policy "no anonymous" on public.attendance as restrictive for all to authenticated
+  using (not private.is_anonymous()) with check (not private.is_anonymous());
+create policy "no anonymous" on public.inventory as restrictive for all to authenticated
+  using (not private.is_anonymous()) with check (not private.is_anonymous());
+
+-- Public tables: reading stays open (like the anon role); writing is closed.
+create policy "no anonymous update" on public.pharmacies as restrictive for update to authenticated
+  using (not private.is_anonymous()) with check (not private.is_anonymous());
+create policy "no anonymous delete" on public.pharmacies as restrictive for delete to authenticated
+  using (not private.is_anonymous());
+create policy "no anonymous insert" on public.medicines as restrictive for insert to authenticated
+  with check (not private.is_anonymous());
+
+-- Reservations: an anonymous user reads only their own.
+create policy "anonymous: own only" on public.reservations as restrictive for select to authenticated
+  using (not private.is_anonymous() or user_id = (select auth.uid()));
+
+-- pharmacy_status and availability: public read only, no client writes (nothing to add).
+
+notify pgrst, 'reload schema';
