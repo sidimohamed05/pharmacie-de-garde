@@ -4,9 +4,9 @@
 -- pharmacists. This migration makes sure they can do NOTHING a pharmacist does:
 --
 -- 1. private.is_anonymous(): the single check (JWT claim is_anonymous = true).
--- 2. Every pharmacist RPC of 001–014 is moved, unchanged, to the private schema and
---    replaced in public by a thin wrapper with the same signature that first calls
---    private.assert_not_anonymous() ('anonymous_not_allowed'). The original bodies are
+-- 2. Every pharmacist RPC (read from the database, not a hand-written list) is moved,
+--    unchanged, to the private schema and replaced in public by a thin wrapper with the
+--    same signature that first calls private.assert_not_anonymous() ('anonymous_not_allowed'). The original bodies are
 --    not copied, so they cannot drift; the originals are no longer callable by clients.
 --    Allowed to anonymous users: create_reservation, cancel_reservation, and the public
 --    reads (get_medicine_availability, pharmacies, statuses, catalog, availability).
@@ -129,84 +129,95 @@ $$;
 
 -- -----------------------------------------------------------------------------
 -- 2. Pharmacist RPCs: original moved to private, guarded wrapper in public
+--
+-- The list is read from the database (real signatures), not written by hand: every
+-- plain function of schema public that `authenticated` may execute, that we own, that is
+-- not part of an extension and not a trigger, except the 3 functions anonymous users
+-- need. Each one gets a wrapper with the same name, arguments (defaults included, so
+-- PostgREST named calls keep working) and result type:
+--   * scalar / void result → return / perform
+--   * SETOF or TABLE result → return query select * from …
+--   * anything else (OUT parameters without SETOF, unnamed or VARIADIC arguments) stops
+--     the migration with a clear message, so nothing is half-done.
+-- Every wrapped function is listed with RAISE NOTICE (Messages tab of the SQL Editor).
 -- -----------------------------------------------------------------------------
 
 do $$
 declare
-  f regprocedure;
-  v_name text;
-  v_args text;       -- full argument list, defaults included (PostgREST named calls keep working)
-  v_identity text;   -- argument types only
-  v_result text;
-  v_volatility text;
-  v_call text;       -- p_x => p_x, ...
+  f record;
+  v_call text;       -- p_x => p_x, ... (input arguments only)
   v_body text;
+  v_count int := 0;
 begin
-  foreach f in array array[
-    -- 002 pharmacy and members
-    'public.create_pharmacy(text, text, text, text, text, double precision, double precision, text)'::regprocedure,
-    'public.join_pharmacy(text)'::regprocedure,
-    'public.approve_member(uuid, uuid)'::regprocedure,
-    'public.reject_member(uuid, uuid)'::regprocedure,
-    'public.add_worker_by_email(uuid, text)'::regprocedure,
-    'public.get_join_code(uuid)'::regprocedure,
-    -- 003 stock
-    'public.set_stock(uuid, uuid, integer)'::regprocedure,
-    'public.adjust_stock(uuid, uuid, integer)'::regprocedure,
-    'public.remove_from_stock(uuid, uuid)'::regprocedure,
-    'public.add_medicine(uuid, text, text, text, text, integer)'::regprocedure,
-    -- 004 / 005 face and attendance, settings
-    'public.enroll_face(jsonb, boolean)'::regprocedure,
-    'public.my_face_status()'::regprocedure,
-    'public.delete_my_face()'::regprocedure,
-    'public.check_in(jsonb, double precision, double precision)'::regprocedure,
-    'public.check_out(jsonb, double precision, double precision)'::regprocedure,
-    'public.set_pharmacy_settings(uuid, integer, boolean)'::regprocedure,
-    -- 006 / 010 sale and barcode
-    'public.sell_medicine(uuid, text, integer, uuid)'::regprocedure,
-    'public.link_barcode(uuid, uuid, text)'::regprocedure,
-    -- 009, 011, 012
-    'public.bulk_import_stock(uuid, jsonb, text)'::regprocedure,
-    'public.present_count(uuid)'::regprocedure,
-    'public.update_pharmacy(uuid, text, text, text, text, text, double precision, double precision, text)'::regprocedure,
-    -- 014 reservations, pharmacy side
-    'public.accept_reservation(uuid)'::regprocedure,
-    'public.reject_reservation(uuid, text)'::regprocedure,
-    'public.mark_reservation_collected(uuid)'::regprocedure
-  ] loop
+  for f in
     select
-      p.proname,
-      pg_get_function_arguments(p.oid),
-      pg_get_function_identity_arguments(p.oid),
-      pg_get_function_result(p.oid),
-      case p.provolatile when 'i' then 'immutable' when 's' then 'stable' else 'volatile' end,
-      coalesce((
-        select string_agg(format('%1$I => %1$I', a.name), ', ' order by a.i)
-        from unnest(p.proargnames) with ordinality as a(name, i)
-      ), '')
-    into v_name, v_args, v_identity, v_result, v_volatility, v_call
+      p.oid,
+      p.proname as name,
+      p.proretset as returns_set,
+      pg_get_function_arguments(p.oid) as args,
+      pg_get_function_identity_arguments(p.oid) as identity,
+      pg_get_function_result(p.oid) as result,
+      case p.provolatile when 'i' then 'immutable' when 's' then 'stable' else 'volatile' end as volatility,
+      coalesce(p.proargmodes::text[], array_fill('i'::text, array[coalesce(cardinality(p.proargnames), cardinality(p.proargtypes))])) as modes,
+      p.proargnames as argnames
     from pg_proc p
-    where p.oid = f;
+    join pg_namespace s on s.oid = p.pronamespace
+    where s.nspname = 'public'
+      and p.prokind = 'f'
+      and p.proowner = (select oid from pg_roles where rolname = current_user)
+      and p.prorettype not in ('trigger'::regtype, 'event_trigger'::regtype)
+      and has_function_privilege('authenticated', p.oid, 'execute')
+      and not exists (select 1 from pg_depend d where d.objid = p.oid and d.deptype = 'e')
+      and p.proname not in ('create_reservation', 'cancel_reservation', 'get_medicine_availability')
+      and p.prosrc not like '%private.assert_not_anonymous%'
+    order by p.proname
+  loop
+    if 'v' = any (f.modes) then
+      raise exception '015: VARIADIC argument not supported, wrap by hand: public.%(%)', f.name, f.identity;
+    end if;
+    if not f.returns_set and ('o' = any (f.modes) or 'b' = any (f.modes)) then
+      raise exception '015: OUT parameters without SETOF not supported, wrap by hand: public.%(%)', f.name, f.identity;
+    end if;
+    if exists (
+      select 1 from unnest(f.modes, coalesce(f.argnames, array_fill(''::text, array[cardinality(f.modes)]))) as a(mode, name)
+      where a.mode in ('i', 'b') and coalesce(a.name, '') = ''
+    ) then
+      raise exception '015: unnamed argument not supported, wrap by hand: public.%(%)', f.name, f.identity;
+    end if;
+    if exists (select 1 from pg_proc p join pg_namespace s on s.oid = p.pronamespace
+               where s.nspname = 'private' and p.proname = f.name) then
+      raise exception '015: private.% already exists, cannot move public.%(%)', f.name, f.name, f.identity;
+    end if;
+
+    select coalesce(string_agg(format('%1$I => %1$I', a.name), ', ' order by a.i), '') into v_call
+    from unnest(f.modes, f.argnames) with ordinality as a(mode, name, i)
+    where a.mode in ('i', 'b');
 
     -- The original keeps its body, owner and settings; clients can no longer call it.
-    execute format('alter function %s set schema private', f);
-    execute format('revoke all on function private.%I(%s) from public, anon, authenticated', v_name, v_identity);
+    execute format('alter function public.%I(%s) set schema private', f.name, f.identity);
+    execute format('revoke all on function private.%I(%s) from public, anon, authenticated', f.name, f.identity);
 
-    if v_result = 'void' then
-      v_body := format('begin perform private.assert_not_anonymous(); perform private.%I(%s); end;', v_name, v_call);
+    if f.returns_set then
+      v_body := format('begin perform private.assert_not_anonymous(); return query select * from private.%I(%s); end;', f.name, v_call);
+    elsif f.result = 'void' then
+      v_body := format('begin perform private.assert_not_anonymous(); perform private.%I(%s); end;', f.name, v_call);
     else
-      v_body := format('begin perform private.assert_not_anonymous(); return private.%I(%s); end;', v_name, v_call);
+      v_body := format('begin perform private.assert_not_anonymous(); return private.%I(%s); end;', f.name, v_call);
     end if;
 
     execute format(
       'create function public.%I(%s) returns %s language plpgsql %s security definer set search_path = '''' as %L',
-      v_name, v_args, v_result, v_volatility, v_body
+      f.name, f.args, f.result, f.volatility, v_body
     );
-    execute format('comment on function public.%I(%s) is %L', v_name, v_identity,
-      'Refuses anonymous users (015), then runs private.' || v_name || '.');
-    execute format('revoke all on function public.%I(%s) from public, anon', v_name, v_identity);
-    execute format('grant execute on function public.%I(%s) to authenticated', v_name, v_identity);
+    execute format('comment on function public.%I(%s) is %L', f.name, f.identity,
+      'Refuses anonymous users (015), then runs private.' || f.name || '.');
+    execute format('revoke all on function public.%I(%s) from public, anon', f.name, f.identity);
+    execute format('grant execute on function public.%I(%s) to authenticated', f.name, f.identity);
+
+    v_count := v_count + 1;
+    raise notice '015 wrapped: public.%(%) returns %', f.name, f.identity, f.result;
   end loop;
+  raise notice '015: % functions wrapped', v_count;
 end;
 $$;
 

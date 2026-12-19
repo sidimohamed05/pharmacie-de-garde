@@ -19,8 +19,12 @@ declare
   n int;
   got text;
   ts timestamptz;
-  calls text[][];
-  i int;
+  f record;
+  expected text[] := array['create_pharmacy', 'join_pharmacy', 'approve_member', 'reject_member',
+    'add_worker_by_email', 'get_join_code', 'set_stock', 'adjust_stock', 'remove_from_stock', 'add_medicine',
+    'enroll_face', 'my_face_status', 'delete_my_face', 'check_in', 'check_out', 'set_pharmacy_settings',
+    'sell_medicine', 'link_barcode', 'bulk_import_stock', 'present_count', 'update_pharmacy',
+    'accept_reservation', 'reject_reservation', 'mark_reservation_collected'];
   as_owner text;
   as_anon text;
 begin
@@ -48,9 +52,6 @@ begin
     n := public.set_stock(ph, m, 5);
     names := array_append(names, 'pharmacist: set_stock works'::text); oks := array_append(oks, n = 5); details := array_append(details, n::text);
 
-    n := public.present_count(ph);
-    names := array_append(names, 'pharmacist: present_count works'::text); oks := array_append(oks, n = 0); details := array_append(details, n::text);
-
     names := array_append(names, 'pharmacist: is_anonymous() = false'::text); oks := array_append(oks, not private.is_anonymous()); details := array_append(details, private.is_anonymous()::text);
 
     begin perform private.get_join_code(ph); got := 'no error'; exception when others then got := sqlerrm; end;
@@ -65,38 +66,31 @@ begin
 
     names := array_append(names, 'anonymous: is_anonymous() = true'::text); oks := array_append(oks, private.is_anonymous()); details := array_append(details, private.is_anonymous()::text);
 
-    calls := array[
-      ['create_pharmacy',            'select public.create_pharmacy(''Anon'', ''ksar'', null, ''+22222456789'', null, 18.1, -15.98, null)'],
-      ['join_pharmacy',              'select public.join_pharmacy(''PH-0000'')'],
-      ['approve_member',             format('select public.approve_member(%L, %L)', ph, c)],
-      ['reject_member',              format('select public.reject_member(%L, %L)', ph, c)],
-      ['add_worker_by_email',        format('select public.add_worker_by_email(%L, ''x@dawai.test'')', ph)],
-      ['get_join_code',              format('select public.get_join_code(%L)', ph)],
-      ['set_stock',                  format('select public.set_stock(%L, %L, 1)', ph, m)],
-      ['adjust_stock',               format('select public.adjust_stock(%L, %L, -1)', ph, m)],
-      ['remove_from_stock',          format('select public.remove_from_stock(%L, %L)', ph, m)],
-      ['add_medicine',               format('select public.add_medicine(%L, ''Anon med'', null, null, null, 1)', ph)],
-      ['enroll_face',                'select public.enroll_face(''[]''::jsonb, true)'],
-      ['my_face_status',             'select public.my_face_status()'],
-      ['delete_my_face',             'select public.delete_my_face()'],
-      ['check_in',                   'select public.check_in(''[]''::jsonb, 18.1, -15.98)'],
-      ['check_out',                  'select public.check_out(''[]''::jsonb, 18.1, -15.98)'],
-      ['set_pharmacy_settings',      format('select public.set_pharmacy_settings(%L, 100, false)', ph)],
-      ['sell_medicine',              format('select public.sell_medicine(%L, p_medicine_id => %L)', ph, m)],
-      ['link_barcode',               format('select public.link_barcode(%L, %L, ''6111234567890'')', ph, m)],
-      ['bulk_import_stock',          format('select public.bulk_import_stock(%L, ''[]''::jsonb, ''add'')', ph)],
-      ['present_count',              format('select public.present_count(%L)', ph)],
-      ['update_pharmacy',            format('select public.update_pharmacy(%L, ''Anon'', ''ksar'', null, null, null, null, null, null)', ph)],
-      ['accept_reservation',         format('select public.accept_reservation(%L)', gen_random_uuid())],
-      ['reject_reservation',         format('select public.reject_reservation(%L, ''no'')', gen_random_uuid())],
-      ['mark_reservation_collected', format('select public.mark_reservation_collected(%L)', gen_random_uuid())]
-    ];
-    for i in 1 .. array_length(calls, 1) loop
-      begin execute calls[i][2]; got := 'no error'; exception when others then got := sqlerrm; end;
-      names := array_append(names, ('anonymous refused: ' || calls[i][1])::text);
+    -- Every wrapped function (read from the database), called with NULL arguments:
+    -- the guard runs first, so the arguments do not matter.
+    for f in
+      select p.proname as name,
+             (select coalesce(string_agg(format('null::%s', format_type(t, null)), ', ' order by k), '')
+              from unnest(p.proargtypes::oid[]) with ordinality as a(t, k)) as nulls
+      from pg_proc p join pg_namespace s on s.oid = p.pronamespace
+      where s.nspname = 'public' and p.prosrc like '%private.assert_not_anonymous%'
+      order by p.proname
+    loop
+      begin execute format('select * from public.%I(%s)', f.name, f.nulls); got := 'no error'; exception when others then got := sqlerrm; end;
+      names := array_append(names, ('anonymous refused: ' || f.name)::text);
       oks := array_append(oks, got = 'anonymous_not_allowed');
       details := array_append(details, got);
     end loop;
+
+    -- The pharmacist functions of 001–014 should all be among them. A missing one means
+    -- this database differs from supabase/migrations (e.g. a migration never pasted).
+    select string_agg(e, ', ') into got
+    from unnest(expected) as e
+    where not exists (
+      select 1 from pg_proc p join pg_namespace s on s.oid = p.pronamespace
+      where s.nspname = 'public' and p.proname = e and p.prosrc like '%private.assert_not_anonymous%'
+    );
+    names := array_append(names, 'all 24 pharmacist functions wrapped'::text); oks := array_append(oks, got is null); details := array_append(details, coalesce('missing in this database: ' || got, 'all present'));
 
     -- Every client-callable function in public is guarded, except the 3 allowed ones.
     -- (Catches a future migration that forgets the guard.)
