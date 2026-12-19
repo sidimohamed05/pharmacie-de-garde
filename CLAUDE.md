@@ -19,10 +19,17 @@ Le projet doit être accessible via un **lien public** (Vercel).
 
 ## Sécurité (non négociable)
 - **Jamais** de clé `service_role` / `sb_secret_...` dans le code, le dépôt ou le front-end.
-- Le front-end utilise uniquement `VITE_SUPABASE_URL` et `VITE_SUPABASE_PUBLISHABLE_KEY` dans `.env.local`.
+- Le front-end utilise uniquement `VITE_SUPABASE_URL` et `VITE_SUPABASE_PUBLISHABLE_KEY` dans `web/.env.local`.
 - `.env*` (sauf `.env.example`) doit être dans `.gitignore` **avant le premier commit**.
 - RLS activé sur **toutes** les tables. Les opérations sensibles passent par des fonctions RPC `security definer` avec vérification de `auth.uid()`.
 - Les empreintes faciales (embeddings) ne sont **jamais** lisibles depuis le client : comparaison uniquement dans une fonction SQL (pgvector). Aucune photo de visage n'est stockée.
+
+## Structure du dépôt (v2, branche `v2`)
+- `web/` — application web Vite + React (toutes les commandes npm se lancent depuis `web/`)
+- `mobile/` — application Flutter (à venir)
+- `supabase/` — migrations, tests SQL, Edge Functions (partagés par web et mobile)
+- `design/` — référence du nouveau design
+- `docs/` — plan et documentation
 
 ## Stack
 - Vite + React + TypeScript + Tailwind CSS
@@ -64,21 +71,13 @@ Edge Function : `resolve-maps-link` (déplie un lien court Google Maps et extrai
 4. Après 3 échecs : validation par PIN du propriétaire.
 Consentement explicite avant l'enregistrement du visage ; possibilité de supprimer ses données faciales.
 
-## Design — professionnel, PAS « généré par IA »
-Interdit : dégradés, violet/indigo, glassmorphism, lueurs, grosses ombres, coins très arrondis, emojis dans l'interface, hero géant avec image décorative, phrases creuses (« le futur de la santé »).
+## Design (v2)
+Le nouveau design est **audacieux, moderne et marquant**. La référence est le dossier `design/` et les maquettes d'écrans que l'utilisateur enverra (« التصميم الجديد جريء وحديث ولافت، والمرجع هو ملفات design/ ونماذج الشاشات التي سأرسلها »).
+Les anciennes règles visuelles (pas de dégradés, pas d'ombres, couleurs sobres) ne s'appliquent plus.
 
-Tokens (centralisés dans des variables CSS / thème Tailwind, pour pouvoir changer les couleurs en une minute) :
-- fond `#F7F7F5`, surface `#FFFFFF`, bordure `#E4E4E0`
-- texte `#1C1C1A`, texte secondaire `#5F5F5A`
-- primaire `#0F5A3F` ; accent `#3DBE8B` + `accent-soft` `#E8F7F1` ; ouvert `#1E7A46` ; indisponible / épuisé `#B42318` (`closed`) ; alerte `#B54708`
-- une **pharmacie fermée** s'affiche en gris `fg-muted` + icône (carte et cartes), jamais en rouge : le rouge `closed` est réservé à « Indisponible » et « Épuisé »
-- police : IBM Plex Sans Arabic + IBM Plex Sans ; chiffres tabulaires
-- rayon 6–8 px, bordures fines plutôt qu'ombres, icônes Lucide d'épaisseur constante
-- mobile d'abord ; la carte et les données sont l'interface
+Règles d'interface conservées (accessibilité / bidi, indépendantes du style) :
 - un statut = mot + icône (jamais la couleur seule)
-- **`accent` / `accent-soft`** : uniquement élément sélectionné, hover, fonds clairs, bordures, icônes. **Jamais** pour un statut (ouvert/fermé/disponible) : les statuts utilisent seulement `open`, `closed`, `warning` (et `fg-muted` pour « Fermée »). Le texte posé sur `accent` est toujours `fg` (foncé), jamais blanc.
-- Liens : couleur `primary` + soulignés (pas `accent`, contraste insuffisant pour du petit texte).
-- **Chaque nombre, téléphone ou distance passe par les composants de `src/components/Numbers.tsx`** (`<Num>`, `<Money>`, `<Distance>`, `<Phone>`, `<TimeRange>`, `<Ltr>`) : isolation bidi (`<bdi dir="ltr">` + `unicode-bidi: isolate`) et `Intl.NumberFormat` selon la langue. Jamais de nombre brut dans le JSX. Le téléphone s'affiche toujours en LTR (`+222 22 45 67 89`) dans toutes les langues.
+- **Chaque nombre, téléphone ou distance passe par les composants de `web/src/components/Numbers.tsx`** (`<Num>`, `<Money>`, `<Distance>`, `<Phone>`, `<TimeRange>`, `<Ltr>`) : isolation bidi et `Intl.NumberFormat` selon la langue. Le téléphone s'affiche toujours en LTR (`+222 22 45 67 89`).
 - textes naturels et concrets ; données réelles de Nouakchott pour la démo
 
 ## Priorités
