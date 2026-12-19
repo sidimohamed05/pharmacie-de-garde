@@ -1,4 +1,5 @@
 -- Dawaï — 011: how many people are checked in right now, for the /pro summary.
+-- ⚠️ Never pasted into Supabase (found by 015). Replaced by 016_present_count: do not paste this file.
 -- A worker can only read their own attendance rows (RLS), so the count comes from
 -- this function: active members only, and it returns a number, never who or where.
 
