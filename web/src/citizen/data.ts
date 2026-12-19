@@ -176,23 +176,5 @@ export function useAvailability(medicineId: string | null): Map<string, boolean>
   return medicineId && result?.id === medicineId ? result.map : null
 }
 
-// ----------------------------------------------------------------------------- links
-
-function digitsOnly(phone: string): string {
-  return phone.replace(/\D/g, '')
-}
-
-/** wa.me link with a ready-made message. Numbers are stored as +222XXXXXXXX. */
-export function whatsappUrl(number: string, message: string): string {
-  return `https://wa.me/${digitsOnly(number)}?text=${encodeURIComponent(message)}`
-}
-
-export function telUrl(number: string): string {
-  return `tel:+${digitsOnly(number)}`
-}
-
-/** Google Maps directions to the pharmacy (falls back to its saved Maps link). */
-export function directionsUrl(p: Pick<Pharmacy, 'lat' | 'lng' | 'maps_url'>): string | null {
-  if (p.lat != null && p.lng != null) return `https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lng}`
-  return p.maps_url
-}
+// Links moved to lib/links.ts (shared with the v2 screens).
+export { directionsUrl, telUrl, whatsappUrl } from '../lib/links'

@@ -99,7 +99,8 @@ export function CitizenHome() {
   const { data, error } = usePharmacies()
   const availability = useAvailability(medicineId)
 
-  const [openOnly, setOpenOnly] = useState(false)
+  // ?open=1 (from the v2 home) starts with « open now » on.
+  const [openOnly, setOpenOnly] = useState(() => params.get('open') === '1')
   const [onDutyOnly, setOnDutyOnly] = useState(false)
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [located, setLocated] = useState<Located>({ state: 'idle' })

@@ -224,7 +224,7 @@ export function PharmacyPage() {
   return (
     <main className="mx-auto flex max-w-3xl flex-col gap-4 px-4 py-6">
       <Link
-        to={medicineId ? `/citizen?m=${medicineId}` : '/citizen'}
+        to={medicineId ? `/citizen-old?m=${medicineId}` : '/citizen'}
         className="inline-flex items-center gap-1 self-start text-sm text-primary underline underline-offset-2"
       >
         <Back size={16} aria-hidden="true" />

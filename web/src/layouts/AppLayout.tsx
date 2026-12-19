@@ -10,26 +10,30 @@ export function AppLayout() {
   const { t } = useI18n()
   const { pathname } = useLocation()
   const isDev = pathname.startsWith('/dev/')
+  // v2 screens draw their own header.
+  const v2Screen = pathname === '/citizen'
   const showChangeRole = getRole() !== null && pathname !== '/' && pathname !== '/welcome' && !isDev
 
   return (
     <div className="flex min-h-dvh flex-col">
-      <header className="border-b border-line bg-surface">
-        <div className="mx-auto flex h-14 max-w-3xl items-center justify-between gap-3 px-4">
-          <Link to="/" className="inline-flex items-center gap-2 text-lg font-semibold text-primary">
-            <Logo size={28} />
-            {t.appName}
-          </Link>
-          <div className="flex items-center gap-4">
-            {showChangeRole && (
-              <Link to="/welcome" className="text-sm text-primary underline underline-offset-2">
-                {t.nav.changeRole}
-              </Link>
-            )}
-            <LanguageSwitcher />
+      {!v2Screen && (
+        <header className="border-b border-line bg-surface">
+          <div className="mx-auto flex h-14 max-w-3xl items-center justify-between gap-3 px-4">
+            <Link to="/" className="inline-flex items-center gap-2 text-lg font-semibold text-primary">
+              <Logo size={28} />
+              {t.appName}
+            </Link>
+            <div className="flex items-center gap-4">
+              {showChangeRole && (
+                <Link to="/welcome" className="text-sm text-primary underline underline-offset-2">
+                  {t.nav.changeRole}
+                </Link>
+              )}
+              <LanguageSwitcher />
+            </div>
           </div>
-        </div>
-      </header>
+        </header>
+      )}
       <div className="flex-1">
         {supabaseConfigError && !isDev ? <ConfigError message={supabaseConfigError} /> : <Outlet />}
       </div>

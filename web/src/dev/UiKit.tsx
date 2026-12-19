@@ -20,7 +20,7 @@ import { BottomNav } from '../components/ui/BottomNav'
 import { BottomSheet, SheetSurface } from '../components/ui/BottomSheet'
 import { Button, type ButtonVariant } from '../components/ui/Button'
 import { Card } from '../components/ui/Card'
-import { Chip, Tag } from '../components/ui/Chip'
+import { Chip, ChipRow, Tag } from '../components/ui/Chip'
 import { HeroAccent, HeroBrand, HeroHeader } from '../components/ui/HeroHeader'
 import { IconButton, type IconButtonVariant } from '../components/ui/IconButton'
 import { StatusBadge, type Status } from '../components/ui/StatusBadge'
@@ -159,13 +159,13 @@ export default function UiKit() {
 
         <Section title={d.chips}>
           <Card className="flex flex-col gap-4">
-            <div className="flex flex-wrap gap-2">
+            <ChipRow>
               {d.categories.map((c, i) => (
                 <Chip key={c} selected={category === i} onClick={() => setCategory(i)}>
                   {c}
                 </Chip>
               ))}
-            </div>
+            </ChipRow>
             <div className="flex flex-wrap gap-2">
               <Tag tone="highlight">{d.nearest}</Tag>
               <Tag>
@@ -238,11 +238,11 @@ export default function UiKit() {
                 <input id="uikit-q" placeholder={d.searchPlaceholder} className="h-full min-w-0 flex-1 bg-transparent text-[15px] font-medium outline-none placeholder:text-slate" />
                 <IconButton variant="dark" icon={ScanBarcode} label={d.scan} />
               </div>
-              <div className="mt-3 flex gap-2 overflow-x-auto">
+              <ChipRow className="mt-2">
                 {d.categories.map((c, i) => (
                   <Chip key={c} selected={category === i} onClick={() => setCategory(i)}>{c}</Chip>
                 ))}
-              </div>
+              </ChipRow>
             </Card>
           </Phone>
           <Phone>

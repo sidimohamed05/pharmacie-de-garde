@@ -92,6 +92,14 @@
   --shadow-fab: 0 10px 24px rgba(22, 179, 163, 0.45);
 }
 
+/* Horizontal scrollers (chip rows): scroll without a visible scrollbar. */
+@utility scrollbar-none {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
 @layer base {
   html {
     background-color: var(--color-bg);

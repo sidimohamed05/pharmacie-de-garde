@@ -25,6 +25,22 @@ export function Chip({ selected = false, icon: Icon, className = '', type = 'but
   )
 }
 
+/**
+ * Row of chips: scrolls horizontally only, scrollbar hidden. The vertical padding holds
+ * the chips' enlarged hit area, so nothing overflows vertically (no ▲▼ arrows).
+ */
+export function ChipRow({ label, children, className = '' }: { label?: string; children: ReactNode; className?: string }) {
+  return (
+    <div
+      role={label ? 'group' : undefined}
+      aria-label={label}
+      className={`scrollbar-none -mx-1 flex gap-2 overflow-x-auto overflow-y-hidden overscroll-x-contain px-1 py-1 ${className}`}
+    >
+      {children}
+    </div>
+  )
+}
+
 export type TagTone = 'neutral' | 'highlight' | 'soft'
 
 const TAG_TONES: Record<TagTone, string> = {

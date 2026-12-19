@@ -1,0 +1,18 @@
+import { client, fail } from './client'
+import type { Medicine } from './types'
+
+const MEDICINE_COLUMNS = 'id, name, dci, form'
+
+/** Shared medicine catalog (public, small enough to search in the browser). */
+export async function getMedicineCatalog(): Promise<Medicine[]> {
+  const { data, error } = await client().from('medicines').select(MEDICINE_COLUMNS).order('name').limit(5000)
+  if (error) fail('getMedicineCatalog', error)
+  return data as Medicine[]
+}
+
+/** The catalog medicine with this (normalized) barcode, or null. */
+export async function findMedicineByBarcode(barcode: string): Promise<Medicine | null> {
+  const { data, error } = await client().from('medicines').select(MEDICINE_COLUMNS).eq('barcode', barcode).maybeSingle()
+  if (error) fail('findMedicineByBarcode', error)
+  return (data as Medicine | null) ?? null
+}

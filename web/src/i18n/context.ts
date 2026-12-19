@@ -11,9 +11,9 @@ export function dirOf(lang: Lang): 'rtl' | 'ltr' {
   return lang === 'ar' ? 'rtl' : 'ltr'
 }
 
-// Locale used by Intl.NumberFormat. Arabic deliberately uses French separators with
-// Western digits (1 340 · 1 018,50), the form Mauritanian readers expect.
-const LOCALES: Record<Lang, string> = { ar: 'fr-MR', fr: 'fr-MR', en: 'en' }
+// Locale used by Intl.NumberFormat. Western digits everywhere; decimal point in Arabic and
+// English (0.8 · 1,018.50), decimal comma in French only (0,8 · 1 018,50).
+const LOCALES: Record<Lang, string> = { ar: 'en-US', fr: 'fr-MR', en: 'en-US' }
 
 export function localeOf(lang: Lang): string {
   return LOCALES[lang]
