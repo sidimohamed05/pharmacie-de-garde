@@ -1,6 +1,8 @@
 import { useMemo, useState } from 'react'
 import { ChevronLeft, ChevronRight, LoaderCircle, MapPin, MessageCircle, Moon, Navigation, Phone as PhoneIcon, Pill, Search } from 'lucide-react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
+import { ReserveButton } from '../../citizen/reserve/ReserveButton'
+import { ReserveSheet, type ReserveTarget } from '../../citizen/reserve/ReserveSheet'
 import { MapPreview } from '../../components/MapPreview'
 import { Phone } from '../../components/Numbers'
 import { Plural } from '../../components/Template'
@@ -31,7 +33,19 @@ function medicineLabel(m: Pick<Medicine, 'name' | 'form'>): string {
   return m.form ? `${m.name} · ${m.form}` : m.name
 }
 
-function MedicineList({ medicines, error }: { medicines: PharmacyMedicine[] | null; error: boolean }) {
+function MedicineList({
+  medicines,
+  error,
+  pharmacy,
+  canReserve,
+  onReserve,
+}: {
+  medicines: PharmacyMedicine[] | null
+  error: boolean
+  pharmacy: Pharmacy
+  canReserve: boolean
+  onReserve: (target: ReserveTarget) => void
+}) {
   const { t } = useI18n()
   const [query, setQuery] = useState('')
   const visible = useMemo(() => (medicines ?? []).filter((m) => matchesQuery(query, [m.name, m.dci, m.form])), [medicines, query])
@@ -88,6 +102,9 @@ function MedicineList({ medicines, error }: { medicines: PharmacyMedicine[] | nu
                     )}
                   </span>
                   <StatusBadge status={m.level} />
+                  {canReserve && (
+                    <ReserveButton medicine={m.name} pharmacy={pharmacy.name} onClick={() => onReserve({ pharmacy: { id: pharmacy.id, name: pharmacy.name }, medicine: m })} />
+                  )}
                 </li>
               ))}
             </ul>
@@ -111,6 +128,9 @@ function Details({ pharmacy, medicineId }: { pharmacy: Pharmacy; medicineId: str
   const wantedLevel = wanted && list ? (list.find((m) => m.id === wanted.id)?.level ?? 'out') : null
   const message = wantedLabel ? t.citizen.waMessageMedicine.replace('{medicine}', wantedLabel) : t.citizen.waMessage
   const directions = directionsUrl(pharmacy)
+  // Reservations: open pharmacies only, never a demo one (nobody there to answer).
+  const canReserve = Boolean(live?.is_open) && !pharmacy.is_demo
+  const [reserveTarget, setReserveTarget] = useState<ReserveTarget | null>(null)
 
   return (
     <>
@@ -133,6 +153,13 @@ function Details({ pharmacy, medicineId }: { pharmacy: Pharmacy; medicineId: str
               </bdi>
             </div>
             <StatusBadge status={wantedLevel} />
+            {canReserve && wantedLevel !== 'out' && (
+              <ReserveButton
+                medicine={wanted.name}
+                pharmacy={pharmacy.name}
+                onClick={() => setReserveTarget({ pharmacy: { id: pharmacy.id, name: pharmacy.name }, medicine: wanted })}
+              />
+            )}
           </div>
         )}
         <div className="grid grid-cols-3 gap-2">
@@ -193,8 +220,10 @@ function Details({ pharmacy, medicineId }: { pharmacy: Pharmacy; medicineId: str
           )}
         </Card>
 
-        <MedicineList medicines={list} error={medicines.state === 'error'} />
+        <MedicineList medicines={list} error={medicines.state === 'error'} pharmacy={pharmacy} canReserve={canReserve} onReserve={setReserveTarget} />
       </div>
+
+      <ReserveSheet target={reserveTarget} onClose={() => setReserveTarget(null)} />
     </>
   )
 }

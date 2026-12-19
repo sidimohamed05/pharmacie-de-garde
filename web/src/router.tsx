@@ -11,6 +11,8 @@ import { CitizenHome } from './pages/citizen/CitizenHome'
 import { CitizenHomeV2 } from './pages/citizen/Home'
 import { MedicinePage } from './pages/citizen/MedicinePage'
 import { PharmacyPage } from './pages/citizen/PharmacyPage'
+import { BookingsPage } from './pages/citizen/BookingsPage'
+import { TrackingPage } from './pages/citizen/TrackingPage'
 import { NotFound } from './pages/NotFound'
 import { CreatePharmacy } from './pages/pro/CreatePharmacy'
 import { JoinPharmacy } from './pages/pro/JoinPharmacy'
@@ -47,6 +49,8 @@ export const router = createBrowserRouter([
       { path: '/citizen-old', Component: CitizenHome },
       { path: '/m/:medicineId', Component: MedicinePage },
       { path: '/p/:id', Component: PharmacyPage },
+      { path: '/r', Component: BookingsPage },
+      { path: '/r/:id', Component: TrackingPage },
       { path: '/login', Component: Login },
       { path: '/signup', Component: Signup },
       { path: '/check-email', Component: CheckEmail },

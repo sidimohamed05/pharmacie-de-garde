@@ -1,5 +1,5 @@
 import { supabase, supabaseConfigError } from '../lib/supabase'
-import { DataError } from './types'
+import { DataError, type DataErrorCode } from './types'
 
 /**
  * The only door to Supabase for the data layer. Screens and components never import
@@ -27,4 +27,15 @@ export function channelName(base: string): string {
 /** Postgres "invalid input syntax" (e.g. an id that is not a uuid): treated as "not found". */
 export function isInvalidId(error: { code?: string } | null): boolean {
   return error?.code === '22P02'
+}
+
+/**
+ * Like fail(), but an RPC error whose message is one of `codes` (a stable key raised by the
+ * server, e.g. 'too_many_active') becomes a DataError with that code.
+ */
+export function failRpc(scope: string, error: unknown, codes: readonly DataErrorCode[]): never {
+  const key = String((error as { message?: unknown })?.message ?? '').trim()
+  const known = codes.find((c) => c === key)
+  if (known) throw new DataError(known, error)
+  fail(scope, error)
 }

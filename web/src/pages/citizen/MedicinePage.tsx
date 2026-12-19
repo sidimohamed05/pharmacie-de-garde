@@ -1,8 +1,10 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { Bell, ChevronLeft, ChevronRight, LoaderCircle, Map as MapIcon, Moon, Navigation, PackageSearch, Phone as PhoneIcon, Pill, Search } from 'lucide-react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { ComingSoon } from '../../citizen/home/ComingSoon'
 import { LocationNote } from '../../citizen/home/LocationNote'
+import { ReserveButton } from '../../citizen/reserve/ReserveButton'
+import { ReserveSheet, type ReserveTarget } from '../../citizen/reserve/ReserveSheet'
 import { Distance, Num, TimeOfDay } from '../../components/Numbers'
 import { Plural, Template } from '../../components/Template'
 import { ButtonLink } from '../../components/ui/Button'
@@ -11,7 +13,7 @@ import { Tag } from '../../components/ui/Chip'
 import { HeroHeader } from '../../components/ui/HeroHeader'
 import { IconButton } from '../../components/ui/IconButton'
 import { StatusBadge } from '../../components/ui/StatusBadge'
-import { getMedicine, getMedicineAvailability, subscribeMedicineAvailability, type PharmacyWithMedicine } from '../../data'
+import { getMedicine, getMedicineAvailability, subscribeMedicineAvailability, type Medicine, type PharmacyWithMedicine } from '../../data'
 import { useGeolocation } from '../../hooks/useGeolocation'
 import { useLiveQuery } from '../../hooks/useLiveQuery'
 import { useI18n } from '../../i18n/context'
@@ -24,7 +26,19 @@ const mapPath = (medicineId: string) => `/citizen-old?m=${medicineId}`
 
 type Row = { pharmacy: PharmacyWithMedicine; distance: number | null }
 
-function PharmacyResult({ row, nearest, medicineId }: { row: Row; nearest: boolean; medicineId: string }) {
+function PharmacyResult({
+  row,
+  nearest,
+  medicineId,
+  medicine,
+  onReserve,
+}: {
+  row: Row
+  nearest: boolean
+  medicineId: string
+  medicine: Medicine | null
+  onReserve: (target: ReserveTarget) => void
+}) {
   const { t } = useI18n()
   const p = row.pharmacy
   return (
@@ -45,7 +59,7 @@ function PharmacyResult({ row, nearest, medicineId }: { row: Row; nearest: boole
         </div>
         {nearest && <Tag tone="highlight">{t.medicine.nearest}</Tag>}
       </div>
-      <div className="mt-3 flex flex-wrap gap-2">
+      <div className="mt-3 flex flex-wrap items-center gap-2">
         <StatusBadge status={p.level} />
         <StatusBadge
           status="open"
@@ -57,6 +71,15 @@ function PharmacyResult({ row, nearest, medicineId }: { row: Row; nearest: boole
           </Tag>
         )}
         {p.is_demo && <Tag>{t.citizen.demoBadge}</Tag>}
+        {/* Demo pharmacies have nobody to answer: no reservation there. */}
+        {medicine && !p.is_demo && (
+          <ReserveButton
+            className="ms-auto"
+            medicine={medicine.name}
+            pharmacy={p.name}
+            onClick={() => onReserve({ pharmacy: { id: p.id, name: p.name }, medicine })}
+          />
+        )}
       </div>
     </Card>
   )
@@ -91,6 +114,7 @@ export function MedicinePage() {
   const { medicineId = '' } = useParams()
   const { geo, retry } = useGeolocation()
   const BackIcon = dir === 'rtl' ? ChevronRight : ChevronLeft
+  const [reserveTarget, setReserveTarget] = useState<ReserveTarget | null>(null)
 
   const medicine = useLiveQuery(medicineId, () => getMedicine(medicineId))
   const availability = useLiveQuery(
@@ -201,7 +225,7 @@ export function MedicinePage() {
               <ul className="flex flex-col gap-2.5" aria-live="polite">
                 {rows.map((r, i) => (
                   <li key={r.pharmacy.id}>
-                    <PharmacyResult row={r} nearest={hasNearest && i === 0} medicineId={medicineId} />
+                    <PharmacyResult row={r} nearest={hasNearest && i === 0} medicineId={medicineId} medicine={med} onReserve={setReserveTarget} />
                   </li>
                 ))}
               </ul>
@@ -231,6 +255,8 @@ export function MedicinePage() {
           </div>
         </div>
       )}
+
+      <ReserveSheet target={reserveTarget} onClose={() => setReserveTarget(null)} />
     </div>
   )
 }

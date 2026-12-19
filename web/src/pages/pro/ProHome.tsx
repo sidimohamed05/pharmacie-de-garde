@@ -1,5 +1,7 @@
 import {
+  BellRing,
   BriefcaseMedical,
+  CalendarCheck,
   ClipboardCheck,
   Clock,
   KeyRound,
@@ -9,6 +11,7 @@ import {
   Settings,
   Store,
   Users,
+  X,
   type LucideIcon,
 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
@@ -29,6 +32,9 @@ import { PharmacyDetailsPanel } from '../../pro/PharmacyDetailsPanel'
 import { QuickActions, SummaryTiles } from '../../pro/DashboardTop'
 import { AttendancePanel } from '../../pro/AttendancePanel'
 import { useMembership, type Membership } from '../../pro/membership'
+import { useReservationRequests, type ReservationRequests } from '../../pro/requests'
+import { RequestsPanel } from '../../pro/RequestsPanel'
+import { Num } from '../../components/Numbers'
 
 function useDisplayName(): string {
   const { user } = useAuth()
@@ -139,12 +145,18 @@ function Pending({ membership, onCancelled }: { membership: Membership; onCancel
   )
 }
 
-type Tab = 'stock' | 'team' | 'attendance' | 'settings'
-const OWNER_TABS: { key: Tab; icon: LucideIcon }[] = [
+type Tab = 'stock' | 'requests' | 'team' | 'attendance' | 'settings'
+type TabDef = { key: Tab; icon: LucideIcon }
+const OWNER_TABS: TabDef[] = [
   { key: 'stock', icon: Package },
+  { key: 'requests', icon: CalendarCheck },
   { key: 'team', icon: Users },
   { key: 'attendance', icon: ClipboardCheck },
   { key: 'settings', icon: Settings },
+]
+const WORKER_TABS: TabDef[] = [
+  { key: 'stock', icon: Package },
+  { key: 'requests', icon: CalendarCheck },
 ]
 
 const STOCK_FILTERS: StockFilter[] = ['all', 'low', 'out']
@@ -152,11 +164,11 @@ function isStockFilter(value: string | null): value is StockFilter {
   return STOCK_FILTERS.some((f) => f === value)
 }
 
-function isTab(value: string | null): value is Tab {
-  return OWNER_TABS.some((tab) => tab.key === value)
+function isTab(value: string | null, tabs: TabDef[]): value is Tab {
+  return tabs.some((tab) => tab.key === value)
 }
 
-function Tabs({ current, onChange }: { current: Tab; onChange: (tab: Tab) => void }) {
+function Tabs({ tabs, current, onChange, requestCount }: { tabs: TabDef[]; current: Tab; onChange: (tab: Tab) => void; requestCount: number }) {
   const { t } = useI18n()
   return (
     // Baseline drawn as an inset line (not a border) so the selected underline can sit on it
@@ -166,7 +178,7 @@ function Tabs({ current, onChange }: { current: Tab; onChange: (tab: Tab) => voi
       aria-label={t.pro.tabs.label}
       className="flex gap-1 overflow-x-auto overflow-y-hidden shadow-[inset_0_-1px_0_var(--color-line)] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
     >
-      {OWNER_TABS.map(({ key, icon: Icon }) => {
+      {tabs.map(({ key, icon: Icon }) => {
         const selected = key === current
         return (
           <button
@@ -183,6 +195,11 @@ function Tabs({ current, onChange }: { current: Tab; onChange: (tab: Tab) => voi
           >
             <Icon size={18} aria-hidden="true" className={selected ? 'text-primary' : undefined} />
             {t.pro.tabs[key]}
+            {key === 'requests' && requestCount > 0 && (
+              <span className="min-w-5 rounded-full bg-closed px-1.5 text-center text-xs leading-5 font-semibold text-white">
+                <Num value={requestCount} />
+              </span>
+            )}
           </button>
         )
       })}
@@ -241,11 +258,43 @@ function TeamTab({ membership }: { membership: Membership }) {
   )
 }
 
+/** A request arrived while /pro was open: banner (besides the sound), until seen or hidden. */
+function NewRequestBanner({ requests, onView }: { requests: ReservationRequests; onView: () => void }) {
+  const { t } = useI18n()
+  const r = requests.alert
+  if (!r) return null
+  return (
+    <div role="alert" className="flex items-start gap-3 rounded-lg border-2 border-accent bg-accent-soft p-4">
+      <BellRing size={22} aria-hidden="true" className="mt-0.5 shrink-0 text-primary motion-safe:animate-bounce" />
+      <div className="min-w-0 flex-1">
+        <p className="font-semibold">{t.requests.newAlert}</p>
+        <p className="text-sm">
+          <Template text={t.requests.newAlertText} values={{ name: <bdi>{r.customer_name}</bdi>, medicine: <bdi dir="ltr">{r.medicine.name}</bdi> }} />
+        </p>
+        <Button className="mt-2" onClick={onView}>
+          {t.requests.view}
+        </Button>
+      </div>
+      <button
+        type="button"
+        onClick={requests.dismissAlert}
+        aria-label={t.requests.dismiss}
+        title={t.requests.dismiss}
+        className="flex size-11 shrink-0 items-center justify-center rounded-md text-fg-muted hover:text-fg"
+      >
+        <X size={18} aria-hidden="true" />
+      </button>
+    </div>
+  )
+}
+
 function Dashboard({ membership, onChanged }: { membership: Membership; onChanged: () => void }) {
   const [params, setParams] = useSearchParams()
   const isOwner = membership.role === 'owner'
+  const tabs = isOwner ? OWNER_TABS : WORKER_TABS
   const requested = params.get('tab')
-  const tab: Tab = isOwner && isTab(requested) ? requested : 'stock'
+  const tab: Tab = isTab(requested, tabs) ? requested : 'stock'
+  const requests = useReservationRequests(membership.pharmacy_id)
 
   const requestedFilter = params.get('filter')
   const stockFilter: StockFilter = isStockFilter(requestedFilter) ? requestedFilter : 'all'
@@ -258,17 +307,25 @@ function Dashboard({ membership, onChanged }: { membership: Membership; onChange
     tabsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }
 
+  const viewRequests = () => {
+    requests.dismissAlert()
+    choose('requests')
+    tabsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }
+
   return (
     <>
       <PharmacySummary membership={membership} />
+      <NewRequestBanner requests={requests} onView={viewRequests} />
       <SummaryTiles membership={membership} onStockAlerts={openStockAlerts} />
       <QuickActions membership={membership} />
-      {isOwner ? (
-        <>
-          <div ref={tabsRef} className="scroll-mt-4">
-            <Tabs current={tab} onChange={choose} />
-          </div>
-          <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`} className="flex flex-col gap-4">
+      <div ref={tabsRef} className="scroll-mt-4">
+        <Tabs tabs={tabs} current={tab} onChange={choose} requestCount={requests.pendingCount} />
+      </div>
+      <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`} className="flex flex-col gap-4">
+        {tab === 'requests' && <RequestsPanel requests={requests} />}
+        {isOwner ? (
+          <>
             {tab === 'stock' && <StockPanel pharmacyId={membership.pharmacy_id} canEdit filter={stockFilter} onFilterChange={chooseFilter} />}
             {tab === 'team' && <TeamTab membership={membership} />}
             {tab === 'attendance' && <AttendancePanel pharmacyId={membership.pharmacy_id} />}
@@ -278,11 +335,11 @@ function Dashboard({ membership, onChanged }: { membership: Membership; onChange
                 <SettingsPanel membership={membership} onSaved={onChanged} />
               </>
             )}
-          </div>
-        </>
-      ) : (
-        <StockPanel pharmacyId={membership.pharmacy_id} canEdit={false} />
-      )}
+          </>
+        ) : (
+          tab === 'stock' && <StockPanel pharmacyId={membership.pharmacy_id} canEdit={false} />
+        )}
+      </div>
     </>
   )
 }

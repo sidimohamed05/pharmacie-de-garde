@@ -15,3 +15,21 @@ export {
   subscribeMedicineAvailability,
   subscribePharmacyMedicines,
 } from './availability'
+export {
+  acceptReservation,
+  cancelReservation,
+  createReservation,
+  getMyReservations,
+  getPharmacyReservations,
+  getReservation,
+  isActiveReservation,
+  markReservationCollected,
+  RESERVATION_ANSWER_MINUTES,
+  RESERVATION_HOLD_MINUTES,
+  RESERVATION_MAX_QUANTITY,
+  rejectReservation,
+  reservationStatusAt,
+  subscribeMyReservations,
+  subscribePharmacyReservations,
+  subscribeReservation,
+} from './reservations'

@@ -11,7 +11,7 @@ export function AppLayout() {
   const { pathname } = useLocation()
   const isDev = pathname.startsWith('/dev/')
   // v2 screens draw their own header.
-  const v2Screen = pathname === '/citizen' || pathname.startsWith('/m/') || pathname.startsWith('/p/')
+  const v2Screen = pathname === '/citizen' || pathname.startsWith('/m/') || pathname.startsWith('/p/') || pathname === '/r' || pathname.startsWith('/r/')
   const showChangeRole = getRole() !== null && pathname !== '/' && pathname !== '/welcome' && !isDev
 
   return (

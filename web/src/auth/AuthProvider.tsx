@@ -27,6 +27,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => data.subscription.unsubscribe()
   }, [])
 
-  const value = useMemo(() => ({ session, user: session?.user ?? null, loading }), [session, loading])
+  // A citizen who reserved has an anonymous session (same storage). It is not a pharmacist
+  // account: the pharmacist screens and the login pages see "no session".
+  const accountSession = session?.user.is_anonymous ? null : session
+  const value = useMemo(() => ({ session: accountSession, user: accountSession?.user ?? null, loading }), [accountSession, loading])
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }

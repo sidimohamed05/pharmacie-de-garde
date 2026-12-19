@@ -144,7 +144,7 @@ export function CitizenHomeV2() {
         <nav aria-label={t.home.shortcutsLabel} className="grid grid-cols-4 gap-2.5 px-4 pt-6">
           <Shortcut icon={Plus} label={t.home.onDutyNow} onClick={showAll} tone="teal" />
           <Shortcut icon={MapIcon} label={t.home.map} to={MAP_PATH} tone="white" />
-          <Shortcut icon={CalendarCheck} label={t.home.bookings} tone="white" soonLabel={t.home.soon} />
+          <Shortcut icon={CalendarCheck} label={t.home.bookings} to="/r" tone="white" />
           <Shortcut icon={Bot} label={t.home.assistant} tone="lime" soonLabel={t.home.soon} />
         </nav>
 
@@ -168,7 +168,7 @@ export function CitizenHomeV2() {
         items={[
           { key: 'home', label: t.home.navHome, icon: HomeIcon, to: '/citizen' },
           { key: 'map', label: t.home.navMap, icon: MapIcon, to: MAP_PATH },
-          { key: 'bookings', label: t.home.navBookings, icon: CalendarCheck, soon: true },
+          { key: 'bookings', label: t.home.navBookings, icon: CalendarCheck, to: '/r' },
           { key: 'account', label: t.home.navAccount, icon: User, soon: true },
         ]}
         action={{ label: t.home.navPrescription, icon: Camera, onClick: () => setSoonOpen(true) }}

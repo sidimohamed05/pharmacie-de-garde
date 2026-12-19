@@ -1,0 +1,371 @@
+import { useId, useState, type FormEvent } from 'react'
+import { Check, CircleX, Clock, PackageCheck, Phone as PhoneIcon, Search, StickyNote, type LucideIcon } from 'lucide-react'
+import { Alert, Button } from '../components/Form'
+import { Ltr, Phone, TimeOfDay } from '../components/Numbers'
+import { Plural, Template } from '../components/Template'
+import {
+  acceptReservation,
+  markReservationCollected,
+  rejectReservation,
+  reservationStatusAt,
+  type Reservation,
+  type ReservationStatus,
+} from '../data'
+import { useI18n } from '../i18n/context'
+import { telUrl } from '../lib/links'
+import { reservationErrorMessage } from '../lib/reservationErrors'
+import type { ReservationRequests } from './requests'
+
+type Feedback = { kind: 'success' | 'error'; text: string } | null
+
+// A status is a word + an icon, never color alone.
+const STATUS_ICON: Record<ReservationStatus, { icon: LucideIcon; className: string }> = {
+  pending: { icon: Clock, className: 'text-warning' },
+  accepted: { icon: Check, className: 'text-open' },
+  collected: { icon: PackageCheck, className: 'text-open' },
+  rejected: { icon: CircleX, className: 'text-closed' },
+  cancelled: { icon: CircleX, className: 'text-fg-muted' },
+  expired: { icon: Clock, className: 'text-fg-muted' },
+}
+
+/** "dw 4821", "4821", "DW-4821" → "DW-4821". */
+function normalizeCode(raw: string): string {
+  const compact = raw.toUpperCase().replace(/[^0-9A-Z]/g, '')
+  return `DW-${compact.startsWith('DW') ? compact.slice(2) : compact}`
+}
+
+function medicineLabel(r: Reservation): string {
+  return r.medicine.form ? `${r.medicine.name} · ${r.medicine.form}` : r.medicine.name
+}
+
+function RejectForm({ r, onDone, onCancel }: { r: Reservation; onDone: (f: Feedback) => void; onCancel: () => void }) {
+  const { t } = useI18n()
+  const reasons = Object.values(t.requests.reasons)
+  const [choice, setChoice] = useState<string>(reasons[0])
+  const [other, setOther] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const otherId = useId()
+  const reason = choice === 'other' ? other.trim() : choice
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault()
+    setBusy(true)
+    setError(null)
+    try {
+      await rejectReservation(r.id, reason)
+      onDone({ kind: 'success', text: t.requests.rejectedDone })
+    } catch (e) {
+      setError(reservationErrorMessage(e, t))
+      setBusy(false)
+    }
+  }
+
+  return (
+    <form onSubmit={submit} className="flex flex-col gap-3 rounded-md border border-line bg-bg p-3">
+      <fieldset className="flex flex-col gap-2">
+        <legend className="mb-1 text-sm font-semibold">{t.requests.rejectTitle}</legend>
+        {[...reasons, 'other'].map((value) => (
+          <label key={value} className="flex min-h-11 items-center gap-2 text-sm">
+            <input type="radio" name={`reason-${r.id}`} value={value} checked={choice === value} onChange={() => setChoice(value)} className="size-4 accent-primary" />
+            {value === 'other' ? t.requests.otherReason : value}
+          </label>
+        ))}
+        {choice === 'other' && (
+          <input
+            id={otherId}
+            aria-label={t.requests.otherReason}
+            className="h-11 w-full rounded-md border border-line bg-surface px-3"
+            value={other}
+            onChange={(e) => setOther(e.target.value)}
+            maxLength={200}
+            autoFocus
+          />
+        )}
+        <p className="text-xs text-fg-muted">{t.requests.rejectHint}</p>
+      </fieldset>
+      {error && <Alert kind="error">{error}</Alert>}
+      <div className="flex gap-2">
+        <Button type="submit" loading={busy} disabled={reason.length < 2}>
+          {t.requests.sendReject}
+        </Button>
+        <Button type="button" variant="secondary" onClick={onCancel}>
+          {t.requests.cancel}
+        </Button>
+      </div>
+    </form>
+  )
+}
+
+function CollectConfirm({ r, onDone, onCancel }: { r: Reservation; onDone: (f: Feedback) => void; onCancel: () => void }) {
+  const { t } = useI18n()
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const confirm = async () => {
+    setBusy(true)
+    setError(null)
+    try {
+      await markReservationCollected(r.id)
+      onDone({ kind: 'success', text: t.requests.collectedDone })
+    } catch (e) {
+      setError(reservationErrorMessage(e, t))
+      setBusy(false)
+    }
+  }
+  return (
+    <div className="flex flex-col gap-3 rounded-md border border-accent bg-accent-soft p-3">
+      <p className="font-semibold">
+        <Template
+          text={t.requests.confirmCollect}
+          values={{
+            boxes: <Plural n={r.quantity} forms={t.tracking.boxes} />,
+            medicine: <bdi dir="ltr">{r.medicine.name}</bdi>,
+            name: <bdi>{r.customer_name}</bdi>,
+          }}
+        />
+      </p>
+      <p className="text-sm text-fg-muted">{t.requests.stockNote}</p>
+      {error && <Alert kind="error">{error}</Alert>}
+      <div className="flex gap-2">
+        <Button onClick={confirm} loading={busy}>
+          <PackageCheck size={18} aria-hidden="true" />
+          {t.requests.collected}
+        </Button>
+        <Button variant="secondary" onClick={onCancel}>
+          {t.requests.cancel}
+        </Button>
+      </div>
+    </div>
+  )
+}
+
+function RequestCard({ r, status, onFeedback }: { r: Reservation; status: ReservationStatus; onFeedback: (f: Feedback) => void }) {
+  const { t } = useI18n()
+  const [mode, setMode] = useState<'idle' | 'reject' | 'collect'>('idle')
+  const [busy, setBusy] = useState(false)
+  const done = (f: Feedback) => {
+    setMode('idle')
+    onFeedback(f)
+  }
+
+  const accept = async () => {
+    setBusy(true)
+    try {
+      await acceptReservation(r.id)
+      onFeedback({ kind: 'success', text: t.requests.acceptedDone })
+    } catch (e) {
+      onFeedback({ kind: 'error', text: reservationErrorMessage(e, t) })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <article className={`flex flex-col gap-3 rounded-lg border bg-surface p-4 ${status === 'pending' ? 'border-accent' : 'border-line'}`}>
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h4 className="font-semibold">
+            <bdi dir="ltr">{medicineLabel(r)}</bdi>
+          </h4>
+          <p className="text-sm">
+            <Plural n={r.quantity} forms={t.tracking.boxes} />
+          </p>
+        </div>
+        <span className="shrink-0 font-semibold tracking-wider">
+          <Ltr>{r.code}</Ltr>
+        </span>
+      </div>
+
+      <div className="flex items-center justify-between gap-3">
+        <div className="min-w-0 text-sm">
+          <p className="truncate font-medium">
+            <bdi>{r.customer_name}</bdi>
+          </p>
+          <p className="text-fg-muted">
+            <Phone value={r.customer_phone} />
+          </p>
+        </div>
+        <a
+          href={telUrl(r.customer_phone)}
+          aria-label={t.requests.call.replace('{name}', r.customer_name)}
+          title={t.requests.call.replace('{name}', r.customer_name)}
+          className="flex size-11 shrink-0 items-center justify-center rounded-md border border-line hover:border-accent hover:bg-accent-soft focus-visible:outline-2 focus-visible:outline-primary"
+        >
+          <PhoneIcon size={18} aria-hidden="true" className="text-primary" />
+        </a>
+      </div>
+
+      {r.note && (
+        <p className="flex items-start gap-2 rounded-md bg-bg p-2.5 text-sm">
+          <StickyNote size={16} aria-hidden="true" className="mt-0.5 shrink-0 text-fg-muted" />
+          <span>
+            <span className="sr-only">{t.requests.note}: </span>
+            <bdi>{r.note}</bdi>
+          </span>
+        </p>
+      )}
+
+      <p className="flex flex-wrap gap-x-3 text-xs text-fg-muted">
+        <Template text={t.requests.receivedAt} values={{ time: <TimeOfDay iso={r.created_at} /> }} />
+        {r.expires_at && (
+          <span className="font-semibold text-fg">
+            <Template text={status === 'pending' ? t.requests.answerBefore : t.requests.heldUntil} values={{ time: <TimeOfDay iso={r.expires_at} /> }} />
+          </span>
+        )}
+      </p>
+
+      {mode === 'reject' ? (
+        <RejectForm r={r} onDone={done} onCancel={() => setMode('idle')} />
+      ) : mode === 'collect' ? (
+        <CollectConfirm r={r} onDone={done} onCancel={() => setMode('idle')} />
+      ) : (
+        <div className="grid grid-cols-2 gap-2">
+          {status === 'pending' ? (
+            <Button onClick={accept} loading={busy}>
+              <Check size={18} aria-hidden="true" />
+              {t.requests.accept}
+            </Button>
+          ) : (
+            <Button onClick={() => setMode('collect')}>
+              <PackageCheck size={18} aria-hidden="true" />
+              {t.requests.collected}
+            </Button>
+          )}
+          <Button variant="secondary" onClick={() => setMode('reject')} disabled={busy}>
+            <CircleX size={18} aria-hidden="true" />
+            {t.requests.reject}
+          </Button>
+        </div>
+      )}
+    </article>
+  )
+}
+
+function CollectByCode({ accepted, onFeedback }: { accepted: Reservation[]; onFeedback: (f: Feedback) => void }) {
+  const { t } = useI18n()
+  const inputId = useId()
+  const [code, setCode] = useState('')
+  const [found, setFound] = useState<Reservation | null>(null)
+  const [notFound, setNotFound] = useState(false)
+
+  const find = (event: FormEvent) => {
+    event.preventDefault()
+    const wanted = normalizeCode(code)
+    const match = accepted.find((r) => r.code === wanted) ?? null
+    setFound(match)
+    setNotFound(match === null)
+  }
+
+  return (
+    <section className="flex flex-col gap-3 rounded-lg border border-line bg-surface p-4">
+      <form onSubmit={find} className="flex flex-col gap-1.5">
+        <label htmlFor={inputId} className="text-sm font-semibold">
+          {t.requests.byCode}
+        </label>
+        <div className="flex gap-2">
+          <input
+            id={inputId}
+            dir="ltr"
+            autoComplete="off"
+            autoCapitalize="characters"
+            placeholder="DW-XXXX"
+            className="h-11 min-w-0 flex-1 rounded-md border border-line bg-surface px-3 font-semibold tracking-wider uppercase"
+            value={code}
+            onChange={(e) => {
+              setCode(e.target.value)
+              setNotFound(false)
+            }}
+          />
+          <Button type="submit" variant="secondary" disabled={code.trim().length < 4}>
+            <Search size={18} aria-hidden="true" />
+            {t.requests.find}
+          </Button>
+        </div>
+      </form>
+      {notFound && <Alert kind="error">{t.requests.codeNotFound}</Alert>}
+      {found && (
+        <CollectConfirm
+          r={found}
+          onCancel={() => setFound(null)}
+          onDone={(f) => {
+            setFound(null)
+            setCode('')
+            onFeedback(f)
+          }}
+        />
+      )}
+    </section>
+  )
+}
+
+/** « Requests » tab of /pro: answer new requests, hand over accepted ones (by code or from the list). */
+export function RequestsPanel({ requests }: { requests: ReservationRequests }) {
+  const { t } = useI18n()
+  const { list, now, soundReady } = requests
+  const [feedback, setFeedback] = useState<Feedback>(null)
+
+  if (list.state === 'loading') return <p className="text-fg-muted">{t.common.loading}</p>
+  if (list.state === 'error') return <Alert kind="error">{t.requests.loadError}</Alert>
+
+  const rows = list.data.map((r) => ({ r, status: reservationStatusAt(r, now) }))
+  // Oldest first for the ones waiting: the first one in is the first one answered.
+  const pending = rows.filter((x) => x.status === 'pending').reverse()
+  const accepted = rows.filter((x) => x.status === 'accepted').reverse()
+  const past = rows.filter((x) => x.status !== 'pending' && x.status !== 'accepted')
+
+  return (
+    <div className="flex flex-col gap-4">
+      {!soundReady && <p className="text-sm text-fg-muted">{t.requests.soundHint}</p>}
+      {feedback && <Alert kind={feedback.kind}>{feedback.text}</Alert>}
+
+      {accepted.length > 0 && <CollectByCode accepted={accepted.map((x) => x.r)} onFeedback={setFeedback} />}
+
+      {pending.length === 0 && accepted.length === 0 && <p className="rounded-lg border border-line bg-surface p-4 text-fg-muted">{t.requests.empty}</p>}
+
+      {pending.length > 0 && (
+        <section className="flex flex-col gap-2" aria-live="polite">
+          <h3 className="font-semibold">{t.requests.pending}</h3>
+          {pending.map(({ r, status }) => (
+            <RequestCard key={r.id} r={r} status={status} onFeedback={setFeedback} />
+          ))}
+        </section>
+      )}
+
+      {accepted.length > 0 && (
+        <section className="flex flex-col gap-2">
+          <h3 className="font-semibold">{t.requests.accepted}</h3>
+          {accepted.map(({ r, status }) => (
+            <RequestCard key={r.id} r={r} status={status} onFeedback={setFeedback} />
+          ))}
+        </section>
+      )}
+
+      {past.length > 0 && (
+        <details className="rounded-lg border border-line bg-surface">
+          <summary className="flex min-h-11 cursor-pointer items-center px-4 font-semibold">{t.requests.past}</summary>
+          <ul className="divide-y divide-line border-t border-line">
+            {past.map(({ r, status }) => {
+              const { icon: Icon, className } = STATUS_ICON[status]
+              return (
+                <li key={r.id} className="flex items-center gap-3 px-4 py-2.5 text-sm">
+                  <span className="min-w-0 flex-1">
+                    <bdi dir="ltr" className="block truncate font-medium">
+                      {r.medicine.name}
+                    </bdi>
+                    <span className="text-xs text-fg-muted">
+                      <bdi>{r.customer_name}</bdi> · <TimeOfDay iso={r.created_at} />
+                    </span>
+                  </span>
+                  <span className={`inline-flex shrink-0 items-center gap-1 text-xs font-semibold ${className}`}>
+                    <Icon size={14} aria-hidden="true" />
+                    {t.tracking.short[status]}
+                  </span>
+                </li>
+              )
+            })}
+          </ul>
+        </details>
+      )}
+    </div>
+  )
+}

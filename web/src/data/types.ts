@@ -30,8 +30,38 @@ export type Medicine = {
   form: string | null
 }
 
+/**
+ * Error keys raised by the reservation RPCs (014, 015) and by the anonymous sign-in.
+ * Same keys as the server: stable, shared with Flutter.
+ */
+export const RESERVATION_ERROR_CODES = [
+  'anonymous_disabled', // anonymous sign-in is off in Supabase
+  'anonymous_not_allowed',
+  'not_authenticated',
+  'invalid_quantity',
+  'invalid_name',
+  'invalid_phone',
+  'invalid_note',
+  'invalid_reason',
+  'pharmacy_not_found',
+  'demo_pharmacy',
+  'pharmacy_closed',
+  'medicine_not_found',
+  'out_of_stock',
+  'too_many_active',
+  'not_found',
+  'not_member',
+  'not_active',
+  'not_pending',
+  'not_accepted',
+  'reservation_expired',
+  'insufficient_stock',
+  'not_in_stock_list',
+] as const
+export type ReservationErrorCode = (typeof RESERVATION_ERROR_CODES)[number]
+
 /** Error codes a data function can throw (stable, shared with Flutter). */
-export type DataErrorCode = 'not_configured' | 'network' | 'unknown'
+export type DataErrorCode = 'not_configured' | 'network' | 'unknown' | ReservationErrorCode
 
 export class DataError extends Error {
   readonly code: DataErrorCode
@@ -59,3 +89,38 @@ export type PharmacyWithMedicine = Pharmacy & {
 
 /** A medicine a pharmacy has in stock, with its level. */
 export type PharmacyMedicine = Medicine & { level: StockLevel }
+
+/** Status as everyone sees it: pending or accepted past expires_at = expired (computed, no cron). */
+export type ReservationStatus = 'pending' | 'accepted' | 'rejected' | 'cancelled' | 'collected' | 'expired'
+
+/** A reservation, with its pharmacy and medicine (view reservation_details, 014/015). */
+export type Reservation = {
+  id: string
+  code: string
+  /** Status as read from the server (already "expired" when past expires_at). */
+  status: ReservationStatus
+  pharmacy: { id: string; name: string; phone: string | null; quartier: string | null; lat: number | null; lng: number | null; maps_url: string | null }
+  medicine: { id: string; name: string; dci: string | null; form: string | null }
+  quantity: number
+  customer_name: string
+  customer_phone: string
+  note: string | null
+  reject_reason: string | null
+  created_at: string
+  accepted_at: string | null
+  /** Pending: answer deadline (30 min). Accepted: end of the hold (45 min). */
+  expires_at: string | null
+  rejected_at: string | null
+  cancelled_at: string | null
+  collected_at: string | null
+}
+
+export type NewReservation = {
+  pharmacyId: string
+  medicineId: string
+  quantity: number
+  name: string
+  /** 8 digits, without +222. */
+  phone: string
+  note?: string
+}
