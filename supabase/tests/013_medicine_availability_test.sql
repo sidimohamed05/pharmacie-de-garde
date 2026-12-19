@@ -1,5 +1,7 @@
 -- Dawaï — test of 013_medicine_availability. Paste into the SQL Editor (after 013) and run.
 -- Everything it creates is rolled back; only the result table is returned.
+-- Arrays are filled with array_append and explicit types: `names || 'text'` can read the
+-- literal as an array ("malformed array literal").
 create or replace function pg_temp.test_013()
 returns table (test text, result text, detail text)
 language plpgsql
@@ -33,40 +35,40 @@ begin
     perform set_config('request.jwt.claims', '{"role":"anon"}', true);
 
     select f.level into lvl from public.get_medicine_availability(m) f where f.pharmacy_id = pa;
-    names := names || 'qty 10, open -> available'; oks := oks || (lvl = 'available'); details := details || coalesce(lvl, 'absent');
+    names := array_append(names, 'qty 10, open -> available'::text); oks := array_append(oks, lvl = 'available'); details := array_append(details, coalesce(lvl, 'absent')::text);
 
     select count(*) into n from public.get_medicine_availability(m) f where f.pharmacy_id = pb;
-    names := names || 'closed pharmacy not listed'; oks := oks || (n = 0); details := details || ('rows = ' || n);
+    names := array_append(names, 'closed pharmacy not listed'::text); oks := array_append(oks, n = 0); details := array_append(details, ('rows = ' || n)::text);
 
     perform set_config('role', 'postgres', true);
     update public.inventory set quantity = 4 where pharmacy_id = pa and medicine_id = m;
     perform set_config('role', 'anon', true);
     select f.level into lvl from public.get_medicine_availability(m) f where f.pharmacy_id = pa;
-    names := names || 'qty 4 -> available'; oks := oks || (lvl = 'available'); details := details || coalesce(lvl, 'absent');
+    names := array_append(names, 'qty 4 -> available'::text); oks := array_append(oks, lvl = 'available'); details := array_append(details, coalesce(lvl, 'absent')::text);
 
     perform set_config('role', 'postgres', true);
     update public.inventory set quantity = 3 where pharmacy_id = pa and medicine_id = m;
     perform set_config('role', 'anon', true);
     select f.level into lvl from public.get_medicine_availability(m) f where f.pharmacy_id = pa;
-    names := names || 'qty 3 -> low'; oks := oks || (lvl = 'low'); details := details || coalesce(lvl, 'absent');
+    names := array_append(names, 'qty 3 -> low'::text); oks := array_append(oks, lvl = 'low'); details := array_append(details, coalesce(lvl, 'absent')::text);
 
     perform set_config('role', 'postgres', true);
     update public.inventory set quantity = 1 where pharmacy_id = pa and medicine_id = m;
     perform set_config('role', 'anon', true);
     select f.level into lvl from public.get_medicine_availability(m) f where f.pharmacy_id = pa;
-    names := names || 'qty 1 -> low'; oks := oks || (lvl = 'low'); details := details || coalesce(lvl, 'absent');
+    names := array_append(names, 'qty 1 -> low'::text); oks := array_append(oks, lvl = 'low'); details := array_append(details, coalesce(lvl, 'absent')::text);
 
     select a2.level into lvl from public.availability a2 where a2.pharmacy_id = pa and a2.medicine_id = m;
-    names := names || 'availability.level readable = low'; oks := oks || (lvl = 'low'); details := details || coalesce(lvl, 'absent');
+    names := array_append(names, 'availability.level readable = low'::text); oks := array_append(oks, lvl = 'low'); details := array_append(details, coalesce(lvl, 'absent')::text);
 
     perform set_config('role', 'postgres', true);
     update public.inventory set quantity = 0 where pharmacy_id = pa and medicine_id = m;
     perform set_config('role', 'anon', true);
     select count(*) into n from public.get_medicine_availability(m) f where f.pharmacy_id = pa;
-    names := names || 'qty 0 -> not listed'; oks := oks || (n = 0); details := details || ('rows = ' || n);
+    names := array_append(names, 'qty 0 -> not listed'::text); oks := array_append(oks, n = 0); details := array_append(details, ('rows = ' || n)::text);
 
     select a2.level || ' / in_stock=' || a2.in_stock into got from public.availability a2 where a2.pharmacy_id = pa and a2.medicine_id = m;
-    names := names || 'availability row: out / in_stock=false'; oks := oks || (got = 'out / in_stock=false'); details := details || coalesce(got, 'absent');
+    names := array_append(names, 'availability row: out / in_stock=false'::text); oks := array_append(oks, got = 'out / in_stock=false'); details := array_append(details, coalesce(got, 'absent')::text);
 
     -- B opens (and A has the medicine again)
     perform set_config('role', 'postgres', true);
@@ -74,10 +76,10 @@ begin
     insert into public.attendance (pharmacy_id, user_id, method) values (pb, a, 'face');
     perform set_config('role', 'anon', true);
     select count(*) into n from public.get_medicine_availability(m);
-    names := names || 'B opens -> 2 pharmacies'; oks := oks || (n = 2); details := details || ('rows = ' || n);
+    names := array_append(names, 'B opens -> 2 pharmacies'::text); oks := array_append(oks, n = 2); details := array_append(details, ('rows = ' || n)::text);
 
     select f.open_until::text into got from public.get_medicine_availability(m) f where f.pharmacy_id = pb;
-    names := names || 'no schedule -> open_until null'; oks := oks || (got is null); details := details || coalesce(got, 'null');
+    names := array_append(names, 'no schedule -> open_until null'::text); oks := array_append(oks, got is null); details := array_append(details, coalesce(got, 'null')::text);
 
     -- B has a shift from 1 h ago to 2 h from now (Nouakchott time; may cross midnight)
     perform set_config('role', 'postgres', true);
@@ -86,33 +88,37 @@ begin
       values (pb, a, (local_now - interval '1 hour')::date, (local_now - interval '1 hour')::time, (local_now + interval '2 hours')::time);
     perform set_config('role', 'anon', true);
     select f.open_until into until_at from public.get_medicine_availability(m) f where f.pharmacy_id = pb;
-    names := names || 'current shift -> open_until = now + 2 h';
-    oks := oks || (until_at is not null and abs(extract(epoch from until_at - (now() + interval '2 hours'))) < 2);
-    details := details || coalesce(until_at::text, 'null');
+    names := array_append(names, 'current shift -> open_until = now + 2 h'::text);
+    oks := array_append(oks, until_at is not null and abs(extract(epoch from until_at - (now() + interval '2 hours'))) < 2);
+    details := array_append(details, coalesce(until_at::text, 'null')::text);
 
     -- A closes
     perform set_config('role', 'postgres', true);
     update public.attendance set check_out_at = now() where pharmacy_id = pa and check_out_at is null;
     perform set_config('role', 'anon', true);
     select count(*) into n from public.get_medicine_availability(m) f where f.pharmacy_id = pa;
-    names := names || 'A checks out -> not listed'; oks := oks || (n = 0); details := details || ('rows = ' || n);
+    names := array_append(names, 'A checks out -> not listed'::text); oks := array_append(oks, n = 0); details := array_append(details, ('rows = ' || n)::text);
 
     select count(*) into n from public.get_medicine_availability(gen_random_uuid());
-    names := names || 'unknown medicine -> empty'; oks := oks || (n = 0); details := details || ('rows = ' || n);
+    names := array_append(names, 'unknown medicine -> empty'::text); oks := array_append(oks, n = 0); details := array_append(details, ('rows = ' || n)::text);
 
     got := pg_get_function_result('public.get_medicine_availability(uuid)'::regprocedure);
-    names := names || 'result has no quantity column'; oks := oks || (got not ilike '%quantity%'); details := details || got;
+    names := array_append(names, 'result has no quantity column'::text); oks := array_append(oks, got not ilike '%quantity%'); details := array_append(details, got::text);
 
     begin select count(*) into n from public.inventory; got := 'rows = ' || n; exception when others then got := sqlerrm; end;
-    names := names || 'anon still cannot read stock'; oks := oks || (got like 'permission denied%' or got = 'rows = 0'); details := details || got;
+    names := array_append(names, 'anon still cannot read stock'::text); oks := array_append(oks, got like 'permission denied%' or got = 'rows = 0'); details := array_append(details, got::text);
 
     begin perform private.stock_level(5); got := 'no error'; exception when others then got := sqlerrm; end;
-    names := names || 'anon cannot call private.stock_level'; oks := oks || (got like 'permission denied%'); details := details || got;
+    names := array_append(names, 'anon cannot call private.stock_level'::text); oks := array_append(oks, got like 'permission denied%'); details := array_append(details, got::text);
 
     raise exception 'test_rollback';
   exception when others then
     if sqlerrm <> 'test_rollback' then
-      names := names || 'UNEXPECTED ERROR (test stopped)'; oks := oks || false; details := details || sqlerrm;
+      -- Show the real error: its code, its message, and the last step that ran.
+      names := array_append(names, 'UNEXPECTED ERROR (test stopped)'::text);
+      oks := array_append(oks, false);
+      details := array_append(details, format('SQLSTATE %s: %s (after: %s)', sqlstate, sqlerrm,
+        coalesce(names[array_length(names, 1) - 1], 'setup')));
     end if;
   end;
 

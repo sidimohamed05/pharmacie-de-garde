@@ -16,6 +16,8 @@ Le projet doit être accessible via un **lien public** (Vercel).
 - **Pas de `sudo npm`, pas d'installation globale.** Utilise `npx` si besoin.
 - **Vérifie les versions** installées (`node -v`, `npm view <pkg> version`, package.json) avant de supposer une API. Node actuel : v26 — si un paquet pose problème, signale-le avant de contourner.
 - Commits git petits et clairs après chaque étape validée.
+- **Ordre migration → code (v2 = branche de production sur Vercel)** : toute migration est d'abord **collée et testée dans Supabase** (fichier `supabase/tests/NNN_*_test.sql`, toutes les lignes « نجح ») **avant** le `push` du code qui en dépend. Tant que ce n'est pas fait : commit local seulement, pas de push.
+- Tests SQL : remplir les tableaux avec `array_append(...)` et des types explicites (`'texte'::text`), jamais `tableau || 'littéral'` (lu comme un tableau → « malformed array literal ») ; le gestionnaire d'erreur affiche `SQLSTATE` + `SQLERRM` + la dernière étape.
 
 ## Sécurité (non négociable)
 - **Jamais** de clé `service_role` / `sb_secret_...` dans le code, le dépôt ou le front-end.
