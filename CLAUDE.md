@@ -31,6 +31,12 @@ Le projet doit être accessible via un **lien public** (Vercel).
 - `design/` — référence du nouveau design
 - `docs/` — plan et documentation
 
+## Architecture (web)
+- **Tous les appels Supabase du web passent par une seule couche de données dans `web/src/data/`** : des fonctions claires et typées (ex. `getPharmacies`, `searchMedicine`, `sellMedicine`, `checkIn`, `subscribePharmacyStatus`).
+- Les écrans et composants n'importent **jamais** le client Supabase directement : ils appellent uniquement `web/src/data/`.
+- But : pouvoir changer de backend plus tard et partager les mêmes contrats (noms, paramètres, types de retour, codes d'erreur) avec l'app Flutter.
+- Le code existant sera migré vers cette couche progressivement, étape par étape ; tout nouveau code respecte déjà la règle.
+
 ## Stack
 - Vite + React + TypeScript + Tailwind CSS
 - Supabase : Auth (email + vérification + mot de passe oublié), Postgres, RLS, Triggers, Realtime, pgvector, Edge Function
