@@ -29,6 +29,7 @@ const devRoutes = import.meta.env.DEV
       { path: '/dev/face', lazy: lazyDefault(() => import('./dev/FaceLab')) },
       { path: '/dev/supabase', lazy: lazyDefault(() => import('./dev/ConnectionCheck')) },
       { path: '/dev/design', lazy: lazyDefault(() => import('./pages/DesignDemo')) },
+      { path: '/dev/ui', lazy: lazyDefault(() => import('./dev/UiKit')) },
     ]
   : []
 

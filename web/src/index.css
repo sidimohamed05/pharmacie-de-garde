@@ -4,6 +4,7 @@
 @import '@fontsource/ibm-plex-sans-arabic/400.css';
 @import '@fontsource/ibm-plex-sans-arabic/500.css';
 @import '@fontsource/ibm-plex-sans-arabic/600.css';
+@import '@fontsource/cairo/800.css';
 @import 'tailwindcss';
 
 /*
@@ -55,6 +56,40 @@
   --radius-sm: 4px;
   --radius-md: 6px;
   --radius-lg: 8px;
+
+  /*
+   * v2 design system (design/DESIGN.md). New names only, so v1 screens are unchanged.
+   * Contrast notes: teal (#16B3A3) is for fills and icons, never small text on white
+   * (2.6:1) -> use teal-dark (5.2:1 on white). Text on lime is always navy.
+   */
+  --color-navy: #0b2e59;
+  --color-navy-deep: #06182f;
+  --color-teal: #16b3a3;
+  --color-teal-dark: #0b7a6e;
+  --color-teal-soft: #e6f7f5;
+  --color-leaf: #4cc25a; /* decorative blobs only */
+  --color-lime: #e3f34a;
+  --color-mist: #eef3f6; /* v2 app background, inputs */
+  --color-slate: #5b7086; /* v2 secondary text */
+  --color-edge: #d6e2ea; /* v2 border */
+  --color-on-navy: #b9e9e3; /* secondary text on navy */
+  --color-on-navy-muted: #b9c7d6; /* inactive items on navy */
+  --color-warn-soft: #fff4d6;
+  --color-warn-ink: #8a5a00;
+  --color-danger: #b42318;
+  --color-danger-soft: #fdeceb;
+
+  --font-display: 'Cairo', 'IBM Plex Sans Arabic', system-ui, sans-serif;
+  --font-ui: 'IBM Plex Sans Arabic', 'IBM Plex Sans', system-ui, sans-serif;
+
+  --radius-control: 14px; /* icon buttons, small buttons */
+  --radius-button: 18px; /* large buttons, shortcut tiles */
+  --radius-card: 22px;
+  --radius-hero: 28px;
+
+  --shadow-float: 0 18px 40px rgba(11, 46, 89, 0.16);
+  --shadow-sheet: 0 -10px 30px rgba(11, 46, 89, 0.1);
+  --shadow-fab: 0 10px 24px rgba(22, 179, 163, 0.45);
 }
 
 @layer base {

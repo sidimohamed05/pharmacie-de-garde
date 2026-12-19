@@ -6,7 +6,7 @@ Développeur : Sidi Mohamed, seul, sur Ubuntu (HP Laptop 14).
 Le projet doit être accessible via un **lien public** (Vercel).
 
 **Problème :** à Nouakchott, une pharmacie « de garde » affichée sur la liste est souvent fermée, et on fait plusieurs pharmacies pour trouver un médicament.
-**Solution :** Dawaï montre au citoyen, en temps réel, les pharmacies **réellement ouvertes** (présence d'un employé prouvée par reconnaissance faciale + géolocalisation) et la **disponibilité** des médicaments (sans révéler les quantités).
+**Solution :** Dawaï montre au citoyen, en temps réel, les pharmacies **réellement ouvertes** (présence d'un employé prouvée par reconnaissance faciale + géolocalisation) et la **disponibilité** des médicaments (disponible / stock limité / indisponible, sans jamais révéler les quantités).
 
 ## Règles de travail (obligatoires)
 - **Lis `docs/PLAN.md` au début de chaque session** (plan approuvé, état d'avancement, valeurs mesurées) et mets-le à jour après chaque étape validée.
@@ -64,7 +64,8 @@ Premier écran : choix « Citoyen / Pharmacien » (mémorisé dans localStorage,
 - `pharmacy_status` (pharmacy_id, is_open, on_duty_today, updated_at) — **public + Realtime**, mis à jour par triggers
 - `medicines` (name, dci, form, barcode unique) — catalogue partagé, lecture publique
 - `inventory` (pharmacy_id, medicine_id, quantity) — **privé** aux membres ; seul le propriétaire modifie ; la vente passe par RPC
-- `availability` (pharmacy_id, medicine_id, in_stock) — **public + Realtime**, mis à jour par trigger depuis `inventory`
+- `availability` (pharmacy_id, medicine_id, …) — **public + Realtime**, mis à jour par trigger depuis `inventory`
+  - **Règle v2 (décidée, SQL pas encore écrit)** : 3 niveaux, jamais de nombre : `available` / `low` / `out`. `low` = quantité ≤ 3, `out` = 0. Le niveau est calculé **côté serveur** (trigger, RPC ou view) ; le client ne reçoit **jamais** la quantité.
 - `face_embeddings` (user_id, embedding vector(N)) — aucune lecture client
 
 RPC prévues : `create_pharmacy`, `join_pharmacy(code)`, `add_worker_by_email`, `approve_member`, `sell_medicine(pharmacy_id, barcode)`, `enroll_face(embeddings)`, `check_in(embedding, lat, lng)`, `check_out(embedding, lat, lng)`, `search_medicine(q)`.
@@ -85,6 +86,9 @@ Règles d'interface conservées (accessibilité / bidi, indépendantes du style)
 - un statut = mot + icône (jamais la couleur seule)
 - **Chaque nombre, téléphone ou distance passe par les composants de `web/src/components/Numbers.tsx`** (`<Num>`, `<Money>`, `<Distance>`, `<Phone>`, `<TimeRange>`, `<Ltr>`) : isolation bidi et `Intl.NumberFormat` selon la langue. Le téléphone s'affiche toujours en LTR (`+222 22 45 67 89`).
 - textes naturels et concrets ; données réelles de Nouakchott pour la démo
+- Logo de l'interface v2 : `design/logo-mark.svg` (copié dans `web/src/assets/`).
+- Composants v2 dans `web/src/components/ui/` (vitrine : `/dev/ui`, en `npm run dev` seulement). Couleurs v2 = tokens `navy`, `teal`, `lime`, `mist`, `slate`, `edge`… dans `web/src/index.css` ; les anciens tokens v1 restent tant que des écrans v1 existent.
+- Les pages du pharmacien suivent le même système en attendant leurs maquettes.
 
 ## Priorités
 1. **Base :** choix du rôle, comptes pharmaciens, création/adhésion pharmacie, stock, recherche citoyen + carte + page pharmacie (WhatsApp/appel/itinéraire).

@@ -66,6 +66,16 @@ Lien public : https://dawai-mr.vercel.app · Dépôt : https://github.com/sidimo
 
 ---
 
+## v2 (branche `v2`) — refonte web + Flutter
+Décisions : réservation, lecture d'ordonnance, assistant, notifications et prix = plus tard, chacun dans une étape à part avec migration. Disponibilité en 3 niveaux sans nombre (`available` / `low` ≤ 3 / `out`), calculée côté serveur. Statuts aux couleurs des maquettes. Logo `logo-mark.svg`. Pages pharmacien : même système en attendant leurs maquettes.
+
+| # | Étape | État |
+|---|---|---|
+| v2.0 | Structure `web/` `mobile/` `design/` `supabase/` ; Vercel Root Directory = `web` ; règle couche de données `web/src/data/` ; `design/` ajouté | ✅ |
+| v2.1 | Système de design en code (sans toucher aux écrans) : tokens v2 dans `@theme` (`index.css`, noms nouveaux, v1 intact), Cairo 800 (`@fontsource/cairo` 5.3.1) + IBM Plex Sans Arabic ; `web/src/components/ui/` : `Button` (primary / dark / soft / ghost / danger, md 44 px / lg 56 px, loading, disabled), `Card` (selected, elevated), `Chip` (36 px + zone de toucher 44 px) + `Tag`, `IconButton` 44 px (soft / neutral / surface / dark / onDark, point lime), `StatusBadge` (available / low / out / open / closed ; pill ou inline), `HeroHeader` (+ `HeroBrand`, `HeroAccent`), `BottomNav` (4 éléments + bouton central), `BottomSheet` (`<dialog>` natif) + `SheetSurface` ; vitrine `/dev/ui` | ⏳ à vérifier |
+
+Contrastes v2 mesurés : navy/lime 11,1:1 ; teal-dark sur teal-soft 4,7:1, sur blanc 5,2:1 ; slate sur blanc 5,1:1, sur mist 4,6:1 ; warn-ink/warn-soft 5,4:1 ; danger/danger-soft 5,8:1 ; on-navy 10,2:1 ; on-navy-muted 7,9:1. `teal` (#16B3A3) = 2,6:1 sur blanc → jamais pour du texte ; icône blanche sur teal (bouton central) 2,6:1, accepté car toujours accompagnée de son libellé.
+
 ## Reconnaissance faciale — valeurs mesurées (2026-12-09, laptop de l'utilisateur, Chrome Linux)
 - `@vladmandic/human` 3.3.6, backend **webgl**, modèles locaux dans `public/models/` (11,41 Mo) : `blazeface`, `facemesh`, `iris`, `faceres`. Recopie : `npm run models:copy`.
 - **N = 1024** (faceres) → `vector(1024)` dans `004`.
