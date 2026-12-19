@@ -5,15 +5,18 @@ import { Ltr } from '../../components/Numbers'
 import { Template } from '../../components/Template'
 import { useI18n } from '../../i18n/context'
 import { QUARTIERS } from '../../lib/quartiers'
-import { supabase } from '../../lib/supabase'
+import { createPharmacy } from '../../data'
 import { proErrorMessage } from '../../pro/errors'
+import { ProPage } from '../../pro/ProPage'
 import { LocationPicker, type PickedLocation } from '../../pro/LocationPicker'
 import { useMembership } from '../../pro/membership'
 
 export function CreatePharmacy() {
   const { t } = useI18n()
   const navigate = useNavigate()
-  const { membership, loading } = useMembership()
+  const { membership, loading, refresh } = useMembership()
+  // While creating: the new membership must not redirect to /pro before /pro/created.
+  const [submitted, setSubmitted] = useState(false)
 
   const [name, setName] = useState('')
   const [quartier, setQuartier] = useState('')
@@ -25,7 +28,7 @@ export function CreatePharmacy() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  if (!loading && membership) return <Navigate to="/pro" replace />
+  if (!loading && membership && !submitted) return <Navigate to="/pro" replace />
 
   const submit = async (event: FormEvent) => {
     event.preventDefault()
@@ -35,31 +38,36 @@ export function CreatePharmacy() {
     }
     setBusy(true)
     setError(null)
-    const { data, error } = await supabase.rpc('create_pharmacy', {
-      p_name: name.trim(),
-      p_quartier: quartier,
-      p_address: address.trim() || null,
-      p_phone: `+222${phone}`,
-      p_whatsapp: sameWhatsapp ? `+222${phone}` : whatsapp ? `+222${whatsapp}` : null,
-      p_lat: location.lat,
-      p_lng: location.lng,
-      p_maps_url: location.mapsUrl,
-    })
-    setBusy(false)
-    if (error) {
+    setSubmitted(true)
+    let created: { name: string; join_code: string }
+    try {
+      created = await createPharmacy({
+        name: name.trim(),
+        quartier,
+        address: address.trim() || null,
+        phone: `+222${phone}`,
+        whatsapp: sameWhatsapp ? `+222${phone}` : whatsapp ? `+222${whatsapp}` : null,
+        lat: location.lat,
+        lng: location.lng,
+        mapsUrl: location.mapsUrl,
+      })
+    } catch (error) {
+      setBusy(false)
+      setSubmitted(false)
       setError(proErrorMessage(error, t))
       return
     }
-    const created = data as { name: string; join_code: string }
+    setBusy(false)
+    // The membership is created with the pharmacy: reload it before leaving.
+    await refresh()
     navigate('/pro/created', { replace: true, state: created })
   }
 
   const prefix = <Ltr>+222</Ltr>
 
   return (
-    <main className="mx-auto w-full max-w-xl px-4 py-8">
+    <ProPage title={t.pro.createTitle} width="narrow">
       <form onSubmit={submit} className="flex flex-col gap-4 rounded-lg border border-line bg-surface p-5">
-        <h1 className="text-xl font-semibold">{t.pro.createTitle}</h1>
         <TextField label={t.pro.name} required minLength={2} maxLength={120} value={name} onChange={(e) => setName(e.target.value)} />
         <SelectField
           label={t.pro.quartier}
@@ -100,6 +108,6 @@ export function CreatePharmacy() {
           {t.pro.createSubmit}
         </Button>
       </form>
-    </main>
+    </ProPage>
   )
 }

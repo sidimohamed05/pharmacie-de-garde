@@ -1,54 +1,37 @@
-import { useCallback, useEffect, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useState } from 'react'
 import { useAuth } from '../auth/context'
-import { supabase } from '../lib/supabase'
+import { getMyMembership, subscribeMyMembership, type Membership } from '../data'
 
-export type Membership = {
-  pharmacy_id: string
-  role: 'owner' | 'worker'
-  status: 'pending' | 'active'
-  pharmacy: {
-    id: string
-    name: string
-    quartier: string | null
-    address: string | null
-    phone: string | null
-    whatsapp: string | null
-    lat: number | null
-    lng: number | null
-    maps_url: string | null
-    checkin_radius_m: number
-    demo_mode: boolean
-  }
-}
+export type { Membership }
 
 const POLL_MS = 15000
 
-async function fetchMembership(userId: string): Promise<Membership | null> {
-  const { data, error } = await supabase
-    .from('pharmacy_members')
-    .select('pharmacy_id, role, status, pharmacy:pharmacies(id, name, quartier, address, phone, whatsapp, lat, lng, maps_url, checkin_radius_m, demo_mode)')
-    .eq('user_id', userId)
-    .maybeSingle()
-  if (error) console.error('[membership]', error)
-  return (data as Membership | null) ?? null
-}
+export type MembershipState = { membership: Membership | null; loading: boolean; refresh: () => Promise<void> }
 
 /**
  * The signed-in user's pharmacy membership (at most one, see 002).
  * Kept fresh by Realtime on pharmacy_members, plus a slow poll while pending
  * (Realtime does not deliver a DELETE through RLS, e.g. when a request is rejected).
+ * Used once, by the pharmacist shell; screens read it with useMembership().
  */
-export function useMembership() {
+export function useMembershipState(): MembershipState {
   const { user } = useAuth()
   const [membership, setMembership] = useState<Membership | null>(null)
   const [loading, setLoading] = useState(true)
 
+  const load = useCallback(async (userId: string) => {
+    try {
+      return await getMyMembership(userId)
+    } catch {
+      return null // logged by the data layer
+    }
+  }, [])
+
   const refresh = useCallback(async () => {
     if (!user) return
-    const next = await fetchMembership(user.id)
-    setMembership(next)
+    setMembership(await load(user.id))
     setLoading(false)
-  }, [user])
+  }, [user, load])
 
   useEffect(() => {
     if (!user) return
@@ -58,20 +41,13 @@ export function useMembership() {
       setMembership(next)
       setLoading(false)
     }
-    fetchMembership(user.id).then(apply)
-    const channel = supabase
-      .channel(`membership-${user.id}`)
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'pharmacy_members', filter: `user_id=eq.${user.id}` },
-        () => void fetchMembership(user.id).then(apply),
-      )
-      .subscribe()
+    void load(user.id).then(apply)
+    const unsubscribe = subscribeMyMembership(user.id, () => void load(user.id).then(apply))
     return () => {
       active = false
-      void supabase.removeChannel(channel)
+      unsubscribe()
     }
-  }, [user])
+  }, [user, load])
 
   const pending = membership?.status === 'pending'
   useEffect(() => {
@@ -81,4 +57,13 @@ export function useMembership() {
   }, [pending, refresh])
 
   return { membership, loading, refresh }
+}
+
+export const MembershipContext = createContext<MembershipState | null>(null)
+
+/** The membership loaded by the pharmacist shell (every /pro screen is inside it). */
+export function useMembership(): MembershipState {
+  const value = useContext(MembershipContext)
+  if (!value) throw new Error('useMembership must be used inside the pharmacist shell')
+  return value
 }

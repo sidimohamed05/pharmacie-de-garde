@@ -18,6 +18,8 @@ import { CreatePharmacy } from './pages/pro/CreatePharmacy'
 import { JoinPharmacy } from './pages/pro/JoinPharmacy'
 import { PharmacyCreated } from './pages/pro/PharmacyCreated'
 import { ProHome } from './pages/pro/ProHome'
+import { AttendancePage, RequestsPage, SettingsPage, StockPage, TeamPage } from './pages/pro/ProSections'
+import { ProShell } from './pro/ProShell'
 import { RoleChoice } from './pages/RoleChoice'
 import { RouteError } from './pages/RouteError'
 
@@ -59,14 +61,25 @@ export const router = createBrowserRouter([
       {
         Component: RequireAuth,
         children: [
-          { path: '/pro', Component: ProHome },
-          { path: '/pro/create', Component: CreatePharmacy },
-          { path: '/pro/created', Component: PharmacyCreated },
-          { path: '/pro/join', Component: JoinPharmacy },
-          // Face screens are code-split: they load Human (TensorFlow) only when opened.
-          { path: '/pro/face', lazy: lazyDefault(() => import('./pages/pro/FaceEnroll')) },
-          { path: '/pro/clock', lazy: lazyDefault(() => import('./pages/pro/ClockPage')) },
-          { path: '/pro/sell', lazy: lazyDefault(() => import('./pages/pro/SellPage')) },
+          {
+            // Pharmacist shell (v2.6): membership, navigation, request alerts.
+            Component: ProShell,
+            children: [
+              { path: '/pro', Component: ProHome },
+              { path: '/pro/requests', Component: RequestsPage },
+              { path: '/pro/stock', Component: StockPage },
+              { path: '/pro/team', Component: TeamPage },
+              { path: '/pro/attendance', Component: AttendancePage },
+              { path: '/pro/settings', Component: SettingsPage },
+              { path: '/pro/create', Component: CreatePharmacy },
+              { path: '/pro/created', Component: PharmacyCreated },
+              { path: '/pro/join', Component: JoinPharmacy },
+              // Face screens are code-split: they load Human (TensorFlow) only when opened.
+              { path: '/pro/face', lazy: lazyDefault(() => import('./pages/pro/FaceEnroll')) },
+              { path: '/pro/clock', lazy: lazyDefault(() => import('./pages/pro/ClockPage')) },
+              { path: '/pro/sell', lazy: lazyDefault(() => import('./pages/pro/SellPage')) },
+            ],
+          },
         ],
       },
       ...devRoutes,

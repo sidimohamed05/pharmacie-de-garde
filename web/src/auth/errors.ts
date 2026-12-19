@@ -1,3 +1,4 @@
+import { DataError } from '../data'
 import type { Messages } from '../i18n/ar'
 
 type ErrorKey = keyof Messages['auth']['errors']
@@ -21,7 +22,10 @@ const BY_CODE: Record<string, ErrorKey> = {
 }
 
 /** Supabase Auth error → translated message (never shows raw English server text). */
-export function authErrorMessage(error: unknown, t: Messages): string {
+export function authErrorMessage(raw: unknown, t: Messages): string {
+  // The data layer wraps the Supabase AuthError (DataError 'auth'); a network failure is plain.
+  if (raw instanceof DataError && raw.code === 'network') return t.auth.errors.network
+  const error = raw instanceof DataError && raw.code === 'auth' ? raw.cause : raw
   const e = error as { code?: string; status?: number; name?: string } | null
   if (e?.code && BY_CODE[e.code]) return t.auth.errors[BY_CODE[e.code]]
   if (e?.status === 429) return t.auth.errors.rateLimit

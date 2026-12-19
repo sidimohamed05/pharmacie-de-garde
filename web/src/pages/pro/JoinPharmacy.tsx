@@ -4,15 +4,16 @@ import { Alert, Button, TextField } from '../../components/Form'
 import { Ltr } from '../../components/Numbers'
 import { Template } from '../../components/Template'
 import { useI18n } from '../../i18n/context'
-import { supabase } from '../../lib/supabase'
+import { joinPharmacy } from '../../data'
 import { proErrorMessage } from '../../pro/errors'
+import { ProPage } from '../../pro/ProPage'
 import { useMembership } from '../../pro/membership'
 
 export function JoinPharmacy() {
   const { t } = useI18n()
   const navigate = useNavigate()
   const [params] = useSearchParams()
-  const { membership, loading } = useMembership()
+  const { membership, loading, refresh } = useMembership()
   // Pre-filled from the WhatsApp share link (/pro/join?code=PH-4821).
   const [code, setCode] = useState(params.get('code') ?? '')
   const [busy, setBusy] = useState(false)
@@ -24,19 +25,21 @@ export function JoinPharmacy() {
     event.preventDefault()
     setBusy(true)
     setError(null)
-    const { error } = await supabase.rpc('join_pharmacy', { p_code: code.trim() })
-    setBusy(false)
-    if (error) {
+    try {
+      await joinPharmacy(code.trim())
+    } catch (error) {
+      setBusy(false)
       setError(proErrorMessage(error, t))
       return
     }
+    setBusy(false)
+    await refresh()
     navigate('/pro', { replace: true })
   }
 
   return (
-    <main className="mx-auto w-full max-w-md px-4 py-8">
+    <ProPage title={t.pro.joinTitle} width="narrow">
       <form onSubmit={submit} className="flex flex-col gap-4 rounded-lg border border-line bg-surface p-5">
-        <h1 className="text-xl font-semibold">{t.pro.joinTitle}</h1>
         <TextField
           label={t.pro.joinCode}
           dir="ltr"
@@ -54,6 +57,6 @@ export function JoinPharmacy() {
           {t.pro.joinSubmit}
         </Button>
       </form>
-    </main>
+    </ProPage>
   )
 }

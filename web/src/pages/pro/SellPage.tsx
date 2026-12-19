@@ -6,14 +6,24 @@ import { Ltr, Num } from '../../components/Numbers'
 import { Plural, Template } from '../../components/Template'
 import { useI18n } from '../../i18n/context'
 import { matchesQuery } from '../../lib/search'
-import { supabase } from '../../lib/supabase'
+import {
+  getMedicineByBarcode,
+  getMedicinesWithoutBarcode,
+  getStock,
+  getStockQuantity,
+  linkBarcode,
+  sellMedicine,
+  setStock,
+  type CatalogMedicine,
+} from '../../data'
 import { proErrorMessage } from '../../pro/errors'
+import { ProPage } from '../../pro/ProPage'
 import { useMembership, type Membership } from '../../pro/membership'
-import { LOW_STOCK_THRESHOLD } from '../../pro/StockPanel'
+import { LOW_STOCK_THRESHOLD } from '../../pro/stockLevels'
 import { BarcodeScanner } from '../../sell/BarcodeScanner'
 import { isValidBarcode, normalizeBarcode, scanFeedback, unlockFeedback } from '../../sell/scan'
 
-type Medicine = { id: string; name: string; dci: string | null; form: string | null; barcode: string | null }
+type Medicine = CatalogMedicine
 
 /**
  * What is being sold. code = scanned / typed barcode, or null when picked by name.
@@ -29,44 +39,18 @@ const stepButton =
   'flex size-11 shrink-0 items-center justify-center rounded-md border border-line bg-surface text-fg hover:border-accent hover:bg-accent-soft disabled:cursor-not-allowed disabled:opacity-50'
 
 async function lookup(pharmacyId: string, code: string): Promise<Lookup> {
-  const { data: medicine, error } = await supabase
-    .from('medicines')
-    .select('id, name, dci, form, barcode')
-    .eq('barcode', code)
-    .maybeSingle()
-  if (error) throw error
+  const medicine = await getMedicineByBarcode(code)
   if (!medicine) return { code, medicine: null, quantity: null }
-  const { data: stock, error: stockError } = await supabase
-    .from('inventory')
-    .select('quantity')
-    .eq('pharmacy_id', pharmacyId)
-    .eq('medicine_id', medicine.id)
-    .maybeSingle()
-  if (stockError) throw stockError
-  return { code, medicine: medicine as Medicine, quantity: stock ? (stock.quantity as number) : null }
+  return { code, medicine, quantity: await getStockQuantity(pharmacyId, medicine.id) }
 }
 
 async function lookupById(pharmacyId: string, medicine: Medicine): Promise<Lookup> {
-  const { data, error } = await supabase
-    .from('inventory')
-    .select('quantity')
-    .eq('pharmacy_id', pharmacyId)
-    .eq('medicine_id', medicine.id)
-    .maybeSingle()
-  if (error) throw error
-  return { code: null, medicine, quantity: data ? (data.quantity as number) : null }
+  return { code: null, medicine, quantity: await getStockQuantity(pharmacyId, medicine.id) }
 }
 
 /** This pharmacy's stock list, for the search by name (members can read it). */
 async function fetchStockList(pharmacyId: string): Promise<StockEntry[]> {
-  const { data, error } = await supabase
-    .from('inventory')
-    .select('quantity, medicine:medicines(id, name, dci, form, barcode)')
-    .eq('pharmacy_id', pharmacyId)
-  if (error) throw error
-  return ((data as unknown as StockEntry[] | null) ?? []).sort(
-    (a, b) => a.medicine.name.localeCompare(b.medicine.name) || (a.medicine.form ?? '').localeCompare(b.medicine.form ?? ''),
-  )
+  return getStock(pharmacyId) // already sorted by name
 }
 
 function MedicineTitle({ m }: { m: Medicine }) {
@@ -127,17 +111,16 @@ function SaleCard({
   const sell = async () => {
     setBusy(true)
     setError(null)
-    const { data, error } = await supabase.rpc('sell_medicine', {
-      p_pharmacy_id: pharmacyId,
-      p_medicine_id: found.medicine.id,
-      p_quantity: count,
-    })
-    setBusy(false)
-    if (error) {
+    let left: number
+    try {
+      left = (await sellMedicine(pharmacyId, found.medicine.id, count)).quantity
+    } catch (error) {
+      setBusy(false)
       setError(proErrorMessage(error, t))
       return
     }
-    onSold((data as { quantity: number }).quantity, count)
+    setBusy(false)
+    onSold(left, count)
     setCount(1)
   }
 
@@ -183,14 +166,14 @@ function NotStocked({ pharmacyId, medicine, isOwner, onAdded }: { pharmacyId: st
     event.preventDefault()
     setBusy(true)
     setError(null)
-    const { error } = await supabase.rpc('set_stock', {
-      p_pharmacy_id: pharmacyId,
-      p_medicine_id: medicine.id,
-      p_quantity: Number(quantity),
-    })
-    setBusy(false)
-    if (error) setError(proErrorMessage(error, t))
-    else onAdded()
+    try {
+      await setStock(pharmacyId, medicine.id, Number(quantity))
+      setBusy(false)
+      onAdded()
+    } catch (error) {
+      setBusy(false)
+      setError(proErrorMessage(error, t))
+    }
   }
 
   return (
@@ -231,15 +214,10 @@ function LinkBarcode({ pharmacyId, code, onLinked }: { pharmacyId: string; code:
 
   useEffect(() => {
     let active = true
-    supabase
-      .from('medicines')
-      .select('id, name, dci, form, barcode')
-      .is('barcode', null)
-      .order('name')
-      .limit(5000)
-      .then(({ data, error }) => {
-        if (error) console.error('[link] catalog', error)
-        if (active) setCatalog((data as Medicine[] | null) ?? [])
+    getMedicinesWithoutBarcode()
+      .catch(() => [] as Medicine[]) // logged by the data layer
+      .then((list) => {
+        if (active) setCatalog(list)
       })
     return () => {
       active = false
@@ -254,10 +232,14 @@ function LinkBarcode({ pharmacyId, code, onLinked }: { pharmacyId: string; code:
   const link = async (m: Medicine) => {
     setBusyId(m.id)
     setError(null)
-    const { error } = await supabase.rpc('link_barcode', { p_pharmacy_id: pharmacyId, p_medicine_id: m.id, p_barcode: code })
-    setBusyId(null)
-    if (error) setError(proErrorMessage(error, t))
-    else onLinked()
+    try {
+      await linkBarcode(pharmacyId, m.id, code)
+      setBusyId(null)
+      onLinked()
+    } catch (error) {
+      setBusyId(null)
+      setError(proErrorMessage(error, t))
+    }
   }
 
   return (
@@ -598,14 +580,7 @@ export default function SellPage() {
   const { t } = useI18n()
   const { membership, loading } = useMembership()
   return (
-    <main className="mx-auto flex max-w-xl flex-col gap-4 px-4 py-6">
-      <Link to="/pro" className={`self-start ${linkClass}`}>
-        {t.presence.backToDashboard}
-      </Link>
-      <h1 className="inline-flex items-center gap-2 text-xl font-semibold">
-        <ScanBarcode size={22} aria-hidden="true" className="text-primary" />
-        {t.sell.title}
-      </h1>
+    <ProPage title={t.sell.title} icon={ScanBarcode} width="narrow">
       {loading ? (
         <p className="text-fg-muted">{t.common.loading}</p>
       ) : !membership || membership.status !== 'active' ? (
@@ -613,6 +588,6 @@ export default function SellPage() {
       ) : (
         <Seller membership={membership} />
       )}
-    </main>
+    </ProPage>
   )
 }

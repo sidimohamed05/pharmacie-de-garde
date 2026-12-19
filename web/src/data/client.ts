@@ -39,3 +39,23 @@ export function failRpc(scope: string, error: unknown, codes: readonly DataError
   if (known) throw new DataError(known, error)
   fail(scope, error)
 }
+
+/**
+ * Server refusal with a stable key (raise exception 'not_owner' → message 'not_owner'):
+ * DataError('rejected') whose message is that key. Anything else: like fail().
+ */
+export function failServer(scope: string, error: unknown): never {
+  const key = String((error as { message?: unknown })?.message ?? '').trim()
+  if (/^[a-z][a-z0-9_]*$/.test(key)) throw new DataError('rejected', error, key)
+  fail(scope, error)
+}
+
+/** Realtime: calls `onChange` on every change of `table` matching `filter` (e.g. 'pharmacy_id=eq.…'). */
+export function subscribeTable(base: string, table: string, filter: string | undefined, onChange: () => void): () => void {
+  const supabase = client()
+  const channel = supabase
+    .channel(channelName(base))
+    .on('postgres_changes', { event: '*', schema: 'public', table, ...(filter ? { filter } : {}) }, () => onChange())
+    .subscribe()
+  return () => void supabase.removeChannel(channel)
+}

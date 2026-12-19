@@ -1,0 +1,180 @@
+import { client, fail, failServer, subscribeTable } from './client'
+import { DataError, type Unsubscribe } from './types'
+
+/*
+ * Pharmacist side: membership, the pharmacy itself, the team.
+ * Server refusals become DataError('rejected') with the server key as message.
+ */
+
+export type Membership = {
+  pharmacy_id: string
+  role: 'owner' | 'worker'
+  status: 'pending' | 'active'
+  pharmacy: {
+    id: string
+    name: string
+    quartier: string | null
+    address: string | null
+    phone: string | null
+    whatsapp: string | null
+    lat: number | null
+    lng: number | null
+    maps_url: string | null
+    checkin_radius_m: number
+    demo_mode: boolean
+  }
+}
+
+/** The user's pharmacy membership (at most one, see 002), or null. */
+export async function getMyMembership(userId: string): Promise<Membership | null> {
+  const { data, error } = await client()
+    .from('pharmacy_members')
+    .select('pharmacy_id, role, status, pharmacy:pharmacies(id, name, quartier, address, phone, whatsapp, lat, lng, maps_url, checkin_radius_m, demo_mode)')
+    .eq('user_id', userId)
+    .maybeSingle()
+  if (error) fail('getMyMembership', error)
+  return (data as unknown as Membership | null) ?? null
+}
+
+export function subscribeMyMembership(userId: string, onChange: () => void): Unsubscribe {
+  return subscribeTable(`membership-${userId}`, 'pharmacy_members', `user_id=eq.${userId}`, onChange)
+}
+
+/** A worker withdraws their pending join request (RLS: own row). */
+export async function cancelJoinRequest(pharmacyId: string, userId: string): Promise<void> {
+  const { error } = await client().from('pharmacy_members').delete().eq('pharmacy_id', pharmacyId).eq('user_id', userId)
+  if (error) failServer('cancelJoinRequest', error)
+}
+
+/** Full name from the profile (null if none). */
+export async function getMyFullName(userId: string): Promise<string | null> {
+  const { data, error } = await client().from('profiles').select('full_name').eq('id', userId).maybeSingle()
+  if (error) fail('getMyFullName', error)
+  return (data?.full_name as string | null) ?? null
+}
+
+export type PharmacyInput = {
+  name: string
+  quartier: string
+  address: string | null
+  /** +222 and 8 digits. */
+  phone: string
+  whatsapp: string | null
+  lat: number
+  lng: number
+  mapsUrl: string | null
+}
+
+/** Creates the pharmacy; the caller becomes its owner. Returns its name and join code. */
+export async function createPharmacy(input: PharmacyInput): Promise<{ id: string; name: string; join_code: string }> {
+  const { data, error } = await client().rpc('create_pharmacy', {
+    p_name: input.name,
+    p_quartier: input.quartier,
+    p_address: input.address,
+    p_phone: input.phone,
+    p_whatsapp: input.whatsapp,
+    p_lat: input.lat,
+    p_lng: input.lng,
+    p_maps_url: input.mapsUrl,
+  })
+  if (error) failServer('createPharmacy', error)
+  return data as { id: string; name: string; join_code: string }
+}
+
+/** Owner: changes the pharmacy's details (012). */
+export async function updatePharmacy(pharmacyId: string, input: PharmacyInput): Promise<void> {
+  const { error } = await client().rpc('update_pharmacy', {
+    p_pharmacy_id: pharmacyId,
+    p_name: input.name,
+    p_quartier: input.quartier,
+    p_address: input.address,
+    p_phone: input.phone,
+    p_whatsapp: input.whatsapp,
+    p_lat: input.lat,
+    p_lng: input.lng,
+    p_maps_url: input.mapsUrl,
+  })
+  if (error) failServer('updatePharmacy', error)
+}
+
+/** Owner: clock-in radius and demo mode (004). */
+export async function setPharmacySettings(pharmacyId: string, radiusM: number, demoMode: boolean): Promise<void> {
+  const { error } = await client().rpc('set_pharmacy_settings', {
+    p_pharmacy_id: pharmacyId,
+    p_checkin_radius_m: radiusM,
+    p_demo_mode: demoMode,
+  })
+  if (error) failServer('setPharmacySettings', error)
+}
+
+/** Sends a join request with the owner's code (PH-XXXX). */
+export async function joinPharmacy(code: string): Promise<void> {
+  const { error } = await client().rpc('join_pharmacy', { p_code: code })
+  if (error) failServer('joinPharmacy', error)
+}
+
+/** Owner: the join code (hidden from table reads). */
+export async function getJoinCode(pharmacyId: string): Promise<string | null> {
+  const { data, error } = await client().rpc('get_join_code', { p_pharmacy_id: pharmacyId })
+  if (error) failServer('getJoinCode', error)
+  return (data as string | null) ?? null
+}
+
+/** Short Google Maps link → coordinates (Edge Function resolve-maps-link). */
+export async function resolveMapsLink(url: string): Promise<{ lat: number; lng: number }> {
+  const { data, error } = await client().functions.invoke('resolve-maps-link', { body: { url } })
+  if (error) {
+    if (error.name === 'FunctionsFetchError') throw new DataError('network', error)
+    // Non-2xx: the function answers { error: 'no_coordinates' | ... }.
+    let key = 'unknown'
+    try {
+      key = (await (error as { context?: Response }).context?.json())?.error ?? key
+    } catch {
+      // keep 'unknown'
+    }
+    throw new DataError('rejected', error, key)
+  }
+  return data as { lat: number; lng: number }
+}
+
+// ---------------------------------------------------------------------------- team
+
+export type Member = {
+  user_id: string
+  role: 'owner' | 'worker'
+  status: 'pending' | 'active'
+  created_at: string
+  profile: { full_name: string | null; email: string | null } | null
+}
+
+/** Owner: every member and join request of the pharmacy, oldest first. */
+export async function getMembers(pharmacyId: string): Promise<Member[]> {
+  const { data, error } = await client()
+    .from('pharmacy_members')
+    .select('user_id, role, status, created_at, profile:profiles(full_name, email)')
+    .eq('pharmacy_id', pharmacyId)
+    .order('created_at')
+  if (error) fail('getMembers', error)
+  return (data as unknown as Member[] | null) ?? []
+}
+
+export function subscribeMembers(pharmacyId: string, onChange: () => void): Unsubscribe {
+  return subscribeTable(`members-${pharmacyId}`, 'pharmacy_members', `pharmacy_id=eq.${pharmacyId}`, onChange)
+}
+
+export async function approveMember(pharmacyId: string, userId: string): Promise<void> {
+  const { error } = await client().rpc('approve_member', { p_pharmacy_id: pharmacyId, p_user_id: userId })
+  if (error) failServer('approveMember', error)
+}
+
+export async function rejectMember(pharmacyId: string, userId: string): Promise<void> {
+  const { error } = await client().rpc('reject_member', { p_pharmacy_id: pharmacyId, p_user_id: userId })
+  if (error) failServer('rejectMember', error)
+}
+
+/** Owner: adds an existing account by its exact email. Returns their name. */
+export async function addWorkerByEmail(pharmacyId: string, email: string): Promise<{ full_name: string | null }> {
+  const { data, error } = await client().rpc('add_worker_by_email', { p_pharmacy_id: pharmacyId, p_email: email })
+  if (error) failServer('addWorkerByEmail', error)
+  return (data as { full_name: string | null }) ?? { full_name: null }
+}

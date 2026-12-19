@@ -3,26 +3,11 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { Alert, Button, TextField } from '../components/Form'
 import { Template } from '../components/Template'
 import { useI18n } from '../i18n/context'
-import { supabase } from '../lib/supabase'
+import { addWorkerByEmail, approveMember, getMembers, rejectMember, subscribeMembers, type Member } from '../data'
 import { proErrorMessage } from './errors'
 
-type Member = {
-  user_id: string
-  role: 'owner' | 'worker'
-  status: 'pending' | 'active'
-  created_at: string
-  profile: { full_name: string | null; email: string | null } | null
-}
-
-async function fetchMembers(pharmacyId: string): Promise<Member[]> {
-  const { data, error } = await supabase
-    .from('pharmacy_members')
-    .select('user_id, role, status, created_at, profile:profiles(full_name, email)')
-    .eq('pharmacy_id', pharmacyId)
-    .order('created_at')
-  if (error) console.error('[members]', error)
-  return (data as Member[] | null) ?? []
-}
+// Errors are logged by the data layer.
+const fetchMembers = (pharmacyId: string): Promise<Member[]> => getMembers(pharmacyId).catch(() => [])
 
 function displayName(m: Member): string {
   return m.profile?.full_name || m.profile?.email || '—'
@@ -49,26 +34,22 @@ export function MembersPanel({ pharmacyId }: { pharmacyId: string }) {
     }
     fetchMembers(pharmacyId).then(apply)
     // New join requests appear live.
-    const channel = supabase
-      .channel(`members-${pharmacyId}`)
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'pharmacy_members', filter: `pharmacy_id=eq.${pharmacyId}` },
-        () => void fetchMembers(pharmacyId).then(apply),
-      )
-      .subscribe()
+    const unsubscribe = subscribeMembers(pharmacyId, () => void fetchMembers(pharmacyId).then(apply))
     return () => {
       active = false
-      void supabase.removeChannel(channel)
+      unsubscribe()
     }
   }, [pharmacyId])
 
   const decide = async (userId: string, action: 'approve_member' | 'reject_member') => {
     setBusyId(userId + action)
     setError(null)
-    const { error } = await supabase.rpc(action, { p_pharmacy_id: pharmacyId, p_user_id: userId })
+    try {
+      await (action === 'approve_member' ? approveMember : rejectMember)(pharmacyId, userId)
+    } catch (error) {
+      setError(proErrorMessage(error, t))
+    }
     setBusyId(null)
-    if (error) setError(proErrorMessage(error, t))
     await load()
   }
 
@@ -77,13 +58,16 @@ export function MembersPanel({ pharmacyId }: { pharmacyId: string }) {
     setAdding(true)
     setError(null)
     setAdded(null)
-    const { data, error } = await supabase.rpc('add_worker_by_email', { p_pharmacy_id: pharmacyId, p_email: email.trim() })
-    setAdding(false)
-    if (error) {
+    let data: { full_name: string | null }
+    try {
+      data = await addWorkerByEmail(pharmacyId, email.trim())
+    } catch (error) {
+      setAdding(false)
       setError(proErrorMessage(error, t, { already_member: 'worker_already_member' }))
       return
     }
-    setAdded((data as { full_name: string | null })?.full_name || email.trim())
+    setAdding(false)
+    setAdded(data.full_name || email.trim())
     setEmail('')
     await load()
   }

@@ -3,17 +3,8 @@ import { useEffect, useState } from 'react'
 import { DateText, Distance, TimeOfDay } from '../components/Numbers'
 import { Plural } from '../components/Template'
 import { useI18n } from '../i18n/context'
-import { supabase } from '../lib/supabase'
+import { getShifts, subscribePharmacyAttendance, type Shift } from '../data'
 
-type Shift = {
-  id: string
-  user_id: string
-  check_in_at: string
-  check_out_at: string | null
-  method: 'face' | 'pin'
-  distance_m: number | null
-  profile: { full_name: string | null; email: string | null } | null
-}
 
 /** Today in Nouakchott (UTC+0, no daylight saving), as "YYYY-MM-DD". */
 function today(): string {
@@ -30,15 +21,7 @@ function shiftDay(day: string, delta: number): string {
 async function fetchShifts(pharmacyId: string, day: string): Promise<Shift[]> {
   const start = `${day}T00:00:00Z`
   const end = `${shiftDay(day, 1)}T00:00:00Z`
-  const { data, error } = await supabase
-    .from('attendance')
-    .select('id, user_id, check_in_at, check_out_at, method, distance_m, profile:profiles(full_name, email)')
-    .eq('pharmacy_id', pharmacyId)
-    .lt('check_in_at', end)
-    .or(`check_out_at.is.null,check_out_at.gte.${start}`)
-    .order('check_in_at', { ascending: false })
-  if (error) console.error('[attendance]', error)
-  return (data as Shift[] | null) ?? []
+  return getShifts(pharmacyId, start, end).catch(() => []) // logged by the data layer
 }
 
 /** Owner: who came, when they left (or are still there), day by day, updated live. */
@@ -54,17 +37,10 @@ export function AttendancePanel({ pharmacyId }: { pharmacyId: string }) {
     }
     fetchShifts(pharmacyId, day).then(apply)
     // Clock-ins and clock-outs appear live (007; RLS lets only the owner receive them all).
-    const channel = supabase
-      .channel(`attendance-${pharmacyId}-${day}`)
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'attendance', filter: `pharmacy_id=eq.${pharmacyId}` },
-        () => void fetchShifts(pharmacyId, day).then(apply),
-      )
-      .subscribe()
+    const unsubscribe = subscribePharmacyAttendance(pharmacyId, () => void fetchShifts(pharmacyId, day).then(apply))
     return () => {
       active = false
-      void supabase.removeChannel(channel)
+      unsubscribe()
     }
   }, [pharmacyId, day])
 

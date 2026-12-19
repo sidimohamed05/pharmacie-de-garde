@@ -33,3 +33,8 @@ export {
   subscribePharmacyReservations,
   subscribeReservation,
 } from './reservations'
+// Pharmacist side.
+export * from './auth'
+export * from './pharmacy'
+export * from './stock'
+export * from './presence'

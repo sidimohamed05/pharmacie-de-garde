@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { Alert, Button, TextField } from '../components/Form'
 import { MapPreview } from '../components/MapPreview'
 import { useI18n } from '../i18n/context'
-import { supabase } from '../lib/supabase'
+import { resolveMapsLink } from '../data'
 import { proErrorMessage } from './errors'
 
 export type PickedLocation = { lat: number; lng: number; mapsUrl: string }
@@ -26,20 +26,15 @@ export function LocationPicker({
     setBusy(true)
     setError(null)
     setCandidate(null)
-    const { data, error } = await supabase.functions.invoke('resolve-maps-link', { body: { url: url.trim() } })
-    setBusy(false)
-    if (error) {
-      // Non-2xx: the function answers { error: 'no_coordinates' | ... }.
-      let key = error.message
-      try {
-        key = (await (error as { context?: Response }).context?.json())?.error ?? key
-      } catch {
-        // keep the generic message
-      }
-      setError(proErrorMessage({ message: key, name: error.name }, t))
-      return
+    try {
+      const point = await resolveMapsLink(url.trim())
+      setCandidate({ lat: point.lat, lng: point.lng, mapsUrl: url.trim() })
+    } catch (error) {
+      // The function answers { error: 'no_coordinates' | ... } → translated key.
+      setError(proErrorMessage(error, t))
+    } finally {
+      setBusy(false)
     }
-    setCandidate({ lat: data.lat, lng: data.lng, mapsUrl: url.trim() })
   }
 
   if (value) {

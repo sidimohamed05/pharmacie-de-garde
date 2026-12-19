@@ -2,10 +2,11 @@ import { useState, type FormEvent } from 'react'
 import { Link, useLocation } from 'react-router'
 import { redirectUrl } from '../../auth/context'
 import { authErrorMessage } from '../../auth/errors'
-import { Alert, Button, TextField } from '../../components/Form'
+import { Alert, TextField } from '../../components/Form'
+import { Button } from '../../components/ui/Button'
+import { sendPasswordReset } from '../../data'
 import { useI18n } from '../../i18n/context'
-import { supabase } from '../../lib/supabase'
-import { AuthCard, AuthLinks } from './AuthCard'
+import { AuthCard } from './AuthCard'
 import { linkClass } from './styles'
 
 export function ForgotPassword() {
@@ -20,41 +21,37 @@ export function ForgotPassword() {
     event.preventDefault()
     setBusy(true)
     setError(null)
-    const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
-      redirectTo: redirectUrl('/reset-password'),
-    })
-    setBusy(false)
-    if (error) setError(authErrorMessage(error, t))
-    else setSent(true) // Same message whether or not the email exists (no account enumeration).
+    try {
+      await sendPasswordReset(email.trim(), redirectUrl('/reset-password'))
+      setSent(true) // Same message whether or not the email exists (no account enumeration).
+    } catch (e) {
+      setError(authErrorMessage(e, t))
+    } finally {
+      setBusy(false)
+    }
   }
 
   return (
-    <AuthCard title={t.auth.forgotTitle}>
-      {sent ? (
-        <Alert kind="success">{t.auth.forgotSent}</Alert>
-      ) : (
-        <form onSubmit={submit} className="flex flex-col gap-4">
-          <p className="text-sm text-fg-muted">{t.auth.forgotText}</p>
-          {error && <Alert kind="error">{error}</Alert>}
-          <TextField
-            label={t.auth.email}
-            type="email"
-            dir="ltr"
-            autoComplete="email"
-            required
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-          />
-          <Button type="submit" loading={busy} loadingLabel={t.auth.sending}>
-            {t.auth.forgotSubmit}
-          </Button>
-        </form>
-      )}
-      <AuthLinks>
+    <AuthCard
+      title={t.auth.forgotTitle}
+      footer={
         <Link to="/login" className={linkClass}>
           {t.auth.login}
         </Link>
-      </AuthLinks>
+      }
+    >
+      {sent ? (
+        <Alert kind="success">{t.auth.forgotSent}</Alert>
+      ) : (
+        <form onSubmit={submit} className="flex flex-col gap-3.5">
+          <p className="text-sm text-slate">{t.auth.forgotText}</p>
+          {error && <Alert kind="error">{error}</Alert>}
+          <TextField label={t.auth.email} type="email" dir="ltr" autoComplete="email" placeholder="name@example.com" required value={email} onChange={(e) => setEmail(e.target.value)} />
+          <Button type="submit" size="lg" fullWidth loading={busy}>
+            {busy ? t.auth.sending : t.auth.forgotSubmit}
+          </Button>
+        </form>
+      )}
     </AuthCard>
   )
 }

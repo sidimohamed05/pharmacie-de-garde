@@ -1,0 +1,219 @@
+import type { ReactNode } from 'react'
+import {
+  BellRing,
+  CalendarCheck,
+  ClipboardList,
+  Home as HomeIcon,
+  LogOut,
+  Package,
+  ScanBarcode,
+  ScanFace,
+  Settings,
+  Users,
+  X,
+  type LucideIcon,
+} from 'lucide-react'
+import { Link, Outlet, useLocation, useNavigate } from 'react-router'
+import logoMark from '../assets/logo-mark.svg'
+import { Num } from '../components/Numbers'
+import { Plural, Template } from '../components/Template'
+import { BottomNav } from '../components/ui/BottomNav'
+import { signOut } from '../data'
+import { useI18n } from '../i18n/context'
+import { MembershipContext, useMembershipState, type Membership } from './membership'
+import { useReservationRequests } from './requests'
+import { RequestsContext, useRequests } from './shell'
+
+type NavKey = 'home' | 'requests' | 'clock' | 'sell' | 'stock' | 'team' | 'attendance' | 'settings'
+type NavDef = { key: NavKey; to: string; icon: LucideIcon; ownerOnly?: boolean }
+
+const NAV: NavDef[] = [
+  { key: 'home', to: '/pro', icon: HomeIcon },
+  { key: 'requests', to: '/pro/requests', icon: CalendarCheck },
+  { key: 'clock', to: '/pro/clock', icon: ScanFace },
+  { key: 'sell', to: '/pro/sell', icon: ScanBarcode },
+  { key: 'stock', to: '/pro/stock', icon: Package },
+  { key: 'team', to: '/pro/team', icon: Users, ownerOnly: true },
+  { key: 'attendance', to: '/pro/attendance', icon: ClipboardList, ownerOnly: true },
+  { key: 'settings', to: '/pro/settings', icon: Settings },
+]
+
+function currentKey(pathname: string): NavKey | undefined {
+  if (pathname === '/pro') return 'home'
+  if (pathname.startsWith('/pro/face')) return 'settings'
+  return NAV.find((n) => n.key !== 'home' && pathname.startsWith(n.to))?.key
+}
+
+/** Desktop: navy column with every section (the pharmacist often works on a computer). */
+function Sidebar({ membership }: { membership: Membership }) {
+  const { t } = useI18n()
+  const { pathname } = useLocation()
+  const navigate = useNavigate()
+  const { pendingCount } = useRequests()
+  const current = currentKey(pathname)
+  const items = NAV.filter((n) => !n.ownerOnly || membership.role === 'owner')
+
+  return (
+    <aside className="sticky top-0 hidden h-dvh w-64 shrink-0 flex-col bg-navy p-4 text-white lg:flex">
+      <div className="flex items-center gap-3 px-2 pt-2">
+        <span className="flex size-11 items-center justify-center rounded-[14px] bg-white">
+          <img src={logoMark} alt="" className="h-8 w-7" />
+        </span>
+        <div className="min-w-0">
+          <p className="font-display text-lg leading-tight font-extrabold">{t.appName}</p>
+          <p className="truncate text-xs text-on-navy-muted">
+            <bdi>{membership.pharmacy.name}</bdi>
+          </p>
+        </div>
+      </div>
+      <nav aria-label={t.proNav.label} className="mt-8 flex flex-1 flex-col gap-1">
+        {items.map(({ key, to, icon: Icon }) => {
+          const active = key === current
+          return (
+            <Link
+              key={key}
+              to={to}
+              aria-current={active ? 'page' : undefined}
+              className={`flex h-12 items-center gap-3 rounded-[14px] px-3 text-[15px] focus-visible:outline-2 focus-visible:outline-lime ${
+                active ? 'bg-lime font-bold text-navy' : 'font-medium text-on-navy-muted hover:bg-white/8 hover:text-white'
+              }`}
+            >
+              <Icon size={20} strokeWidth={2} aria-hidden="true" />
+              <span className="flex-1">{t.proNav[key]}</span>
+              {key === 'requests' && pendingCount > 0 && (
+                <span className={`min-w-6 rounded-full px-1.5 text-center text-xs leading-6 font-extrabold ${active ? 'bg-navy text-lime' : 'bg-lime text-navy'}`}>
+                  <Num value={pendingCount} />
+                </span>
+              )}
+            </Link>
+          )
+        })}
+      </nav>
+      <button
+        type="button"
+        onClick={async () => {
+          await signOut()
+          navigate('/login', { replace: true })
+        }}
+        className="flex h-12 items-center gap-3 rounded-[14px] px-3 text-[15px] font-medium text-on-navy-muted hover:bg-white/8 hover:text-white focus-visible:outline-2 focus-visible:outline-lime"
+      >
+        <LogOut size={20} aria-hidden="true" />
+        {t.pro.signOut}
+      </button>
+    </aside>
+  )
+}
+
+/** Phone: floating navy bar, face clock-in in the middle (design/mockups/ProHome.dc.html). */
+function MobileNav({ membership }: { membership: Membership }) {
+  const { t } = useI18n()
+  const { pathname } = useLocation()
+  const { pendingCount } = useRequests()
+  const current = currentKey(pathname)
+  const owner = membership.role === 'owner'
+  return (
+    <div className="lg:hidden">
+      <BottomNav
+        label={t.proNav.label}
+        current={current}
+        items={[
+          { key: 'home', label: t.proNav.home, icon: HomeIcon, to: '/pro' },
+          {
+            key: 'requests',
+            label: t.proNav.requests,
+            icon: CalendarCheck,
+            to: '/pro/requests',
+            badge: pendingCount,
+            badgeLabel: t.proHome.waitingLabel.replace('{n}', String(pendingCount)),
+          },
+          { key: 'stock', label: t.proNav.stock, icon: Package, to: '/pro/stock' },
+          owner
+            ? { key: 'team', label: t.proNav.team, icon: Users, to: '/pro/team' }
+            : { key: 'settings', label: t.proNav.account, icon: Settings, to: '/pro/settings' },
+        ]}
+        action={{ label: t.proNav.clock, icon: ScanFace, to: '/pro/clock' }}
+      />
+    </div>
+  )
+}
+
+/** A request arrived while the pharmacist is on another page: lime banner (the sound already rang). */
+function RequestToast() {
+  const { t } = useI18n()
+  const { pathname } = useLocation()
+  const { alert, dismissAlert, pendingCount } = useRequests()
+  if (!alert || pathname === '/pro' || pathname === '/pro/requests') return null
+  return (
+    <div role="alert" className="sticky top-0 z-40 px-4 pt-3 lg:px-8">
+      <div className="mx-auto flex max-w-5xl items-center gap-3 rounded-[20px] bg-lime p-3 text-navy shadow-float">
+        <BellRing size={22} aria-hidden="true" className="shrink-0 motion-safe:animate-bounce" />
+        <div className="min-w-0 flex-1 text-sm">
+          <p className="font-bold">{t.requests.newAlert}</p>
+          <p className="truncate">
+            <Template text={t.requests.newAlertText} values={{ name: <bdi>{alert.customer_name}</bdi>, medicine: <bdi dir="ltr">{alert.medicine.name}</bdi> }} />
+            {pendingCount > 1 && (
+              <>
+                {' · '}
+                <Plural n={pendingCount} forms={t.proHome.waiting} />
+              </>
+            )}
+          </p>
+        </div>
+        <Link
+          to="/pro/requests"
+          onClick={dismissAlert}
+          className="inline-flex h-11 shrink-0 items-center rounded-control bg-navy px-3.5 text-sm font-bold text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-navy"
+        >
+          {t.requests.view}
+        </Link>
+        <button
+          type="button"
+          onClick={dismissAlert}
+          aria-label={t.requests.dismiss}
+          title={t.requests.dismiss}
+          className="flex size-11 shrink-0 items-center justify-center rounded-control hover:bg-navy/10"
+        >
+          <X size={18} aria-hidden="true" />
+        </button>
+      </div>
+    </div>
+  )
+}
+
+function ActiveShell({ membership, children }: { membership: Membership; children: ReactNode }) {
+  const requests = useReservationRequests(membership.pharmacy_id)
+  return (
+    <RequestsContext.Provider value={requests}>
+      <div className="lg:flex">
+        <Sidebar membership={membership} />
+        <div className="min-w-0 flex-1 pb-32 lg:pb-12">
+          <RequestToast />
+          {children}
+        </div>
+      </div>
+      <MobileNav membership={membership} />
+    </RequestsContext.Provider>
+  )
+}
+
+/**
+ * Every /pro page: v2 look (`pro-v2` maps the older panels onto the v2 colors and shapes),
+ * the membership (loaded once), and for an active member the navigation + request alerts.
+ */
+export function ProShell() {
+  const state = useMembershipState()
+  const active = state.membership?.status === 'active' ? state.membership : null
+  return (
+    <MembershipContext.Provider value={state}>
+      <div className="pro-v2 min-h-dvh bg-mist font-ui text-navy">
+        {active ? (
+          <ActiveShell membership={active}>
+            <Outlet />
+          </ActiveShell>
+        ) : (
+          <Outlet />
+        )}
+      </div>
+    </MembershipContext.Provider>
+  )
+}

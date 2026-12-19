@@ -61,15 +61,23 @@ export const RESERVATION_ERROR_CODES = [
 export type ReservationErrorCode = (typeof RESERVATION_ERROR_CODES)[number]
 
 /** Error codes a data function can throw (stable, shared with Flutter). */
-export type DataErrorCode = 'not_configured' | 'network' | 'unknown' | ReservationErrorCode
+/**
+ * 'rejected': the server refused with a stable key (e.g. 'not_owner'), kept in `message`.
+ * 'auth': a Supabase Auth error, kept in `cause` (see auth/errors.ts).
+ */
+export type DataErrorCode = 'not_configured' | 'network' | 'unknown' | 'rejected' | 'auth' | ReservationErrorCode
 
 export class DataError extends Error {
   readonly code: DataErrorCode
-  constructor(code: DataErrorCode, cause?: unknown) {
-    super(code)
+  /** Extra detail sent by the server (e.g. 'row 3' for a bulk import). */
+  readonly details: string | null
+  constructor(code: DataErrorCode, cause?: unknown, message?: string) {
+    super(message ?? code)
     this.name = 'DataError'
     this.code = code
     this.cause = cause
+    const details = (cause as { details?: unknown } | null)?.details
+    this.details = typeof details === 'string' ? details : null
   }
 }
 

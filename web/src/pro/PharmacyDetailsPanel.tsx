@@ -5,7 +5,7 @@ import { Ltr } from '../components/Numbers'
 import { Template } from '../components/Template'
 import { useI18n } from '../i18n/context'
 import { QUARTIERS } from '../lib/quartiers'
-import { supabase } from '../lib/supabase'
+import { updatePharmacy } from '../data'
 import { proErrorMessage } from './errors'
 import { LocationPicker, type PickedLocation } from './LocationPicker'
 import type { Membership } from './membership'
@@ -44,22 +44,23 @@ export function PharmacyDetailsPanel({ membership, onSaved }: { membership: Memb
     setBusy(true)
     setError(null)
     setSaved(false)
-    const { error } = await supabase.rpc('update_pharmacy', {
-      p_pharmacy_id: membership.pharmacy_id,
-      p_name: name.trim(),
-      p_quartier: quartier,
-      p_address: address.trim() || null,
-      p_phone: `+222${phone}`,
-      p_whatsapp: sameWhatsapp ? `+222${phone}` : whatsapp ? `+222${whatsapp}` : null,
-      p_lat: location.lat,
-      p_lng: location.lng,
-      p_maps_url: location.mapsUrl || null,
-    })
-    setBusy(false)
-    if (error) {
+    try {
+      await updatePharmacy(membership.pharmacy_id, {
+        name: name.trim(),
+        quartier,
+        address: address.trim() || null,
+        phone: `+222${phone}`,
+        whatsapp: sameWhatsapp ? `+222${phone}` : whatsapp ? `+222${whatsapp}` : null,
+        lat: location.lat,
+        lng: location.lng,
+        mapsUrl: location.mapsUrl || null,
+      })
+    } catch (error) {
+      setBusy(false)
       setError(proErrorMessage(error, t))
       return
     }
+    setBusy(false)
     setSaved(true)
     onSaved()
   }

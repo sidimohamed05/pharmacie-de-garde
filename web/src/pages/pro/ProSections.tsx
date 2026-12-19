@@ -1,0 +1,171 @@
+import { useEffect, useState, type ReactNode } from 'react'
+import { CalendarCheck, ChevronLeft, ChevronRight, ClipboardList, LogOut, Package, Repeat, ScanFace, Settings, Users } from 'lucide-react'
+import { Link, Navigate, useNavigate, useSearchParams } from 'react-router'
+import { LanguageSwitcher } from '../../components/LanguageSwitcher'
+import { Button } from '../../components/ui/Button'
+import { getJoinCode, signOut } from '../../data'
+import { useI18n } from '../../i18n/context'
+import { AttendancePanel } from '../../pro/AttendancePanel'
+import { JoinCodeCard } from '../../pro/JoinCodeCard'
+import { MembersPanel } from '../../pro/MembersPanel'
+import { useMembership, type Membership } from '../../pro/membership'
+import { PharmacyDetailsPanel } from '../../pro/PharmacyDetailsPanel'
+import { ProPage } from '../../pro/ProPage'
+import { RequestsPanel } from '../../pro/RequestsPanel'
+import { SettingsPanel } from '../../pro/SettingsPanel'
+import { useRequests } from '../../pro/shell'
+import { StockPanel, type StockFilter } from '../../pro/StockPanel'
+
+/** Renders `children` for an active member (owner only if asked), otherwise back to /pro. */
+function ActiveOnly({ ownerOnly = false, children }: { ownerOnly?: boolean; children: (m: Membership) => ReactNode }) {
+  const { membership, loading } = useMembership()
+  if (loading) return null
+  if (!membership || membership.status !== 'active' || (ownerOnly && membership.role !== 'owner')) return <Navigate to="/pro" replace />
+  return <>{children(membership)}</>
+}
+
+function RequestsContent() {
+  const requests = useRequests()
+  return <RequestsPanel requests={requests} />
+}
+
+export function RequestsPage() {
+  const { t } = useI18n()
+  return (
+    <ActiveOnly>
+      {(m) => (
+        <ProPage title={t.pro.tabs.requests} subtitle={<bdi>{m.pharmacy.name}</bdi>} icon={CalendarCheck} width="narrow">
+          <RequestsContent />
+        </ProPage>
+      )}
+    </ActiveOnly>
+  )
+}
+
+const STOCK_FILTERS: StockFilter[] = ['all', 'low', 'out']
+const isStockFilter = (value: string | null): value is StockFilter => STOCK_FILTERS.some((f) => f === value)
+
+export function StockPage() {
+  const { t } = useI18n()
+  const [params, setParams] = useSearchParams()
+  const requested = params.get('filter')
+  const filter: StockFilter = isStockFilter(requested) ? requested : 'all'
+  return (
+    <ActiveOnly>
+      {(m) => (
+        <ProPage title={t.pro.tabs.stock} subtitle={<bdi>{m.pharmacy.name}</bdi>} icon={Package}>
+          <StockPanel
+            pharmacyId={m.pharmacy_id}
+            canEdit={m.role === 'owner'}
+            filter={filter}
+            onFilterChange={(next) => setParams(next === 'all' ? {} : { filter: next }, { replace: true })}
+          />
+        </ProPage>
+      )}
+    </ActiveOnly>
+  )
+}
+
+function JoinCode({ membership }: { membership: Membership }) {
+  const [code, setCode] = useState<string | null>(null)
+  useEffect(() => {
+    // join_code is hidden from table reads; the owner gets it through an RPC.
+    getJoinCode(membership.pharmacy_id)
+      .then(setCode)
+      .catch(() => undefined) // logged by the data layer
+  }, [membership.pharmacy_id])
+  return code ? <JoinCodeCard code={code} pharmacyName={membership.pharmacy.name} /> : null
+}
+
+export function TeamPage() {
+  const { t } = useI18n()
+  return (
+    <ActiveOnly ownerOnly>
+      {(m) => (
+        <ProPage title={t.pro.tabs.team} subtitle={<bdi>{m.pharmacy.name}</bdi>} icon={Users}>
+          <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] lg:items-start">
+            <JoinCode membership={m} />
+            <MembersPanel pharmacyId={m.pharmacy_id} />
+          </div>
+        </ProPage>
+      )}
+    </ActiveOnly>
+  )
+}
+
+export function AttendancePage() {
+  const { t } = useI18n()
+  return (
+    <ActiveOnly ownerOnly>
+      {(m) => (
+        <ProPage title={t.pro.tabs.attendance} subtitle={<bdi>{m.pharmacy.name}</bdi>} icon={ClipboardList}>
+          <AttendancePanel pharmacyId={m.pharmacy_id} />
+        </ProPage>
+      )}
+    </ActiveOnly>
+  )
+}
+
+function AccountSection() {
+  const { t, dir } = useI18n()
+  const navigate = useNavigate()
+  const { membership } = useMembership()
+  const [busy, setBusy] = useState(false)
+  const Chevron = dir === 'rtl' ? ChevronLeft : ChevronRight
+  const row =
+    'flex min-h-14 items-center gap-3 rounded-control px-3 hover:bg-mist focus-visible:outline-2 focus-visible:outline-teal'
+  return (
+    <section className="flex flex-col gap-1 rounded-card bg-white p-3">
+      <h2 className="px-3 pt-2 pb-1 text-lg">{t.proSettings.account}</h2>
+      {membership?.status === 'active' && (
+        <Link to="/pro/face" className={row}>
+          <ScanFace size={20} aria-hidden="true" className="text-teal-dark" />
+          <span className="flex-1 font-semibold">{t.presence.manageFace}</span>
+          <Chevron size={18} aria-hidden="true" className="text-slate" />
+        </Link>
+      )}
+      <div className="flex min-h-14 flex-wrap items-center gap-3 px-3">
+        <span className="flex-1 font-semibold">{t.proSettings.language}</span>
+        <LanguageSwitcher />
+      </div>
+      <Link to="/welcome" className={row}>
+        <Repeat size={20} aria-hidden="true" className="text-teal-dark" />
+        <span className="flex-1 font-semibold">{t.nav.changeRole}</span>
+        <Chevron size={18} aria-hidden="true" className="text-slate" />
+      </Link>
+      <Button
+        variant="danger"
+        icon={LogOut}
+        loading={busy}
+        className="mt-1 justify-start"
+        onClick={async () => {
+          setBusy(true)
+          await signOut()
+          navigate('/login', { replace: true })
+        }}
+      >
+        {busy ? t.pro.signingOut : t.pro.signOut}
+      </Button>
+    </section>
+  )
+}
+
+/** Settings: the pharmacy (owner) and the account (everyone, also before joining a pharmacy). */
+export function SettingsPage() {
+  const { t } = useI18n()
+  const { membership, refresh } = useMembership()
+  const owner = membership?.status === 'active' && membership.role === 'owner'
+  return (
+    <ProPage title={t.pro.tabs.settings} subtitle={membership ? <bdi>{membership.pharmacy.name}</bdi> : undefined} icon={Settings}>
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:items-start">
+        {owner && membership ? (
+          <div className="flex min-w-0 flex-col gap-4">
+            <PharmacyDetailsPanel membership={membership} onSaved={() => void refresh()} />
+            <SettingsPanel membership={membership} onSaved={() => void refresh()} />
+          </div>
+        ) : null}
+        <AccountSection />
+      </div>
+    </ProPage>
+  )
+}

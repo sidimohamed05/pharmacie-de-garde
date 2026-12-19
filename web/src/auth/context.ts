@@ -1,9 +1,9 @@
-import type { Session, User } from '@supabase/supabase-js'
+import type { AuthSession } from '../data'
 import { createContext, useContext } from 'react'
 
 export type AuthValue = {
-  session: Session | null
-  user: User | null
+  session: AuthSession | null
+  user: AuthSession['user'] | null
   /** True until the initial session (including tokens in an email link) is known. */
   loading: boolean
 }

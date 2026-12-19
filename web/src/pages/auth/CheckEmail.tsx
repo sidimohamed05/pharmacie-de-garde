@@ -3,12 +3,13 @@ import { useState } from 'react'
 import { Link, useLocation } from 'react-router'
 import { redirectUrl } from '../../auth/context'
 import { authErrorMessage } from '../../auth/errors'
-import { Alert, Button } from '../../components/Form'
+import { Alert } from '../../components/Form'
 import { Ltr } from '../../components/Numbers'
 import { Template } from '../../components/Template'
+import { Button } from '../../components/ui/Button'
+import { resendConfirmation } from '../../data'
 import { useI18n } from '../../i18n/context'
-import { supabase } from '../../lib/supabase'
-import { AuthCard, AuthLinks } from './AuthCard'
+import { AuthCard } from './AuthCard'
 import { linkClass } from './styles'
 
 export function CheckEmail() {
@@ -20,39 +21,44 @@ export function CheckEmail() {
   const resend = async () => {
     setBusy(true)
     setResult(null)
-    const { error } = await supabase.auth.resend({
-      type: 'signup',
-      email,
-      options: { emailRedirectTo: redirectUrl('/pro') },
-    })
-    setBusy(false)
-    setResult(error ? { kind: 'error', text: authErrorMessage(error, t) } : { kind: 'success', text: t.auth.resent })
+    try {
+      await resendConfirmation(email, redirectUrl('/pro'))
+      setResult({ kind: 'success', text: t.auth.resent })
+    } catch (e) {
+      setResult({ kind: 'error', text: authErrorMessage(e, t) })
+    } finally {
+      setBusy(false)
+    }
   }
 
   return (
-    <AuthCard title={t.auth.checkEmailTitle}>
+    <AuthCard
+      title={t.auth.checkEmailTitle}
+      footer={
+        <Link to="/login" className={linkClass}>
+          {t.auth.login}
+        </Link>
+      }
+    >
       <div className="flex items-start gap-3">
-        <MailCheck size={24} aria-hidden="true" className="mt-0.5 shrink-0 text-accent" />
+        <span className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-teal-soft text-teal-dark">
+          <MailCheck size={24} aria-hidden="true" />
+        </span>
         <div className="flex flex-col gap-2">
           {email && (
             <p>
-              <Template text={t.auth.checkEmailText} values={{ email: <Ltr className="font-medium">{email}</Ltr> }} />
+              <Template text={t.auth.checkEmailText} values={{ email: <Ltr className="font-semibold">{email}</Ltr> }} />
             </p>
           )}
-          <p className="text-sm text-fg-muted">{t.auth.checkEmailHelp}</p>
+          <p className="text-sm text-slate">{t.auth.checkEmailHelp}</p>
         </div>
       </div>
       {result && <Alert kind={result.kind}>{result.text}</Alert>}
       {email && (
-        <Button variant="secondary" onClick={resend} loading={busy} loadingLabel={t.auth.resending}>
-          {t.auth.resend}
+        <Button variant="soft" fullWidth onClick={resend} loading={busy}>
+          {busy ? t.auth.resending : t.auth.resend}
         </Button>
       )}
-      <AuthLinks>
-        <Link to="/login" className={linkClass}>
-          {t.auth.login}
-        </Link>
-      </AuthLinks>
     </AuthCard>
   )
 }

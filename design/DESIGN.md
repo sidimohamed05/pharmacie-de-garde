@@ -43,3 +43,14 @@ Source of truth for the v2 UI (web + Flutter). Mockups: `mockups/*.dc.html` (HTM
 2. Medicine — search result + reserve
 3. Camera — prescription scan (photo deleted after read; human verification note)
 4. Tracking — reservation status
+5. Map — day map (`Map.dc.html`; colors switch with the `night` prop)
+6. MapNight — same map, night palette (imports Map with night=true): navy land, glowing pins
+7. ProLogin — pharmacist sign-in (navy hero, floating form, lime submit, «الدخول بالوجه»)
+8. ProHome — pharmacist dashboard (status in header + check-out, new-reservation lime card on top, 3 stats, quick actions, bottom nav with centre face check-in FAB)
+
+## Map pins
+- Nearest open: big lime pin, navy border, pulsing ring (respect prefers-reduced-motion)
+- Open: teal pin with white cross
+- Closed: small grey pin
+- User: blue dot with halo
+- Note: `<img src="/_blob/...">` in mockups = logo-mark.svg

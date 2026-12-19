@@ -4,7 +4,7 @@ import { Alert, Button } from '../components/Form'
 import { Ltr, Num } from '../components/Numbers'
 import { Plural, Template } from '../components/Template'
 import { useI18n } from '../i18n/context'
-import { supabase } from '../lib/supabase'
+import { bulkImportStock, DataError } from '../data'
 import { proErrorMessage } from './errors'
 import {
   buildPreview,
@@ -188,23 +188,28 @@ export function StockImport({
     if (rows.length === 0) return
     setSaving(true)
     setSaveError(null)
-    const { data, error } = await supabase.rpc('bulk_import_stock', {
-      p_pharmacy_id: pharmacyId,
-      p_mode: mode,
-      p_rows: rows.map((r) => ({ name: r.name, dci: r.dci, form: r.form, barcode: r.barcode, quantity: r.quantity })),
-    })
-    if (error) {
+    let imported: number
+    try {
+      imported = (
+        await bulkImportStock(
+          pharmacyId,
+          mode,
+          rows.map((r) => ({ name: r.name, dci: r.dci, form: r.form, barcode: r.barcode, quantity: r.quantity })),
+        )
+      ).imported
+    } catch (error) {
       setSaving(false)
       const message = proErrorMessage(error, t)
       // The server names the failing row ("row 3" = 3rd row sent) → line in the file.
-      const index = Number((error.details ?? '').match(/^row (\d+)$/)?.[1])
+      const details = error instanceof DataError ? error.details : null
+      const index = Number((details ?? '').match(/^row (\d+)$/)?.[1])
       const line = rows[index - 1]?.line
       setSaveError({ message, line })
       return
     }
     await onImported()
     setSaving(false)
-    setDone({ imported: (data as { imported: number }).imported, errors: counts.error })
+    setDone({ imported, errors: counts.error })
     reset()
   }
 

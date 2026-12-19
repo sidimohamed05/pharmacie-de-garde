@@ -1,4 +1,4 @@
-import { CircleCheck, CircleX, LoaderCircle, LocateFixed, TriangleAlert } from 'lucide-react'
+import { CircleCheck, CircleX, LoaderCircle, LocateFixed, ScanFace, TriangleAlert } from 'lucide-react'
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { useAuth } from '../../auth/context'
@@ -10,8 +10,9 @@ import { FaceDebugPanel } from '../../face/FaceDebugPanel'
 import { useFaceSession } from '../../face/useFaceSession'
 import { useI18n } from '../../i18n/context'
 import { distanceMeters, type LatLng } from '../../lib/geo'
-import { supabase } from '../../lib/supabase'
+import { clock } from '../../data'
 import { proErrorMessage } from '../../pro/errors'
+import { ProPage } from '../../pro/ProPage'
 import { useMembership, type Membership } from '../../pro/membership'
 import { fetchFaceStatus, fetchOpenShift, getPosition, type ClockResult, type PositionResult, type FaceStatus, type OpenShift } from '../../pro/presence'
 
@@ -174,16 +175,13 @@ function Flow({ membership, userId }: { membership: Membership; userId: string }
 
   const send = async (embedding: number[], pos: LatLng | null) => {
     setStage({ kind: 'sending' })
-    const { data, error } = await supabase.rpc(action === 'in' ? 'check_in' : 'check_out', {
-      p_embedding: embedding,
-      p_lat: pos?.lat ?? null,
-      p_lng: pos?.lng ?? null,
-    })
-    if (error) {
+    let result: ClockResult
+    try {
+      result = await clock(action, embedding, pos)
+    } catch (error) {
       setStage({ kind: 'error', message: proErrorMessage(error, t) })
       return
     }
-    const result = data as ClockResult & { check_in_at?: string; check_out_at?: string }
     setStage({ kind: 'result', result, at: result.check_in_at ?? result.check_out_at })
   }
 
@@ -202,7 +200,7 @@ function Flow({ membership, userId }: { membership: Membership; userId: string }
 
   return (
     <>
-      <h1 className="text-xl font-semibold">{action === 'in' ? t.presence.checkIn : t.presence.checkOut}</h1>
+      <h2 className="text-xl">{action === 'in' ? t.presence.checkIn : t.presence.checkOut}</h2>
       {pharmacy.demo_mode && (
         <p className="inline-flex items-center gap-2 text-sm text-warning">
           <TriangleAlert size={16} aria-hidden="true" />
@@ -252,7 +250,7 @@ export default function ClockPage() {
   const { membership, loading } = useMembership()
 
   return (
-    <main className="mx-auto flex max-w-xl flex-col gap-4 px-4 py-6">
+    <ProPage title={t.presence.cardTitle} icon={ScanFace} width="narrow">
       {loading || !user ? (
         <p className="inline-flex items-center gap-2 text-fg-muted">
           <LoaderCircle size={18} aria-hidden="true" className="motion-safe:animate-spin" />
@@ -268,6 +266,6 @@ export default function ClockPage() {
       ) : (
         <Flow membership={membership} userId={user.id} />
       )}
-    </main>
+    </ProPage>
   )
 }

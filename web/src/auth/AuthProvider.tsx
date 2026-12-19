@@ -1,6 +1,6 @@
-import type { Session } from '@supabase/supabase-js'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { supabase, supabaseConfigError } from '../lib/supabase'
+import { getAuthSession, onAuthChange, type AuthSession } from '../data'
+import { supabaseConfigError } from '../lib/supabase'
 import { AuthContext } from './context'
 
 /** supabase-js clears the tokens from an email link but leaves a bare "#" (e.g. /pro#). */
@@ -11,20 +11,19 @@ function removeEmptyHash() {
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [session, setSession] = useState<Session | null>(null)
+  const [session, setSession] = useState<AuthSession | null>(null)
   const [loading, setLoading] = useState(!supabaseConfigError)
 
   useEffect(() => {
     if (supabaseConfigError) return
     // getSession() waits for the client to read tokens from an email link in the URL.
-    supabase.auth.getSession().then(({ data }) => {
+    void getAuthSession().then((current) => {
       removeEmptyHash()
-      setSession(data.session)
+      setSession(current)
       setLoading(false)
     })
     // Keep this callback synchronous: calling Supabase inside it can deadlock.
-    const { data } = supabase.auth.onAuthStateChange((_event, next) => setSession(next))
-    return () => data.subscription.unsubscribe()
+    return onAuthChange(setSession)
   }, [])
 
   // A citizen who reserved has an anonymous session (same storage). It is not a pharmacist

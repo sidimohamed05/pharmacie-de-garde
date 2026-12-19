@@ -1,5 +1,6 @@
 import type { LucideIcon } from 'lucide-react'
 import { Link } from 'react-router'
+import { Num } from '../Numbers'
 
 export type BottomNavItem = {
   key: string
@@ -9,6 +10,10 @@ export type BottomNavItem = {
   to?: string
   /** Not available yet: dimmed, not clickable, with a « soon » mark. */
   soon?: boolean
+  /** Lime counter (e.g. requests waiting); hidden at 0. */
+  badge?: number
+  /** Accessible text for the counter, e.g. « 2 waiting ». */
+  badgeLabel?: string
 }
 export type BottomNavAction = { label: string; icon: LucideIcon; to?: string; onClick?: () => void }
 
@@ -42,10 +47,18 @@ function Item({ item, active, soonLabel }: { item: BottomNavItem; active: boolea
     <Link
       to={item.to}
       aria-current={active ? 'page' : undefined}
-      className={`flex h-14 w-14 flex-col items-center justify-center gap-0.5 rounded-control text-[11px] focus-visible:outline-2 focus-visible:outline-lime ${active ? 'font-semibold text-lime' : 'font-medium text-on-navy-muted hover:text-white'}`}
+      className={`relative flex h-14 w-14 flex-col items-center justify-center gap-0.5 rounded-control text-[11px] focus-visible:outline-2 focus-visible:outline-lime ${active ? 'font-semibold text-lime' : 'font-medium text-on-navy-muted hover:text-white'}`}
     >
       <Icon size={22} strokeWidth={2} aria-hidden="true" />
       {item.label}
+      {item.badge ? (
+        <span className="absolute -top-1 end-1.5 flex h-4.5 min-w-4.5 items-center justify-center rounded-full bg-lime px-1 text-[11px] font-extrabold text-navy">
+          <span aria-hidden="true">
+            <Num value={item.badge} />
+          </span>
+          {item.badgeLabel && <span className="sr-only">{item.badgeLabel}</span>}
+        </span>
+      ) : null}
     </Link>
   )
 }

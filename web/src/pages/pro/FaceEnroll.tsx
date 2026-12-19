@@ -6,8 +6,9 @@ import { FaceCamera } from '../../face/FaceCamera'
 import { FaceDebugPanel } from '../../face/FaceDebugPanel'
 import { useFaceSession } from '../../face/useFaceSession'
 import { useI18n } from '../../i18n/context'
-import { supabase } from '../../lib/supabase'
+import { deleteMyFace, enrollFace } from '../../data'
 import { proErrorMessage } from '../../pro/errors'
+import { ProPage } from '../../pro/ProPage'
 import { fetchFaceStatus, type FaceStatus } from '../../pro/presence'
 
 type Step = 'status' | 'consent' | 'camera' | 'saving' | 'saved'
@@ -72,8 +73,9 @@ export default function FaceEnroll() {
     async (embeddings: number[][]) => {
       setStep('saving')
       setError(null)
-      const { error } = await supabase.rpc('enroll_face', { p_embeddings: embeddings, p_consent: true })
-      if (error) {
+      try {
+        await enrollFace(embeddings)
+      } catch (error) {
         setError(proErrorMessage(error, t))
         setStep('consent')
         return
@@ -88,12 +90,14 @@ export default function FaceEnroll() {
     if (!window.confirm(t.presence.deleteConfirm)) return
     setDeleting(true)
     setError(null)
-    const { error } = await supabase.rpc('delete_my_face')
-    setDeleting(false)
-    if (error) {
+    try {
+      await deleteMyFace()
+    } catch (error) {
+      setDeleting(false)
       setError(proErrorMessage(error, t))
       return
     }
+    setDeleting(false)
     setDeleted(true)
     setStatus(await fetchFaceStatus())
     setConsent(false)
@@ -101,14 +105,7 @@ export default function FaceEnroll() {
   }
 
   return (
-    <main className="mx-auto flex max-w-xl flex-col gap-4 px-4 py-6">
-      <Link to="/pro" className={`self-start ${linkClass}`}>
-        {t.presence.backToDashboard}
-      </Link>
-      <h1 className="inline-flex items-center gap-2 text-xl font-semibold">
-        <ScanFace size={22} aria-hidden="true" className="text-primary" />
-        {t.presence.enrollTitle}
-      </h1>
+    <ProPage title={t.presence.enrollTitle} icon={ScanFace} back="/pro/settings" width="narrow">
       {error && <Alert kind="error">{error}</Alert>}
       {deleted && step === 'consent' && <Alert kind="success">{t.presence.deleted}</Alert>}
 
@@ -194,6 +191,6 @@ export default function FaceEnroll() {
           </div>
         </section>
       )}
-    </main>
+    </ProPage>
   )
 }

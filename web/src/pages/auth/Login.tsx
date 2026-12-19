@@ -2,12 +2,14 @@ import { useState, type FormEvent } from 'react'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router'
 import { useAuth } from '../../auth/context'
 import { authErrorMessage } from '../../auth/errors'
-import { Alert, Button, PasswordField, TextField } from '../../components/Form'
+import { Alert, PasswordField, TextField } from '../../components/Form'
+import { Button } from '../../components/ui/Button'
+import { DataError, signIn } from '../../data'
 import { useI18n } from '../../i18n/context'
-import { supabase } from '../../lib/supabase'
-import { AuthCard, AuthLinks } from './AuthCard'
+import { AuthCard } from './AuthCard'
 import { linkClass } from './styles'
 
+// No « sign in with your face » button: the face is only checked for clocking in (1:1, once signed in).
 export function Login() {
   const { t } = useI18n()
   const { session, loading: authLoading } = useAuth()
@@ -26,18 +28,30 @@ export function Login() {
     event.preventDefault()
     setBusy(true)
     setError(null)
-    const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password })
-    setBusy(false)
-    if (error) {
-      setError({ message: authErrorMessage(error, t), unconfirmed: error.code === 'email_not_confirmed' })
-      return
+    try {
+      await signIn(email.trim(), password)
+      navigate(from, { replace: true })
+    } catch (e) {
+      const code = e instanceof DataError ? (e.cause as { code?: string } | null)?.code : undefined
+      setError({ message: authErrorMessage(e, t), unconfirmed: code === 'email_not_confirmed' })
+      setBusy(false)
     }
-    navigate(from, { replace: true })
   }
 
   return (
-    <AuthCard title={t.auth.loginTitle}>
-      <form onSubmit={submit} className="flex flex-col gap-4" noValidate={false}>
+    <AuthCard
+      title={t.proAuth.loginHero}
+      accent={t.proAuth.loginAccent}
+      footer={
+        <p>
+          {t.proAuth.newPharmacy}{' '}
+          <Link to="/signup" className={linkClass}>
+            {t.auth.createAccount}
+          </Link>
+        </p>
+      }
+    >
+      <form onSubmit={submit} className="flex flex-col gap-3.5" aria-label={t.auth.loginTitle}>
         {error && (
           <Alert kind="error">
             {error.message}
@@ -51,37 +65,17 @@ export function Login() {
             )}
           </Alert>
         )}
-        <TextField
-          label={t.auth.email}
-          type="email"
-          dir="ltr"
-          autoComplete="email"
-          required
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-        />
-        <PasswordField
-          label={t.auth.password}
-          autoComplete="current-password"
-          required
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-        />
-        <Button type="submit" loading={busy} loadingLabel={t.auth.loggingIn}>
-          {t.auth.loginSubmit}
+        <TextField label={t.auth.email} type="email" dir="ltr" autoComplete="email" placeholder="name@example.com" required value={email} onChange={(e) => setEmail(e.target.value)} />
+        <div className="flex flex-col gap-1">
+          <PasswordField label={t.auth.password} autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
+          <Link to="/forgot-password" state={{ email: email.trim() }} className={`self-end text-xs ${linkClass}`}>
+            {t.auth.forgotLink}
+          </Link>
+        </div>
+        <Button type="submit" size="lg" fullWidth loading={busy}>
+          {busy ? t.auth.loggingIn : t.auth.loginSubmit}
         </Button>
       </form>
-      <AuthLinks>
-        <Link to="/forgot-password" state={{ email: email.trim() }} className={linkClass}>
-          {t.auth.forgotLink}
-        </Link>
-        <p>
-          {t.auth.noAccount}{' '}
-          <Link to="/signup" className={linkClass}>
-            {t.auth.createAccount}
-          </Link>
-        </p>
-      </AuthLinks>
     </AuthCard>
   )
 }

@@ -5,34 +5,33 @@ import { Num } from '../components/Numbers'
 import { Plural } from '../components/Template'
 import { useI18n } from '../i18n/context'
 import { matchesQuery } from '../lib/search'
-import { supabase } from '../lib/supabase'
+import {
+  addMedicine,
+  adjustStock,
+  getCatalogWithBarcodes,
+  getStock,
+  removeFromStock,
+  setStock as setStockQuantity,
+  subscribeStock,
+  type CatalogMedicine,
+  type StockItem,
+} from '../data'
+import { settle } from '../lib/settle'
 import { proErrorMessage } from './errors'
 import { StockImport } from './StockImport'
+import { LOW_STOCK_THRESHOLD } from './stockLevels'
 
 /** At or below this quantity a medicine is shown as "low". */
-export const LOW_STOCK_THRESHOLD = 5
+export { LOW_STOCK_THRESHOLD } from './stockLevels'
 const MAX_QUANTITY = 100000
 
-type Medicine = { id: string; name: string; dci: string | null; form: string | null; barcode: string | null }
-type StockItem = { medicine_id: string; quantity: number; medicine: Medicine }
+type Medicine = CatalogMedicine
 export type StockFilter = 'all' | 'low' | 'out'
 type Filter = StockFilter
 
-async function fetchStock(pharmacyId: string): Promise<StockItem[]> {
-  const { data, error } = await supabase
-    .from('inventory')
-    .select('medicine_id, quantity, medicine:medicines(id, name, dci, form, barcode)')
-    .eq('pharmacy_id', pharmacyId)
-  if (error) console.error('[stock]', error)
-  const list = (data as StockItem[] | null) ?? []
-  return list.sort((a, b) => a.medicine.name.localeCompare(b.medicine.name) || (a.medicine.form ?? '').localeCompare(b.medicine.form ?? ''))
-}
-
-async function fetchCatalog(): Promise<Medicine[]> {
-  const { data, error } = await supabase.from('medicines').select('id, name, dci, form, barcode').order('name').limit(2000)
-  if (error) console.error('[catalog]', error)
-  return (data as Medicine[] | null) ?? []
-}
+// Errors are logged by the data layer; the list stays as it was (empty on first load).
+const fetchStock = (pharmacyId: string): Promise<StockItem[]> => getStock(pharmacyId).catch(() => [])
+const fetchCatalog = (): Promise<Medicine[]> => getCatalogWithBarcodes().catch(() => [])
 
 function matches(m: Medicine, query: string): boolean {
   return matchesQuery(query, [m.name, m.dci, m.form, m.barcode])
@@ -350,21 +349,14 @@ export function StockPanel({
     // Changes by another device (or a sale) appear live. A file import sends one event
     // per row: reload once when they stop arriving.
     let timer: ReturnType<typeof setTimeout> | undefined
-    const channel = supabase
-      .channel(`stock-${pharmacyId}`)
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'inventory', filter: `pharmacy_id=eq.${pharmacyId}` },
-        () => {
-          clearTimeout(timer)
-          timer = setTimeout(() => void fetchStock(pharmacyId).then(apply), 400)
-        },
-      )
-      .subscribe()
+    const unsubscribe = subscribeStock(pharmacyId, () => {
+      clearTimeout(timer)
+      timer = setTimeout(() => void fetchStock(pharmacyId).then(apply), 400)
+    })
     return () => {
       active = false
       clearTimeout(timer)
-      void supabase.removeChannel(channel)
+      unsubscribe()
     }
   }, [pharmacyId])
 
@@ -384,7 +376,7 @@ export function StockPanel({
   const setQuantityLocally = (medicineId: string, quantity: number) =>
     setItems((list) => list?.map((i) => (i.medicine_id === medicineId ? { ...i, quantity } : i)) ?? null)
 
-  const run = async <T,>(id: string, call: () => PromiseLike<{ data: unknown; error: unknown }>): Promise<T | undefined> => {
+  const run = async <T,>(id: string, call: () => Promise<{ data: unknown; error: unknown }>): Promise<T | undefined> => {
     setBusyId(id)
     setError(null)
     setNotice(null)
@@ -399,31 +391,23 @@ export function StockPanel({
   }
 
   const adjust = async (medicineId: string, delta: number) => {
-    const q = await run<number>(medicineId, () =>
-      supabase.rpc('adjust_stock', { p_pharmacy_id: pharmacyId, p_medicine_id: medicineId, p_delta: delta }),
-    )
+    const q = await run<number>(medicineId, () => settle(adjustStock(pharmacyId, medicineId, delta)))
     if (typeof q === 'number') setQuantityLocally(medicineId, q)
   }
 
   const setStock = async (medicineId: string, quantity: number) => {
-    const q = await run<number>(medicineId, () =>
-      supabase.rpc('set_stock', { p_pharmacy_id: pharmacyId, p_medicine_id: medicineId, p_quantity: quantity }),
-    )
+    const q = await run<number>(medicineId, () => settle(setStockQuantity(pharmacyId, medicineId, quantity)))
     if (typeof q === 'number') setQuantityLocally(medicineId, q)
   }
 
   const remove = async (item: StockItem) => {
     if (!window.confirm(t.pro.stock.removeConfirm.replace('{name}', item.medicine.name))) return
-    const res = await run<null>(item.medicine_id, () =>
-      supabase.rpc('remove_from_stock', { p_pharmacy_id: pharmacyId, p_medicine_id: item.medicine_id }),
-    )
+    const res = await run<null>(item.medicine_id, () => settle(removeFromStock(pharmacyId, item.medicine_id).then(() => null)))
     if (res !== undefined) setItems((list) => list?.filter((i) => i.medicine_id !== item.medicine_id) ?? null)
   }
 
   const addFromCatalog = async (medicineId: string, quantity: number) => {
-    const res = await run<number>('add', () =>
-      supabase.rpc('set_stock', { p_pharmacy_id: pharmacyId, p_medicine_id: medicineId, p_quantity: quantity }),
-    )
+    const res = await run<number>('add', () => settle(setStockQuantity(pharmacyId, medicineId, quantity)))
     if (res === undefined) return false
     const m = catalog.find((c) => c.id === medicineId)
     if (m) setNotice(t.pro.stock.addedNotice.replace('{name}', m.name))
@@ -432,16 +416,7 @@ export function StockPanel({
   }
 
   const createMedicine = async (input: { name: string; dci: string; form: string; barcode: string; quantity: number }) => {
-    const res = await run<{ id: string; name: string }>('add', () =>
-      supabase.rpc('add_medicine', {
-        p_pharmacy_id: pharmacyId,
-        p_name: input.name,
-        p_dci: input.dci,
-        p_form: input.form,
-        p_barcode: input.barcode,
-        p_quantity: input.quantity,
-      }),
-    )
+    const res = await run<{ id: string; name: string }>('add', () => settle(addMedicine(pharmacyId, input)))
     if (res === undefined) return false
     setNotice(t.pro.stock.addedNotice.replace('{name}', res.name))
     setNewName(null)

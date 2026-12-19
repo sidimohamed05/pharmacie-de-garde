@@ -4,7 +4,7 @@ import { Alert, Button, TextField } from '../components/Form'
 import { Template } from '../components/Template'
 import { Num } from '../components/Numbers'
 import { useI18n } from '../i18n/context'
-import { supabase } from '../lib/supabase'
+import { setPharmacySettings } from '../data'
 import { proErrorMessage } from './errors'
 import type { Membership } from './membership'
 
@@ -29,16 +29,14 @@ export function SettingsPanel({ membership, onSaved }: { membership: Membership;
     setBusy(true)
     setError(null)
     setSaved(false)
-    const { error } = await supabase.rpc('set_pharmacy_settings', {
-      p_pharmacy_id: membership.pharmacy_id,
-      p_checkin_radius_m: value,
-      p_demo_mode: demo,
-    })
-    setBusy(false)
-    if (error) {
+    try {
+      await setPharmacySettings(membership.pharmacy_id, value, demo)
+    } catch (error) {
+      setBusy(false)
       setError(proErrorMessage(error, t))
       return
     }
+    setBusy(false)
     setSaved(true)
     onSaved()
   }

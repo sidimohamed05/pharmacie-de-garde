@@ -1,374 +1,418 @@
+import { useEffect, useState, type ReactNode } from 'react'
 import {
-  BellRing,
-  BriefcaseMedical,
-  CalendarCheck,
-  ClipboardCheck,
+  Bell,
+  Check,
   Clock,
   KeyRound,
   LoaderCircle,
+  LogIn,
   LogOut,
   Package,
+  Phone as PhoneIcon,
+  ScanBarcode,
+  ScanFace,
   Settings,
   Store,
-  Users,
-  X,
+  TriangleAlert,
   type LucideIcon,
 } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router'
+import { Link, Navigate, useSearchParams } from 'react-router'
 import { useAuth } from '../../auth/context'
-import { Alert, Button } from '../../components/Form'
-import { Phone } from '../../components/Numbers'
-import { Template } from '../../components/Template'
+import { MinutesLeft } from '../../citizen/reserve/MinutesLeft'
+import { Alert } from '../../components/Form'
+import { Num, TimeOfDay } from '../../components/Numbers'
+import { Plural, Template } from '../../components/Template'
+import { Button } from '../../components/ui/Button'
+import { acceptReservation, cancelJoinRequest, getMyFullName, getPharmacyStatus, reservationStatusAt, subscribePharmacyStatus, type Reservation } from '../../data'
+import { useLiveQuery } from '../../hooks/useLiveQuery'
 import { useI18n } from '../../i18n/context'
-import { isQuartier } from '../../lib/quartiers'
-import { supabase } from '../../lib/supabase'
+import { telUrl } from '../../lib/links'
+import { reservationErrorMessage } from '../../lib/reservationErrors'
 import { proErrorMessage } from '../../pro/errors'
-import { JoinCodeCard } from '../../pro/JoinCodeCard'
-import { MembersPanel } from '../../pro/MembersPanel'
-import { StockPanel, type StockFilter } from '../../pro/StockPanel'
-import { SettingsPanel } from '../../pro/SettingsPanel'
-import { PharmacyDetailsPanel } from '../../pro/PharmacyDetailsPanel'
-import { QuickActions, SummaryTiles } from '../../pro/DashboardTop'
-import { AttendancePanel } from '../../pro/AttendancePanel'
 import { useMembership, type Membership } from '../../pro/membership'
-import { useReservationRequests, type ReservationRequests } from '../../pro/requests'
-import { RequestsPanel } from '../../pro/RequestsPanel'
-import { Num } from '../../components/Numbers'
+import { ProPage } from '../../pro/ProPage'
+import { RejectForm, RequestsPanel, type Feedback } from '../../pro/RequestsPanel'
+import { useRequests } from '../../pro/shell'
+import { useMyPresence, usePresentCount, useStockAlerts } from '../../pro/summary'
 
 function useDisplayName(): string {
   const { user } = useAuth()
   const [fullName, setFullName] = useState<string | null>(null)
   useEffect(() => {
     if (!user) return
-    supabase
-      .from('profiles')
-      .select('full_name')
-      .eq('id', user.id)
-      .maybeSingle()
-      .then(({ data }) => setFullName(data?.full_name ?? null))
+    getMyFullName(user.id)
+      .then(setFullName)
+      .catch(() => undefined) // logged by the data layer; the email is shown instead
   }, [user])
   return fullName ?? (user?.user_metadata?.full_name as string | undefined) ?? user?.email ?? ''
 }
 
-function SignOutButton() {
-  const { t } = useI18n()
-  const navigate = useNavigate()
-  const [busy, setBusy] = useState(false)
-  return (
-    <Button
-      variant="secondary"
-      loading={busy}
-      loadingLabel={t.pro.signingOut}
-      onClick={async () => {
-        setBusy(true)
-        await supabase.auth.signOut()
-        navigate('/login', { replace: true })
-      }}
-    >
-      <LogOut size={18} aria-hidden="true" />
-      {t.pro.signOut}
-    </Button>
-  )
-}
+// ---------------------------------------------------------------------------- no pharmacy yet
 
 function ChoiceCard({ to, icon: Icon, title, text }: { to: string; icon: LucideIcon; title: string; text: string }) {
   return (
     <Link
       to={to}
-      className="flex items-start gap-4 rounded-lg border border-line bg-surface p-5 hover:border-accent hover:bg-accent-soft focus-visible:outline-2 focus-visible:outline-primary"
+      className="flex items-start gap-4 rounded-card bg-white p-5 shadow-float hover:ring-2 hover:ring-teal focus-visible:outline-3 focus-visible:outline-teal"
     >
-      <span className="flex size-11 shrink-0 items-center justify-center rounded-md border border-line bg-accent-soft">
-        <Icon size={22} aria-hidden="true" className="text-primary" />
+      <span className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-lime text-navy">
+        <Icon size={24} aria-hidden="true" />
       </span>
       <span className="flex flex-col gap-1">
-        <span className="text-lg font-semibold">{title}</span>
-        <span className="text-fg-muted">{text}</span>
+        <span className="font-display text-lg font-extrabold">{title}</span>
+        <span className="text-sm text-slate">{text}</span>
       </span>
     </Link>
   )
 }
 
-function Onboarding() {
+function Onboarding({ name }: { name: string }) {
   const { t } = useI18n()
   return (
-    <>
-      <p className="text-fg-muted">{t.pro.onboardingText}</p>
+    <ProPage title={<Template text={t.pro.hello} values={{ name: <bdi>{name}</bdi> }} />} subtitle={t.pro.onboardingText} back={null} width="narrow">
       <div className="grid gap-3 md:grid-cols-2">
         <ChoiceCard to="/pro/create" icon={Store} title={t.pro.ownerCardTitle} text={t.pro.ownerCardText} />
         <ChoiceCard to="/pro/join" icon={KeyRound} title={t.pro.workerCardTitle} text={t.pro.workerCardText} />
       </div>
-    </>
+      <SignOutLink />
+    </ProPage>
   )
 }
 
-function Pending({ membership, onCancelled }: { membership: Membership; onCancelled: () => void }) {
+function SignOutLink() {
+  const { t } = useI18n()
+  return (
+    <Link to="/pro/settings" className="self-center text-sm font-semibold text-teal-dark hover:underline">
+      {t.proNav.settings}
+    </Link>
+  )
+}
+
+function Pending({ membership, name }: { membership: Membership; name: string }) {
   const { t } = useI18n()
   const { user } = useAuth()
+  const { refresh } = useMembership()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   const cancel = async () => {
     setBusy(true)
     setError(null)
-    // RLS lets a worker delete their own membership row.
-    const { error } = await supabase
-      .from('pharmacy_members')
-      .delete()
-      .eq('pharmacy_id', membership.pharmacy_id)
-      .eq('user_id', user!.id)
-    setBusy(false)
-    if (error) setError(proErrorMessage(error, t))
-    else onCancelled()
+    try {
+      await cancelJoinRequest(membership.pharmacy_id, user!.id)
+      await refresh()
+    } catch (e) {
+      setError(proErrorMessage(e, t))
+      setBusy(false)
+    }
   }
 
   return (
-    <section className="flex flex-col gap-4 rounded-lg border border-line bg-surface p-5">
-      <h2 className="inline-flex items-center gap-2 text-lg font-semibold text-warning">
-        <Clock size={20} aria-hidden="true" />
-        {t.pro.pendingTitle}
-      </h2>
-      <p>
-        <Template text={t.pro.pendingText} values={{ name: <bdi className="font-medium">{membership.pharmacy.name}</bdi> }} />
-      </p>
-      <p className="inline-flex items-center gap-2 text-sm text-fg-muted">
-        <LoaderCircle size={16} aria-hidden="true" className="motion-safe:animate-spin" />
-        {t.common.loading}
-      </p>
-      {error && <Alert kind="error">{error}</Alert>}
-      <div>
-        <Button variant="secondary" onClick={cancel} loading={busy} loadingLabel={t.pro.cancelling}>
-          {t.pro.cancelRequest}
-        </Button>
-      </div>
-    </section>
-  )
-}
-
-type Tab = 'stock' | 'requests' | 'team' | 'attendance' | 'settings'
-type TabDef = { key: Tab; icon: LucideIcon }
-const OWNER_TABS: TabDef[] = [
-  { key: 'stock', icon: Package },
-  { key: 'requests', icon: CalendarCheck },
-  { key: 'team', icon: Users },
-  { key: 'attendance', icon: ClipboardCheck },
-  { key: 'settings', icon: Settings },
-]
-const WORKER_TABS: TabDef[] = [
-  { key: 'stock', icon: Package },
-  { key: 'requests', icon: CalendarCheck },
-]
-
-const STOCK_FILTERS: StockFilter[] = ['all', 'low', 'out']
-function isStockFilter(value: string | null): value is StockFilter {
-  return STOCK_FILTERS.some((f) => f === value)
-}
-
-function isTab(value: string | null, tabs: TabDef[]): value is Tab {
-  return tabs.some((tab) => tab.key === value)
-}
-
-function Tabs({ tabs, current, onChange, requestCount }: { tabs: TabDef[]; current: Tab; onChange: (tab: Tab) => void; requestCount: number }) {
-  const { t } = useI18n()
-  return (
-    // Baseline drawn as an inset line (not a border) so the selected underline can sit on it
-    // without overflowing: no vertical scrollbar, and the horizontal one stays hidden on small screens.
-    <div
-      role="tablist"
-      aria-label={t.pro.tabs.label}
-      className="flex gap-1 overflow-x-auto overflow-y-hidden shadow-[inset_0_-1px_0_var(--color-line)] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-    >
-      {tabs.map(({ key, icon: Icon }) => {
-        const selected = key === current
-        return (
-          <button
-            key={key}
-            id={`tab-${key}`}
-            type="button"
-            role="tab"
-            aria-selected={selected}
-            aria-controls={`panel-${key}`}
-            onClick={() => onChange(key)}
-            className={`inline-flex h-11 shrink-0 items-center gap-2 border-b-2 px-3 text-sm font-medium ${
-              selected ? 'border-accent text-fg' : 'border-transparent text-fg-muted hover:text-fg'
-            }`}
-          >
-            <Icon size={18} aria-hidden="true" className={selected ? 'text-primary' : undefined} />
-            {t.pro.tabs[key]}
-            {key === 'requests' && requestCount > 0 && (
-              <span className="min-w-5 rounded-full bg-closed px-1.5 text-center text-xs leading-5 font-semibold text-white">
-                <Num value={requestCount} />
-              </span>
-            )}
-          </button>
-        )
-      })}
-    </div>
-  )
-}
-
-/** One line under the greeting: pharmacy name, then role, quartier, phone. */
-function PharmacySummary({ membership }: { membership: Membership }) {
-  const { t } = useI18n()
-  const { pharmacy } = membership
-  return (
-    <section className="flex flex-col gap-1">
-      <h2 className="inline-flex items-center gap-2 font-semibold">
-        <BriefcaseMedical size={18} aria-hidden="true" className="shrink-0 text-primary" />
-        <bdi>{pharmacy.name}</bdi>
-      </h2>
-      <dl className="flex flex-wrap gap-x-5 gap-y-1 text-sm">
-        <div className="flex gap-2">
-          <dt className="text-fg-muted">{t.pro.yourRole}</dt>
-          <dd className="font-medium">{membership.role === 'owner' ? t.pro.roleOwner : t.pro.roleWorker}</dd>
-        </div>
-        {isQuartier(pharmacy.quartier) && (
-          <div className="flex gap-2">
-            <dt className="text-fg-muted">{t.pro.quartier}</dt>
-            <dd>{t.quartiers[pharmacy.quartier]}</dd>
-          </div>
-        )}
-        {pharmacy.phone && (
-          <div className="flex gap-2">
-            <dt className="text-fg-muted">{t.pro.phone}</dt>
-            <dd>
-              <Phone value={pharmacy.phone} />
-            </dd>
-          </div>
-        )}
-      </dl>
-    </section>
-  )
-}
-
-function TeamTab({ membership }: { membership: Membership }) {
-  const [code, setCode] = useState<string | null>(null)
-  useEffect(() => {
-    // join_code is hidden from table reads; the owner gets it through an RPC.
-    supabase.rpc('get_join_code', { p_pharmacy_id: membership.pharmacy_id }).then(({ data, error }) => {
-      if (error) console.error('[join-code]', error)
-      setCode((data as string | null) ?? null)
-    })
-  }, [membership.pharmacy_id])
-  return (
-    <>
-      {code && <JoinCodeCard code={code} pharmacyName={membership.pharmacy.name} />}
-      <MembersPanel pharmacyId={membership.pharmacy_id} />
-    </>
-  )
-}
-
-/** A request arrived while /pro was open: banner (besides the sound), until seen or hidden. */
-function NewRequestBanner({ requests, onView }: { requests: ReservationRequests; onView: () => void }) {
-  const { t } = useI18n()
-  const r = requests.alert
-  if (!r) return null
-  return (
-    <div role="alert" className="flex items-start gap-3 rounded-lg border-2 border-accent bg-accent-soft p-4">
-      <BellRing size={22} aria-hidden="true" className="mt-0.5 shrink-0 text-primary motion-safe:animate-bounce" />
-      <div className="min-w-0 flex-1">
-        <p className="font-semibold">{t.requests.newAlert}</p>
-        <p className="text-sm">
-          <Template text={t.requests.newAlertText} values={{ name: <bdi>{r.customer_name}</bdi>, medicine: <bdi dir="ltr">{r.medicine.name}</bdi> }} />
+    <ProPage title={<Template text={t.pro.hello} values={{ name: <bdi>{name}</bdi> }} />} back={null} width="narrow">
+      <section className="flex flex-col gap-4 rounded-card bg-white p-5 shadow-float">
+        <h2 className="flex items-center gap-2 text-lg text-warn-ink">
+          <Clock size={20} aria-hidden="true" />
+          {t.pro.pendingTitle}
+        </h2>
+        <p>
+          <Template text={t.pro.pendingText} values={{ name: <bdi className="font-semibold">{membership.pharmacy.name}</bdi> }} />
         </p>
-        <Button className="mt-2" onClick={onView}>
-          {t.requests.view}
-        </Button>
-      </div>
-      <button
-        type="button"
-        onClick={requests.dismissAlert}
-        aria-label={t.requests.dismiss}
-        title={t.requests.dismiss}
-        className="flex size-11 shrink-0 items-center justify-center rounded-md text-fg-muted hover:text-fg"
-      >
-        <X size={18} aria-hidden="true" />
-      </button>
-    </div>
-  )
-}
-
-function Dashboard({ membership, onChanged }: { membership: Membership; onChanged: () => void }) {
-  const [params, setParams] = useSearchParams()
-  const isOwner = membership.role === 'owner'
-  const tabs = isOwner ? OWNER_TABS : WORKER_TABS
-  const requested = params.get('tab')
-  const tab: Tab = isTab(requested, tabs) ? requested : 'stock'
-  const requests = useReservationRequests(membership.pharmacy_id)
-
-  const requestedFilter = params.get('filter')
-  const stockFilter: StockFilter = isStockFilter(requestedFilter) ? requestedFilter : 'all'
-  const tabsRef = useRef<HTMLDivElement>(null)
-
-  const choose = (next: Tab) => setParams(next === 'stock' ? {} : { tab: next }, { replace: true })
-  const chooseFilter = (next: StockFilter) => setParams(next === 'all' ? {} : { filter: next }, { replace: true })
-  const openStockAlerts = (next: 'low' | 'out') => {
-    chooseFilter(next)
-    tabsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-  }
-
-  const viewRequests = () => {
-    requests.dismissAlert()
-    choose('requests')
-    tabsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-  }
-
-  return (
-    <>
-      <PharmacySummary membership={membership} />
-      <NewRequestBanner requests={requests} onView={viewRequests} />
-      <SummaryTiles membership={membership} onStockAlerts={openStockAlerts} />
-      <QuickActions membership={membership} />
-      <div ref={tabsRef} className="scroll-mt-4">
-        <Tabs tabs={tabs} current={tab} onChange={choose} requestCount={requests.pendingCount} />
-      </div>
-      <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`} className="flex flex-col gap-4">
-        {tab === 'requests' && <RequestsPanel requests={requests} />}
-        {isOwner ? (
-          <>
-            {tab === 'stock' && <StockPanel pharmacyId={membership.pharmacy_id} canEdit filter={stockFilter} onFilterChange={chooseFilter} />}
-            {tab === 'team' && <TeamTab membership={membership} />}
-            {tab === 'attendance' && <AttendancePanel pharmacyId={membership.pharmacy_id} />}
-            {tab === 'settings' && (
-              <>
-                <PharmacyDetailsPanel membership={membership} onSaved={onChanged} />
-                <SettingsPanel membership={membership} onSaved={onChanged} />
-              </>
-            )}
-          </>
-        ) : (
-          tab === 'stock' && <StockPanel pharmacyId={membership.pharmacy_id} canEdit={false} />
-        )}
-      </div>
-    </>
-  )
-}
-
-export function ProHome() {
-  const { t } = useI18n()
-  const name = useDisplayName()
-  const { membership, loading, refresh } = useMembership()
-
-  return (
-    <main className="mx-auto flex max-w-3xl flex-col gap-4 px-4 py-8">
-      <h1 className="text-xl font-semibold">
-        <Template text={t.pro.hello} values={{ name: <bdi>{name}</bdi> }} />
-      </h1>
-      {loading ? (
-        <p className="inline-flex items-center gap-2 text-fg-muted">
-          <LoaderCircle size={18} aria-hidden="true" className="motion-safe:animate-spin" />
+        <p className="inline-flex items-center gap-2 text-sm text-slate">
+          <LoaderCircle size={16} aria-hidden="true" className="motion-safe:animate-spin" />
           {t.common.loading}
         </p>
-      ) : !membership ? (
-        <Onboarding />
-      ) : membership.status === 'pending' ? (
-        <Pending membership={membership} onCancelled={refresh} />
-      ) : (
-        <Dashboard membership={membership} onChanged={refresh} />
+        {error && <Alert kind="error">{error}</Alert>}
+        <Button variant="ghost" onClick={cancel} loading={busy} className="self-start">
+          {t.pro.cancelRequest}
+        </Button>
+      </section>
+      <SignOutLink />
+    </ProPage>
+  )
+}
+
+// ---------------------------------------------------------------------------- dashboard
+
+/** Navy header: pharmacy, open / closed live, my shift and the clock-in / out button. */
+function StatusHeader({ membership, name }: { membership: Membership; name: string }) {
+  const { t } = useI18n()
+  const { user } = useAuth()
+  const status = useLiveQuery(membership.pharmacy_id, () => getPharmacyStatus(membership.pharmacy_id), (cb) => subscribePharmacyStatus(membership.pharmacy_id, cb))
+  const me = useMyPresence(membership.pharmacy_id, user?.id)
+  const open = status.state === 'ok' ? Boolean(status.data?.is_open) : null
+  const shift = me?.shift ?? null
+  const enrolled = me?.face?.enrolled ?? false
+
+  let detail: ReactNode = null
+  if (shift) detail = <Template text={open ? t.proHome.sinceVisible : t.proHome.since} values={{ time: <TimeOfDay iso={shift.check_in_at} /> }} />
+  else if (me) detail = enrolled ? t.proHome.notIn : t.presence.enrollFirst
+  if (!shift && open === false && me) detail = enrolled ? t.proHome.closedHint : t.presence.enrollFirst
+
+  return (
+    <header className="relative overflow-hidden bg-navy px-5 pt-4.5 pb-18 text-white lg:rounded-b-[28px] lg:px-8 lg:pt-8">
+      <span aria-hidden="true" className="absolute -top-30 -left-20 size-60 rounded-full bg-teal opacity-30" />
+      <div className="relative flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          <p className="truncate text-xs text-on-navy-muted">
+            <Template text={t.pro.hello} values={{ name: <bdi>{name}</bdi> }} />
+          </p>
+          <h1 className="truncate font-display text-[22px] leading-tight font-extrabold lg:text-[28px]">
+            <bdi>{membership.pharmacy.name}</bdi>
+          </h1>
+        </div>
+        <Link
+          to="/pro/settings"
+          aria-label={t.proNav.settings}
+          title={t.proNav.settings}
+          className="flex size-11 shrink-0 items-center justify-center rounded-control border border-white/20 bg-white/8 text-white hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-lime lg:hidden"
+        >
+          <Settings size={20} aria-hidden="true" />
+        </Link>
+      </div>
+
+      <div className="relative mt-4.5 flex items-center justify-between gap-3 rounded-[20px] bg-white/10 px-3.5 py-3" aria-live="polite">
+        <div className="flex min-w-0 items-center gap-2.5">
+          {open === null ? (
+            <span aria-hidden="true" className="size-3 rounded-full bg-white/30" />
+          ) : open ? (
+            <span aria-hidden="true" className="size-3 shrink-0 rounded-full bg-lime shadow-[0_0_0_6px_rgba(227,243,74,.22)]" />
+          ) : (
+            <span aria-hidden="true" className="size-3 shrink-0 rounded-full border-2 border-on-navy-muted" />
+          )}
+          <div className="min-w-0">
+            <p className={`text-[15px] font-bold ${open ? 'text-lime' : 'text-white'}`}>
+              {open === null ? t.common.loading : open ? t.proHome.open : t.proHome.closed}
+            </p>
+            {detail && <p className="text-xs text-on-navy-muted">{detail}</p>}
+          </div>
+        </div>
+        {me &&
+          (!enrolled ? (
+            <Link to="/pro/face" className="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-[12px] bg-lime px-3.5 text-[13px] font-bold text-navy focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lime">
+              <ScanFace size={18} aria-hidden="true" />
+              {t.proHome.enroll}
+            </Link>
+          ) : shift ? (
+            <Link to="/pro/clock" className="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-[12px] bg-white px-3.5 text-[13px] font-bold text-navy focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lime">
+              <LogOut size={18} aria-hidden="true" />
+              {t.proHome.leave}
+            </Link>
+          ) : (
+            <Link to="/pro/clock" className="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-[12px] bg-lime px-3.5 text-[13px] font-bold text-navy focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lime">
+              <LogIn size={18} aria-hidden="true" />
+              {t.proHome.arrive}
+            </Link>
+          ))}
+      </div>
+      {membership.pharmacy.demo_mode && (
+        <p className="relative mt-3 flex items-start gap-2 text-xs text-on-navy-muted">
+          <TriangleAlert size={14} aria-hidden="true" className="mt-0.5 shrink-0 text-lime" />
+          {t.presence.demoActive}
+        </p>
       )}
-      <div className="border-t border-line pt-4">
-        <SignOutButton />
+    </header>
+  )
+}
+
+/** Lime card: the oldest request still waiting, answered right here. */
+function NewRequestCard({ r, waiting, now }: { r: Reservation; waiting: number; now: number }) {
+  const { t } = useI18n()
+  const { dismissAlert } = useRequests()
+  const [busy, setBusy] = useState(false)
+  const [rejecting, setRejecting] = useState(false)
+  const [feedback, setFeedback] = useState<Feedback>(null)
+
+  const accept = async () => {
+    setBusy(true)
+    setFeedback(null)
+    try {
+      await acceptReservation(r.id)
+      dismissAlert()
+    } catch (e) {
+      setFeedback({ kind: 'error', text: reservationErrorMessage(e, t) })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <section aria-label={t.requests.newAlert} className="rounded-[24px] bg-lime p-4 text-navy shadow-float">
+      <div className="flex items-center justify-between gap-2">
+        <p className="flex items-center gap-2 text-[13px] font-bold">
+          <Bell size={18} strokeWidth={2.2} aria-hidden="true" />
+          <Template text={t.proHome.newRequest} values={{ time: <TimeOfDay iso={r.created_at} /> }} />
+        </p>
+        <span className="rounded-full bg-navy px-2.5 py-1 text-xs font-bold text-lime">
+          <Plural n={waiting} forms={t.proHome.waiting} />
+        </span>
+      </div>
+      <p className="mt-2.5 font-display text-xl leading-tight font-extrabold">
+        <bdi dir="ltr">
+          {r.medicine.name} × <Num value={r.quantity} />
+        </bdi>
+      </p>
+      <p className="mt-0.5 text-[13px]">
+        <bdi>{r.customer_name}</bdi>
+        {r.expires_at && (
+          <>
+            {' · '}
+            <Template text={t.proHome.expiresIn} values={{ minutes: <MinutesLeft iso={r.expires_at} now={now} /> }} />
+          </>
+        )}
+      </p>
+      {r.note && (
+        <p className="mt-1 text-[13px]">
+          <bdi>{r.note}</bdi>
+        </p>
+      )}
+      {feedback && (
+        <p role="alert" className="mt-2 text-sm font-semibold text-danger">
+          {feedback.text}
+        </p>
+      )}
+      {rejecting ? (
+        <div className="mt-3">
+          <RejectForm
+            r={r}
+            onCancel={() => setRejecting(false)}
+            onDone={() => {
+              setRejecting(false)
+              dismissAlert()
+            }}
+          />
+        </div>
+      ) : (
+        <div className="mt-3 flex gap-2">
+          <button
+            type="button"
+            onClick={accept}
+            disabled={busy}
+            className="flex h-12 flex-1 items-center justify-center gap-1.5 rounded-control bg-navy text-[15px] font-bold text-white disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-navy"
+          >
+            {busy ? <LoaderCircle size={18} className="animate-spin" aria-hidden="true" /> : <Check size={18} strokeWidth={2.8} aria-hidden="true" className="text-lime" />}
+            {t.requests.accept}
+          </button>
+          <a
+            href={telUrl(r.customer_phone)}
+            aria-label={t.requests.call.replace('{name}', r.customer_name)}
+            title={t.requests.call.replace('{name}', r.customer_name)}
+            className="flex size-12 shrink-0 items-center justify-center rounded-control bg-navy/10 focus-visible:outline-2 focus-visible:outline-navy"
+          >
+            <PhoneIcon size={20} aria-hidden="true" />
+          </a>
+          <button
+            type="button"
+            onClick={() => setRejecting(true)}
+            className="h-12 shrink-0 rounded-control bg-navy/10 px-4 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-navy"
+          >
+            {t.requests.reject}
+          </button>
+        </div>
+      )}
+    </section>
+  )
+}
+
+function Stat({ value, label, tone = 'plain', to }: { value: number | null | undefined; label: string; tone?: 'plain' | 'warn'; to?: string }) {
+  const body = (
+    <>
+      <span className={`block font-display text-[26px] leading-tight font-extrabold ${tone === 'warn' ? 'text-warn-ink' : ''}`}>
+        {value === undefined ? <span className="inline-block h-7 w-8 animate-pulse rounded-md bg-mist" aria-hidden="true" /> : value === null ? '—' : <Num value={value} />}
+      </span>
+      <span className={`text-xs ${tone === 'warn' ? 'font-semibold text-warn-ink' : 'text-slate'}`}>{label}</span>
+    </>
+  )
+  const cls = `block rounded-[20px] p-3 ${tone === 'warn' ? 'bg-warn-soft' : 'bg-white'}`
+  return to ? (
+    <Link to={to} className={`${cls} hover:ring-2 hover:ring-teal focus-visible:outline-3 focus-visible:outline-teal`}>
+      {body}
+    </Link>
+  ) : (
+    <div className={cls}>{body}</div>
+  )
+}
+
+function Dashboard({ membership, name }: { membership: Membership; name: string }) {
+  const { t } = useI18n()
+  const requests = useRequests()
+  const owner = membership.role === 'owner'
+  const present = usePresentCount(membership.pharmacy_id)
+  const alerts = useStockAlerts(membership.pharmacy_id)
+  const alertCount = alerts ? alerts.low + alerts.out : alerts
+  const pending =
+    requests.list.state === 'ok' ? requests.list.data.filter((r) => reservationStatusAt(r, requests.now) === 'pending') : []
+  const oldest = pending[pending.length - 1] // the list is newest first
+
+  return (
+    <main>
+      <StatusHeader membership={membership} name={name} />
+      <div className="relative mx-auto -mt-12 grid max-w-6xl gap-4 px-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-6 lg:px-8">
+        <div className="flex min-w-0 flex-col gap-3">
+          {oldest && <NewRequestCard key={oldest.id} r={oldest} waiting={pending.length} now={requests.now} />}
+
+          <section aria-label={t.pro.summary.label} className="grid grid-cols-2 gap-2.5">
+            <Stat value={present} label={t.proHome.present} to={owner ? '/pro/attendance' : undefined} />
+            <Stat
+              value={alertCount}
+              label={t.proHome.lowStock}
+              tone={alertCount ? 'warn' : 'plain'}
+              to={alerts && alerts.low + alerts.out > 0 ? `/pro/stock?filter=${alerts.low > 0 ? 'low' : 'out'}` : '/pro/stock'}
+            />
+          </section>
+
+          <nav aria-label={t.proHome.shortcuts} className="grid grid-cols-2 gap-2.5">
+            <Link to="/pro/sell" className="flex flex-col gap-3 rounded-[22px] bg-navy p-4 text-white hover:bg-navy-deep focus-visible:outline-3 focus-visible:outline-teal">
+              <span className="flex size-11 items-center justify-center rounded-control bg-lime text-navy">
+                <ScanBarcode size={22} aria-hidden="true" />
+              </span>
+              <span className="text-[15px] font-bold">{t.proHome.sell}</span>
+            </Link>
+            <Link to="/pro/stock" className="flex flex-col gap-3 rounded-[22px] bg-white p-4 hover:ring-2 hover:ring-teal focus-visible:outline-3 focus-visible:outline-teal">
+              <span className="flex size-11 items-center justify-center rounded-control bg-teal-soft text-teal-dark">
+                <Package size={22} aria-hidden="true" />
+              </span>
+              <span className="text-[15px] font-bold">{t.proNav.stock}</span>
+            </Link>
+          </nav>
+        </div>
+
+        {/* Computer: the requests stay in view next to the dashboard. */}
+        <section aria-labelledby="home-requests" className="hidden min-w-0 flex-col gap-3 lg:flex">
+          <h2 id="home-requests" className="text-lg lg:text-white">
+            {t.proNav.requests}
+          </h2>
+          <RequestsPanel requests={requests} compact />
+        </section>
       </div>
     </main>
   )
+}
+
+/** Old links (/pro?tab=stock, ?filter=low…) → the pages that replaced the tabs. */
+function legacyTabPath(tab: string | null, filter: string | null): string | null {
+  if (tab === 'team' || tab === 'attendance' || tab === 'settings' || tab === 'requests') return `/pro/${tab}`
+  if (tab === 'stock' || filter) return `/pro/stock${filter ? `?filter=${filter}` : ''}`
+  return null
+}
+
+/** /pro — the pharmacist's home (design/mockups/ProHome.dc.html). */
+export function ProHome() {
+  const { t } = useI18n()
+  const name = useDisplayName()
+  const { membership, loading } = useMembership()
+  const [params] = useSearchParams()
+  const legacy = legacyTabPath(params.get('tab'), params.get('filter'))
+  if (legacy) return <Navigate to={legacy} replace />
+
+  if (loading) {
+    return (
+      <p className="flex items-center justify-center gap-2 p-10 text-slate">
+        <LoaderCircle size={18} aria-hidden="true" className="motion-safe:animate-spin" />
+        {t.common.loading}
+      </p>
+    )
+  }
+  if (!membership) return <Onboarding name={name} />
+  if (membership.status === 'pending') return <Pending membership={membership} name={name} />
+  return <Dashboard membership={membership} name={name} />
 }

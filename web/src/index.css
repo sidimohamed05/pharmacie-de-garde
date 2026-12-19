@@ -92,6 +92,39 @@
   --shadow-fab: 0 10px 24px rgba(22, 179, 163, 0.45);
 }
 
+/*
+ * Pharmacist side (v2.6): the panels written for v1 (stock, team, attendance, settings, sell,
+ * face, import) keep their markup; inside .pro-v2 their v1 tokens take the v2 values.
+ * Utilities read these variables, so colors, radii and fonts follow without touching the panels.
+ */
+.pro-v2 {
+  --color-bg: var(--color-mist);
+  --color-surface: #ffffff;
+  --color-line: var(--color-edge);
+  --color-fg: var(--color-navy);
+  --color-fg-muted: var(--color-slate);
+  --color-primary: var(--color-navy);
+  --color-accent: var(--color-teal);
+  --color-accent-soft: var(--color-teal-soft);
+  --color-open: var(--color-teal-dark);
+  --color-closed: var(--color-danger);
+  --color-warning: var(--color-warn-ink);
+  --radius-sm: 10px;
+  --radius-md: 14px;
+  --radius-lg: 22px;
+  font-family: var(--font-ui);
+}
+
+/* Unlayered on purpose: wins over the v1 utilities of those panels (bg-surface, border-line). */
+.pro-v2 :where(h1, h2) {
+  font-family: var(--font-display);
+  font-weight: 800;
+}
+.pro-v2 :where(input:not([type='checkbox'], [type='radio'], [type='file'], [type='range']), select, textarea) {
+  background-color: var(--color-mist);
+  border-color: transparent;
+}
+
 /* Horizontal scrollers (chip rows): scroll without a visible scrollbar. */
 @utility scrollbar-none {
   scrollbar-width: none;

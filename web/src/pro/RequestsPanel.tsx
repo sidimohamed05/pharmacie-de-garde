@@ -16,7 +16,7 @@ import { telUrl } from '../lib/links'
 import { reservationErrorMessage } from '../lib/reservationErrors'
 import type { ReservationRequests } from './requests'
 
-type Feedback = { kind: 'success' | 'error'; text: string } | null
+export type Feedback = { kind: 'success' | 'error'; text: string } | null
 
 // A status is a word + an icon, never color alone.
 const STATUS_ICON: Record<ReservationStatus, { icon: LucideIcon; className: string }> = {
@@ -38,7 +38,7 @@ function medicineLabel(r: Reservation): string {
   return r.medicine.form ? `${r.medicine.name} · ${r.medicine.form}` : r.medicine.name
 }
 
-function RejectForm({ r, onDone, onCancel }: { r: Reservation; onDone: (f: Feedback) => void; onCancel: () => void }) {
+export function RejectForm({ r, onDone, onCancel }: { r: Reservation; onDone: (f: Feedback) => void; onCancel: () => void }) {
   const { t } = useI18n()
   const reasons = Object.values(t.requests.reasons)
   const [choice, setChoice] = useState<string>(reasons[0])
@@ -299,7 +299,7 @@ function CollectByCode({ accepted, onFeedback }: { accepted: Reservation[]; onFe
 }
 
 /** « Requests » tab of /pro: answer new requests, hand over accepted ones (by code or from the list). */
-export function RequestsPanel({ requests }: { requests: ReservationRequests }) {
+export function RequestsPanel({ requests, compact = false }: { requests: ReservationRequests; compact?: boolean }) {
   const { t } = useI18n()
   const { list, now, soundReady } = requests
   const [feedback, setFeedback] = useState<Feedback>(null)
@@ -340,7 +340,7 @@ export function RequestsPanel({ requests }: { requests: ReservationRequests }) {
         </section>
       )}
 
-      {past.length > 0 && (
+      {!compact && past.length > 0 && (
         <details className="rounded-lg border border-line bg-surface">
           <summary className="flex min-h-11 cursor-pointer items-center px-4 font-semibold">{t.requests.past}</summary>
           <ul className="divide-y divide-line border-t border-line">
