@@ -1,4 +1,4 @@
-import type { ButtonHTMLAttributes } from 'react'
+import type { AnchorHTMLAttributes, ButtonHTMLAttributes } from 'react'
 import { LoaderCircle, type LucideIcon } from 'lucide-react'
 
 export type ButtonVariant = 'primary' | 'dark' | 'soft' | 'ghost' | 'danger'
@@ -26,6 +26,27 @@ type Props = ButtonHTMLAttributes<HTMLButtonElement> & {
   fullWidth?: boolean
 }
 
+const BASE =
+  'inline-flex shrink-0 items-center justify-center whitespace-nowrap transition-colors focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-teal'
+
+/** Same look as Button, for an outside link (call, WhatsApp, directions). */
+export function ButtonLink({
+  variant = 'primary',
+  size = 'md',
+  icon: Icon,
+  fullWidth = false,
+  className = '',
+  children,
+  ...rest
+}: AnchorHTMLAttributes<HTMLAnchorElement> & { variant?: ButtonVariant; size?: ButtonSize; icon?: LucideIcon; fullWidth?: boolean }) {
+  return (
+    <a className={`${BASE} ${VARIANTS[variant]} ${SIZES[size]} ${fullWidth ? 'w-full' : ''} ${className}`} {...rest}>
+      {Icon && <Icon size={size === 'lg' ? 20 : 18} strokeWidth={2.2} aria-hidden="true" className="shrink-0" />}
+      {children}
+    </a>
+  )
+}
+
 export function Button({
   variant = 'primary',
   size = 'md',
@@ -44,7 +65,7 @@ export function Button({
       type={type}
       disabled={disabled || loading}
       aria-busy={loading || undefined}
-      className={`inline-flex shrink-0 items-center justify-center whitespace-nowrap transition-colors focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-teal disabled:cursor-not-allowed disabled:opacity-50 ${VARIANTS[variant]} ${SIZES[size]} ${fullWidth ? 'w-full' : ''} ${className}`}
+      className={`${BASE} disabled:cursor-not-allowed disabled:opacity-50 ${VARIANTS[variant]} ${SIZES[size]} ${fullWidth ? 'w-full' : ''} ${className}`}
       {...rest}
     >
       {loading ? (

@@ -9,6 +9,7 @@ import { ResetPassword } from './pages/auth/ResetPassword'
 import { Signup } from './pages/auth/Signup'
 import { CitizenHome } from './pages/citizen/CitizenHome'
 import { CitizenHomeV2 } from './pages/citizen/Home'
+import { MedicinePage } from './pages/citizen/MedicinePage'
 import { PharmacyPage } from './pages/citizen/PharmacyPage'
 import { NotFound } from './pages/NotFound'
 import { CreatePharmacy } from './pages/pro/CreatePharmacy'
@@ -44,6 +45,7 @@ export const router = createBrowserRouter([
       { path: '/citizen', Component: CitizenHomeV2 },
       // v1 citizen screen, kept until the v2 map and result screens replace it.
       { path: '/citizen-old', Component: CitizenHome },
+      { path: '/m/:medicineId', Component: MedicinePage },
       { path: '/p/:id', Component: PharmacyPage },
       { path: '/login', Component: Login },
       { path: '/signup', Component: Signup },

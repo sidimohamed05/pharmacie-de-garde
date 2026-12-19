@@ -20,14 +20,22 @@ import { useI18n } from '../../i18n/context'
 import { distanceMeters } from '../../lib/geo'
 import { unlockFeedback } from '../../sell/scan'
 
-/** Until the v2 map and result screens exist, these open the v1 screen. */
+/** Until the v2 map exists, « Map » opens the v1 screen. */
 const MAP_PATH = '/citizen-old'
-const OPEN_NOW_PATH = '/citizen-old?open=1'
-const resultsPath = (m: Medicine) => `/citizen-old?m=${m.id}`
+const resultsPath = (m: Medicine) => `/m/${m.id}`
 
-const NEARBY_LIMIT = 5
+const NEARBY_LIMIT = 5 // « See all » shows every open pharmacy
 
-function Shortcut({ icon: Icon, label, to, tone, soonLabel }: { icon: LucideIcon; label: string; to?: string; tone: 'teal' | 'white' | 'lime'; soonLabel?: string }) {
+type ShortcutProps = {
+  icon: LucideIcon
+  label: string
+  to?: string
+  onClick?: () => void
+  tone: 'teal' | 'white' | 'lime'
+  soonLabel?: string
+}
+
+function Shortcut({ icon: Icon, label, to, onClick, tone, soonLabel }: ShortcutProps) {
   const tile = {
     teal: 'bg-teal text-white',
     white: 'border border-edge bg-white text-navy',
@@ -41,6 +49,15 @@ function Shortcut({ icon: Icon, label, to, tone, soonLabel }: { icon: LucideIcon
       <span className="text-center text-xs leading-tight font-semibold">{label}</span>
     </>
   )
+  const linkClass =
+    'flex flex-col items-center gap-1.5 rounded-button text-navy focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal'
+  if (onClick) {
+    return (
+      <button type="button" onClick={onClick} className={linkClass}>
+        {inner}
+      </button>
+    )
+  }
   if (!to) {
     // Not available yet: not a link, dimmed, with a « soon » mark.
     return (
@@ -51,7 +68,7 @@ function Shortcut({ icon: Icon, label, to, tone, soonLabel }: { icon: LucideIcon
     )
   }
   return (
-    <Link to={to} className="flex flex-col items-center gap-1.5 rounded-button text-navy focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal">
+    <Link to={to} className={linkClass}>
       {inner}
     </Link>
   )
@@ -66,6 +83,13 @@ export function CitizenHomeV2() {
   const [scanOpen, setScanOpen] = useState(false)
   const [soonOpen, setSoonOpen] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const [showAllOpen, setShowAllOpen] = useState(false)
+
+  // « Open now » and « See all »: every open pharmacy, in the list below.
+  const showAll = () => {
+    setShowAllOpen(true)
+    window.requestAnimationFrame(() => document.getElementById('nearby-title')?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
+  }
 
   const userPos = geo.state === 'ok' ? geo.pos : null
 
@@ -81,8 +105,8 @@ export function CitizenHomeV2() {
     rows.sort((a, b) =>
       userPos ? (a.distance ?? Infinity) - (b.distance ?? Infinity) : a.pharmacy.name.localeCompare(b.pharmacy.name),
     )
-    return rows.slice(0, NEARBY_LIMIT)
-  }, [pharmacies, statuses, userPos])
+    return showAllOpen ? rows : rows.slice(0, NEARBY_LIMIT)
+  }, [pharmacies, statuses, userPos, showAllOpen])
 
   const openMedicine = (m: Medicine) => {
     setScanOpen(false)
@@ -118,14 +142,22 @@ export function CitizenHomeV2() {
         </Card>
 
         <nav aria-label={t.home.shortcutsLabel} className="grid grid-cols-4 gap-2.5 px-4 pt-6">
-          <Shortcut icon={Plus} label={t.home.onDutyNow} to={OPEN_NOW_PATH} tone="teal" />
+          <Shortcut icon={Plus} label={t.home.onDutyNow} onClick={showAll} tone="teal" />
           <Shortcut icon={MapIcon} label={t.home.map} to={MAP_PATH} tone="white" />
           <Shortcut icon={CalendarCheck} label={t.home.bookings} tone="white" soonLabel={t.home.soon} />
           <Shortcut icon={Bot} label={t.home.assistant} tone="lime" soonLabel={t.home.soon} />
         </nav>
 
         <div className="px-4 pt-6">
-          <NearbyOpen rows={nearby} error={error} geo={geo} onRetryLocation={retry} allHref={OPEN_NOW_PATH} />
+          <NearbyOpen
+            rows={nearby}
+            error={error}
+            geo={geo}
+            onRetryLocation={retry}
+            showingAll={showAllOpen}
+            onShowAll={showAll}
+            mapHref={MAP_PATH}
+          />
         </div>
       </div>
 

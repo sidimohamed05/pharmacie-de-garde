@@ -23,3 +23,8 @@ export function channelName(base: string): string {
   channelSeq += 1
   return `${base}-${channelSeq}`
 }
+
+/** Postgres "invalid input syntax" (e.g. an id that is not a uuid): treated as "not found". */
+export function isInvalidId(error: { code?: string } | null): boolean {
+  return error?.code === '22P02'
+}

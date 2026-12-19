@@ -1,4 +1,4 @@
-import { client, fail } from './client'
+import { client, fail, isInvalidId } from './client'
 import type { Medicine } from './types'
 
 const MEDICINE_COLUMNS = 'id, name, dci, form'
@@ -14,5 +14,13 @@ export async function getMedicineCatalog(): Promise<Medicine[]> {
 export async function findMedicineByBarcode(barcode: string): Promise<Medicine | null> {
   const { data, error } = await client().from('medicines').select(MEDICINE_COLUMNS).eq('barcode', barcode).maybeSingle()
   if (error) fail('findMedicineByBarcode', error)
+  return (data as Medicine | null) ?? null
+}
+
+/** One catalog medicine, or null if it does not exist. */
+export async function getMedicine(medicineId: string): Promise<Medicine | null> {
+  const { data, error } = await client().from('medicines').select(MEDICINE_COLUMNS).eq('id', medicineId).maybeSingle()
+  if (isInvalidId(error)) return null
+  if (error) fail('getMedicine', error)
   return (data as Medicine | null) ?? null
 }

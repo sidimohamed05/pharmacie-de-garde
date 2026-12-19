@@ -1,7 +1,5 @@
-import { LoaderCircle, LocateFixed, MapPin, Navigation } from 'lucide-react'
+import { LoaderCircle, Navigation } from 'lucide-react'
 import { Link } from 'react-router'
-import { Num } from '../../components/Numbers'
-import { Button } from '../../components/ui/Button'
 import { Card } from '../../components/ui/Card'
 import { Tag } from '../../components/ui/Chip'
 import { StatusBadge } from '../../components/ui/StatusBadge'
@@ -9,30 +7,11 @@ import type { Pharmacy } from '../../data'
 import type { Geo } from '../../hooks/useGeolocation'
 import { useI18n } from '../../i18n/context'
 import { directionsUrl } from '../../lib/links'
+import { DistanceTile } from './DistanceTile'
+import { LocationNote } from './LocationNote'
 import { isQuartier } from '../../lib/quartiers'
 
 export type NearbyRow = { pharmacy: Pharmacy; distance: number | null; onDuty: boolean }
-
-function DistanceTile({ meters, highlight }: { meters: number | null; highlight: boolean }) {
-  const { t } = useI18n()
-  const tone = highlight ? 'bg-navy text-lime' : 'bg-mist text-navy'
-  if (meters === null) {
-    return (
-      <div className={`flex size-13 shrink-0 items-center justify-center rounded-2xl ${tone}`}>
-        <MapPin size={22} strokeWidth={2.2} aria-hidden="true" />
-      </div>
-    )
-  }
-  const km = meters >= 1000
-  return (
-    <div className={`flex size-13 shrink-0 flex-col items-center justify-center rounded-2xl font-display text-base leading-none font-extrabold ${tone}`}>
-      <Num value={km ? meters / 1000 : Math.round(meters)} options={{ maximumFractionDigits: km ? 1 : 0 }} />
-      <span className={`mt-1 text-[10px] font-bold ${highlight ? 'text-on-navy' : 'text-slate'}`}>
-        {km ? t.units.kilometer : t.units.meter}
-      </span>
-    </div>
-  )
-}
 
 function Row({ row, first }: { row: NearbyRow; first: boolean }) {
   const { t } = useI18n()
@@ -75,32 +54,16 @@ type Props = {
   error: boolean
   geo: Geo
   onRetryLocation: () => void
-  allHref: string
+  /** Every open pharmacy is listed (not only the nearest few). */
+  showingAll: boolean
+  onShowAll: () => void
+  /** Map of every pharmacy (also for the « none open » case). */
+  mapHref: string
 }
 
 /** « Open near you »: nearest open pharmacies, or by name without location. */
-export function NearbyOpen({ rows, error, geo, onRetryLocation, allHref }: Props) {
+export function NearbyOpen({ rows, error, geo, onRetryLocation, showingAll, onShowAll, mapHref }: Props) {
   const { t } = useI18n()
-
-  let locationNote = null
-  if (geo.state === 'locating') {
-    locationNote = (
-      <p role="status" className="inline-flex items-center gap-2 text-sm text-slate">
-        <LoaderCircle size={16} className="animate-spin" aria-hidden="true" />
-        {t.home.locating}
-      </p>
-    )
-  } else if (geo.state === 'denied' || geo.state === 'unavailable') {
-    locationNote = (
-      <div className="flex flex-col items-start gap-2 rounded-card bg-white p-3.5">
-        <p className="text-sm text-slate">{t.home.noLocation}</p>
-        <Button variant="soft" icon={LocateFixed} onClick={onRetryLocation}>
-          {t.home.enableLocation}
-        </Button>
-        {geo.state === 'denied' && <p className="text-xs text-slate">{t.home.locationBlocked}</p>}
-      </div>
-    )
-  }
 
   let body
   if (error) {
@@ -117,7 +80,7 @@ export function NearbyOpen({ rows, error, geo, onRetryLocation, allHref }: Props
       <div className="flex flex-col items-start gap-2 rounded-card bg-white p-4">
         <StatusBadge status="closed" />
         <p className="text-sm">{t.home.noOpen}</p>
-        <Link to={allHref} className="text-sm font-semibold text-teal-dark underline underline-offset-2">
+        <Link to={mapHref} className="text-sm font-semibold text-teal-dark underline underline-offset-2">
           {t.home.showAll}
         </Link>
       </div>
@@ -140,11 +103,13 @@ export function NearbyOpen({ rows, error, geo, onRetryLocation, allHref }: Props
         <h2 id="nearby-title" className="font-display text-lg font-extrabold">
           {t.home.nearbyTitle}
         </h2>
-        <Link to={allHref} className="flex min-h-11 items-center text-[13px] font-semibold text-teal-dark">
-          {t.home.seeAll}
-        </Link>
+        {!showingAll && (
+          <button type="button" onClick={onShowAll} className="flex min-h-11 items-center text-[13px] font-semibold text-teal-dark">
+            {t.home.seeAll}
+          </button>
+        )}
       </div>
-      {locationNote}
+      <LocationNote geo={geo} onRetry={onRetryLocation} />
       {body}
     </section>
   )

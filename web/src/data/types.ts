@@ -45,3 +45,17 @@ export class DataError extends Error {
 
 /** Call to stop a live subscription. */
 export type Unsubscribe = () => void
+
+/** Public stock level of a medicine in a pharmacy (never a quantity): > 3 available, 1–3 low. */
+export type StockLevel = 'available' | 'low'
+
+/** An open pharmacy that has the medicine (get_medicine_availability, 013). */
+export type PharmacyWithMedicine = Pharmacy & {
+  on_duty_today: boolean
+  level: StockLevel
+  /** End of the current shift (ISO), when a schedule gives it. */
+  open_until: string | null
+}
+
+/** A medicine a pharmacy has in stock, with its level. */
+export type PharmacyMedicine = Medicine & { level: StockLevel }

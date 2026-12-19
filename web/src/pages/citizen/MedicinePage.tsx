@@ -1,0 +1,236 @@
+import { useMemo } from 'react'
+import { Bell, ChevronLeft, ChevronRight, LoaderCircle, Map as MapIcon, Moon, Navigation, PackageSearch, Phone as PhoneIcon, Pill, Search } from 'lucide-react'
+import { Link, useNavigate, useParams } from 'react-router'
+import { ComingSoon } from '../../citizen/home/ComingSoon'
+import { LocationNote } from '../../citizen/home/LocationNote'
+import { Distance, Num, TimeOfDay } from '../../components/Numbers'
+import { Plural, Template } from '../../components/Template'
+import { ButtonLink } from '../../components/ui/Button'
+import { Card } from '../../components/ui/Card'
+import { Tag } from '../../components/ui/Chip'
+import { HeroHeader } from '../../components/ui/HeroHeader'
+import { IconButton } from '../../components/ui/IconButton'
+import { StatusBadge } from '../../components/ui/StatusBadge'
+import { getMedicine, getMedicineAvailability, subscribeMedicineAvailability, type PharmacyWithMedicine } from '../../data'
+import { useGeolocation } from '../../hooks/useGeolocation'
+import { useLiveQuery } from '../../hooks/useLiveQuery'
+import { useI18n } from '../../i18n/context'
+import { distanceMeters } from '../../lib/geo'
+import { directionsUrl, telUrl } from '../../lib/links'
+import { isQuartier } from '../../lib/quartiers'
+
+/** The v2 map does not exist yet: the v1 screen shows this medicine on the map. */
+const mapPath = (medicineId: string) => `/citizen-old?m=${medicineId}`
+
+type Row = { pharmacy: PharmacyWithMedicine; distance: number | null }
+
+function PharmacyResult({ row, nearest, medicineId }: { row: Row; nearest: boolean; medicineId: string }) {
+  const { t } = useI18n()
+  const p = row.pharmacy
+  return (
+    <Card selected={nearest} className="relative focus-within:outline-2 focus-within:outline-teal">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <Link
+            to={`/p/${p.id}?m=${medicineId}`}
+            className="block truncate text-base font-semibold outline-none after:absolute after:inset-0 after:rounded-card after:content-['']"
+          >
+            {p.name}
+          </Link>
+          <div className="mt-0.5 flex flex-wrap gap-x-1.5 text-xs text-slate">
+            {row.distance !== null && <Distance meters={row.distance} />}
+            {row.distance !== null && isQuartier(p.quartier) && <span aria-hidden="true">·</span>}
+            {isQuartier(p.quartier) && <span>{t.quartiers[p.quartier]}</span>}
+          </div>
+        </div>
+        {nearest && <Tag tone="highlight">{t.medicine.nearest}</Tag>}
+      </div>
+      <div className="mt-3 flex flex-wrap gap-2">
+        <StatusBadge status={p.level} />
+        <StatusBadge
+          status="open"
+          detail={p.open_until ? <Template text={t.medicine.until} values={{ time: <TimeOfDay iso={p.open_until} /> }} /> : undefined}
+        />
+        {p.on_duty_today && (
+          <Tag tone="soft" icon={Moon}>
+            {t.home.onDuty}
+          </Tag>
+        )}
+        {p.is_demo && <Tag>{t.citizen.demoBadge}</Tag>}
+      </div>
+    </Card>
+  )
+}
+
+function EmptyState() {
+  const { t } = useI18n()
+  return (
+    <Card className="flex flex-col items-center gap-3 px-6 py-8 text-center">
+      <span className="flex size-16 items-center justify-center rounded-[20px] bg-mist text-navy">
+        <PackageSearch size={30} strokeWidth={2} aria-hidden="true" />
+      </span>
+      <h2 className="font-display text-lg leading-snug font-extrabold">{t.medicine.emptyTitle}</h2>
+      <p className="text-sm text-slate">{t.medicine.emptyText}</p>
+      <div className="mt-2 flex flex-wrap justify-center gap-3">
+        <ComingSoon icon={Bell} label={t.medicine.alertWhenAvailable} />
+        <Link
+          to="/citizen"
+          className="inline-flex h-11 items-center gap-1.5 rounded-control px-3.5 text-[13px] font-semibold text-navy hover:bg-mist focus-visible:outline-2 focus-visible:outline-teal"
+        >
+          <Search size={18} strokeWidth={2} aria-hidden="true" />
+          {t.medicine.searchAnother}
+        </Link>
+      </div>
+    </Card>
+  )
+}
+
+export function MedicinePage() {
+  const { t, dir } = useI18n()
+  const navigate = useNavigate()
+  const { medicineId = '' } = useParams()
+  const { geo, retry } = useGeolocation()
+  const BackIcon = dir === 'rtl' ? ChevronRight : ChevronLeft
+
+  const medicine = useLiveQuery(medicineId, () => getMedicine(medicineId))
+  const availability = useLiveQuery(
+    medicineId,
+    () => getMedicineAvailability(medicineId),
+    (onChange) => subscribeMedicineAvailability(medicineId, onChange),
+  )
+
+  const userPos = geo.state === 'ok' ? geo.pos : null
+  const rows: Row[] | null = useMemo(() => {
+    if (availability.state !== 'ok') return null
+    const list = availability.data.map((p) => ({
+      pharmacy: p,
+      distance: userPos && p.lat != null && p.lng != null ? distanceMeters(userPos, { lat: p.lat, lng: p.lng }) : null,
+    }))
+    // Nearest first; without a position the server order (by name) is kept.
+    if (userPos) list.sort((a, b) => (a.distance ?? Infinity) - (b.distance ?? Infinity))
+    return list
+  }, [availability, userPos])
+
+  const target = rows?.[0]?.pharmacy ?? null // nearest (or first by name): the bottom bar's pharmacy
+  const hasNearest = userPos !== null && rows !== null && rows.length > 0 && rows[0].distance !== null
+  const directions = target ? directionsUrl(target) : null
+  const med = medicine.state === 'ok' ? medicine.data : null
+  const subtitle = med ? [med.dci, med.form].filter(Boolean).join(' · ') : ''
+
+  if (medicine.state === 'ok' && med === null) {
+    return (
+      <main className="mx-auto flex min-h-dvh max-w-[480px] flex-col items-start gap-4 bg-mist p-6 font-ui text-navy">
+        <p className="text-base">{t.medicine.notFound}</p>
+        <Link to="/citizen" className="font-semibold text-teal-dark underline underline-offset-2">
+          {t.medicine.searchAnother}
+        </Link>
+      </main>
+    )
+  }
+
+  return (
+    <div className="min-h-dvh bg-mist font-ui text-navy">
+      <main className="mx-auto w-full max-w-[480px] pb-36 md:pt-6">
+        <HeroHeader
+          overlap
+          className="md:rounded-hero"
+          start={<IconButton variant="onDark" icon={BackIcon} label={t.medicine.back} onClick={() => navigate('/citizen')} />}
+          end={<ComingSoon icon={Bell} label={t.medicine.alertMe} onDark />}
+        >
+          <div className="mt-5 flex items-center gap-3.5">
+            <div className="flex size-16 shrink-0 items-center justify-center rounded-[20px] bg-lime text-navy">
+              <Pill size={32} strokeWidth={2} aria-hidden="true" />
+            </div>
+            <div className="min-w-0">
+              {med ? (
+                <>
+                  {/* Latin names stay LTR (bdi) but line up with the page's reading side. */}
+                  <h1 className="font-display text-[26px] leading-tight font-extrabold break-words">
+                    <bdi dir="ltr">{med.name}</bdi>
+                  </h1>
+                  {subtitle && (
+                    <p className="text-[13px] text-on-navy">
+                      <bdi dir="ltr">{subtitle}</bdi>
+                    </p>
+                  )}
+                </>
+              ) : medicine.state === 'error' ? (
+                <h1 className="font-display text-xl font-extrabold">{t.medicine.loadError}</h1>
+              ) : (
+                <p className="h-8 w-40 animate-pulse rounded-control bg-white/15" aria-label={t.common.loading} />
+              )}
+            </div>
+          </div>
+        </HeroHeader>
+
+        <Card elevated className="relative z-10 mx-4 -mt-16 flex items-center gap-3.5">
+          <div className="font-display text-[40px] leading-none font-extrabold text-teal-dark">
+            {rows ? (
+              <Num value={rows.length} />
+            ) : availability.state === 'error' ? (
+              <span aria-hidden="true">–</span>
+            ) : (
+              <LoaderCircle size={32} className="animate-spin" aria-label={t.common.loading} />
+            )}
+          </div>
+          <div className="min-w-0 flex-1">
+            <p className="text-[15px] font-semibold">
+              {rows ? <Plural n={rows.length} forms={t.medicine.count} /> : availability.state === 'error' ? t.medicine.count.other : t.common.loading}
+            </p>
+            <p className="mt-0.5 text-xs text-slate">{t.medicine.live}</p>
+          </div>
+          <Link
+            to={mapPath(medicineId)}
+            className="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-control bg-teal-soft px-3 text-[13px] font-semibold text-teal-dark hover:brightness-95 focus-visible:outline-2 focus-visible:outline-teal"
+          >
+            <MapIcon size={16} strokeWidth={2} aria-hidden="true" />
+            {t.medicine.map}
+          </Link>
+        </Card>
+
+        <div className="flex flex-col gap-2.5 px-4 pt-5">
+          {availability.state === 'error' && (
+            <p role="alert" className="rounded-card bg-white p-4 text-sm font-medium text-danger">
+              {t.medicine.loadError}
+            </p>
+          )}
+          {rows && rows.length === 0 && <EmptyState />}
+          {rows && rows.length > 0 && (
+            <>
+              <LocationNote geo={geo} onRetry={retry} note={t.medicine.sortedByName} />
+              <ul className="flex flex-col gap-2.5" aria-live="polite">
+                {rows.map((r, i) => (
+                  <li key={r.pharmacy.id}>
+                    <PharmacyResult row={r} nearest={hasNearest && i === 0} medicineId={medicineId} />
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+        </div>
+      </main>
+
+      {target && (target.phone || directions) && (
+        <div className="fixed inset-x-0 bottom-0 z-30">
+          <div className="mx-auto flex max-w-[480px] items-center gap-2.5 rounded-t-[28px] bg-white px-4 pt-3.5 pb-[calc(18px+env(safe-area-inset-bottom))] shadow-sheet">
+            {target.phone && (
+              <a
+                href={telUrl(target.phone)}
+                aria-label={t.medicine.callName.replace('{name}', target.name)}
+                title={t.medicine.callName.replace('{name}', target.name)}
+                className="flex size-14 shrink-0 items-center justify-center rounded-button bg-mist text-navy hover:bg-edge focus-visible:outline-2 focus-visible:outline-teal"
+              >
+                <PhoneIcon size={22} strokeWidth={2} aria-hidden="true" />
+              </a>
+            )}
+            {directions && (
+              <ButtonLink href={directions} target="_blank" rel="noreferrer" size="lg" icon={Navigation} className="min-w-0 flex-1">
+                <span className="truncate">{t.medicine.directionsTo.replace('{name}', target.name)}</span>
+              </ButtonLink>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}

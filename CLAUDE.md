@@ -64,8 +64,8 @@ Premier écran : choix « Citoyen / Pharmacien » (mémorisé dans localStorage,
 - `pharmacy_status` (pharmacy_id, is_open, on_duty_today, updated_at) — **public + Realtime**, mis à jour par triggers
 - `medicines` (name, dci, form, barcode unique) — catalogue partagé, lecture publique
 - `inventory` (pharmacy_id, medicine_id, quantity) — **privé** aux membres ; seul le propriétaire modifie ; la vente passe par RPC
-- `availability` (pharmacy_id, medicine_id, …) — **public + Realtime**, mis à jour par trigger depuis `inventory`
-  - **Règle v2 (décidée, SQL pas encore écrit)** : 3 niveaux, jamais de nombre : `available` / `low` / `out`. `low` = quantité ≤ 3, `out` = 0. Le niveau est calculé **côté serveur** (trigger, RPC ou view) ; le client ne reçoit **jamais** la quantité.
+- `availability` (pharmacy_id, medicine_id, in_stock, level) — **public + Realtime**, mis à jour par trigger depuis `inventory`
+  - **Règle v2 (013)** : 3 niveaux, jamais de nombre : `available` (> 3) / `low` (1–3) / `out` (0), calculés **côté serveur** (`private.stock_level`, seul endroit du seuil) ; le client ne reçoit **jamais** la quantité. RPC publique `get_medicine_availability(medicine)` : pharmacies ouvertes maintenant qui ont le médicament + niveau + `open_until`.
 - `face_embeddings` (user_id, embedding vector(N)) — aucune lecture client
 
 RPC prévues : `create_pharmacy`, `join_pharmacy(code)`, `add_worker_by_email`, `approve_member`, `sell_medicine(pharmacy_id, barcode)`, `enroll_face(embeddings)`, `check_in(embedding, lat, lng)`, `check_out(embedding, lat, lng)`, `search_medicine(q)`.

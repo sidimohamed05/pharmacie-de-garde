@@ -1,4 +1,4 @@
-import { channelName, client, fail } from './client'
+import { channelName, client, fail, isInvalidId } from './client'
 import type { Pharmacy, PharmacyStatus, Unsubscribe } from './types'
 
 // Public columns only (join_code is not readable by anyone, see 001).
@@ -28,6 +28,36 @@ export function subscribePharmacyStatuses(onChange: (status: PharmacyStatus) => 
       const row = payload.new as PharmacyStatus | undefined
       if (row?.pharmacy_id) onChange(row)
     })
+    .subscribe()
+  return () => void supabase.removeChannel(channel)
+}
+
+/** One pharmacy, or null if it does not exist. */
+export async function getPharmacy(pharmacyId: string): Promise<Pharmacy | null> {
+  const { data, error } = await client().from('pharmacies').select(PHARMACY_COLUMNS).eq('id', pharmacyId).maybeSingle()
+  if (isInvalidId(error)) return null
+  if (error) fail('getPharmacy', error)
+  return (data as Pharmacy | null) ?? null
+}
+
+/** Status of one pharmacy (null if none yet). */
+export async function getPharmacyStatus(pharmacyId: string): Promise<PharmacyStatus | null> {
+  const { data, error } = await client().from('pharmacy_status').select(STATUS_COLUMNS).eq('pharmacy_id', pharmacyId).maybeSingle()
+  if (isInvalidId(error)) return null
+  if (error) fail('getPharmacyStatus', error)
+  return (data as PharmacyStatus | null) ?? null
+}
+
+/** Calls `onChange` when this pharmacy's status changes (Realtime). */
+export function subscribePharmacyStatus(pharmacyId: string, onChange: () => void): Unsubscribe {
+  const supabase = client()
+  const channel = supabase
+    .channel(channelName(`pharmacy-status-${pharmacyId}`))
+    .on(
+      'postgres_changes',
+      { event: '*', schema: 'public', table: 'pharmacy_status', filter: `pharmacy_id=eq.${pharmacyId}` },
+      () => onChange(),
+    )
     .subscribe()
   return () => void supabase.removeChannel(channel)
 }
