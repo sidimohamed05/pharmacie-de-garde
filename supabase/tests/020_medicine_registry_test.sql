@@ -93,9 +93,9 @@ begin
       {"n":6,"nom":"RENAMOL 10","dci":"Renamine","forme":"Cp 10mg B/30","source":"Hors monopole","prix_public_mru":"60"}]');
     n := public.upload_registry_lines(y1, '[
       {"n":7,"nom":"DUPLAX","dci":"Duplaxine","forme":"Cp 1mg B/10","titulaire":"LAB A","source":"Hors monopole","prix_public_mru":"10"},
-      {"n":8,"nom":"Duplax","dci":"DUPLAXINE","forme":"CP 1MG  B/10","titulaire":"LAB B","source":"Hors monopole","prix_public_mru":"10"},
+      {"n":8,"nom":"Duplax","dci":"DUPLAXINE","forme":"CP 1MG  B/10","titulaire":"LAB A","source":"Hors monopole","prix_public_mru":"10"},
       {"n":9,"nom":"CONFLIX","dci":"Conflixine","forme":"Cp 2mg B/10","titulaire":"LAB A","source":"Hors monopole","prix_public_mru":"30"},
-      {"n":10,"nom":"CONFLIX","dci":"Conflixine","forme":"Cp 2mg B/10","titulaire":"LAB B","source":"Hors monopole","prix_public_mru":"35"},
+      {"n":10,"nom":"CONFLIX","dci":"Conflixine","forme":"Cp 2mg B/10","titulaire":"LAB A","source":"Hors monopole","prix_public_mru":"35"},
       {"n":11,"nom":"CUTTEXT","dci":"Cuttine","forme":"Cp 3mg B/10","source":"Hors monopole","prix_public_mru":"25","a_verifier":"oui: texte coupé"}]');
     begin perform public.preview_registry_release(y1); got := 'no error'; exception when others then got := sqlerrm; end;
     names := array_append(names, 'preview refused while a line is missing (11 of 12)'::text); oks := array_append(oks, coalesce(n = 11 and got = 'registry_incomplete', false)); details := array_append(details, coalesce((n || ' ' || got)::text, 'null'));

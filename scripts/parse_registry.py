@@ -94,11 +94,12 @@ def main(pdf, out):
 
     groups = collections.defaultdict(list)
     for r in rows:
-        groups[clean(r['nom']), clean(r['forme'])].append(r)
+        # The manufacturer counts: many generics have the same name from several laboratories.
+        groups[clean(r['nom']), clean(r['forme']), clean(re.sub(r'[^\w]+', ' ', r['titulaire'])).strip()].append(r)
     for same in groups.values():
-        if len({(clean(r['dci']), r['prix_public_mru']) for r in same}) > 1:
+        if len({(clean(r['dci']), r['prix_public_mru'], clean(r['source'])) for r in same}) > 1:
             for r in same:
-                r['_notes'].append('même nom et forme que la ligne ' + ', '.join(o['n'] for o in same if o is not r))
+                r['_notes'].append('même nom, forme et titulaire que la ligne ' + ', '.join(o['n'] for o in same if o is not r))
 
     with open(out, 'w', newline='', encoding='utf-8') as f:
         w = csv.writer(f)

@@ -54,8 +54,8 @@ n,nom,dci,forme,prix_devise,devise,titulaire,source,pght,camec,prix_grossiste,pr
 53,ALATROL Pediatrique,Cetirizine,"Gouttes Buv 2,5mg/ml F/15 ml",0.92,USD,SQUARE/ Bangladesh,Hors monopole,36.5,0,47.6,60,
 54,ALATROL SP FL/60ml,Cetirizine,SP 5mg/5ml Flacon de 60ml,0.78,USD,SQUARE/ Bangladesh,Hors monopole,30.9,0,40.4,51,
 55,ALBEN,Albendazole,Susp Buv 4% FL/10ML,1.15,EUR,GSK/ Angleterre,Hors monopole,53.7,0,70.1,88,
-56,ALBENDAZOLE,Albendazole,Cp 400mg B/1,0.17,USD,GUANGDONG YANGCHENG,Hors monopole,6.7,0,8.8,12,même nom et forme que la ligne 57
-57,ALBENDAZOLE,Albendazole,CP 400MG B/1,0.2,USD,SYNMEX / Inde,Hors monopole,7.9,0,10.4,13,même nom et forme que la ligne 56
+56,ALBENDAZOLE,Albendazole,Cp 400mg B/1,0.17,USD,GUANGDONG YANGCHENG,Hors monopole,6.7,0,8.8,12,
+57,ALBENDAZOLE,Albendazole,CP 400MG B/1,0.2,USD,SYNMEX / Inde,Hors monopole,7.9,0,10.4,13,
 58,ALBENDAZOLE,Albendazole,Cp 400 mg B/1,0.21,USD,BLISS GVS PHARMA/ Inde,Hors monopole,8.3,0,10.9,14,
 59,ALBENDAZOLE,Albendazole,SUSP ORALE 400MG/10ML F/10ML,0.25,USD,SYNMEX / Inde,Hors monopole,9.9,0,12.9,17,
 60,ALBENDAZOLE,Albendazole,Susp 400mg /10 ml,0.36,USD,GUANGDONG YANGCHENG,Hors monopole,14.3,0,18.6,24,
@@ -806,8 +806,8 @@ n,nom,dci,forme,prix_devise,devise,titulaire,source,pght,camec,prix_grossiste,pr
 805,DASARTAN,Candesartan,Cp 16mg B/30,6,EUR,DAFRA PHARMA/ Suisse,Monopole,280.2,333.9,367.2,423,
 806,DAVIRIL 100,Citrate de sildenafil,Cp orodis 50mg B/5,2.35,EUR,DAFRA PHARMA/ Suisse,Hors monopole,109.7,0,143.2,180,
 807,DAVIRIL 50,Citrate de sildenafil,Cp orodis 50mg B/4,2,EUR,DAFRA PHARMA/ Suisse,Hors monopole,93.4,0,121.9,153,
-808,DAZEL KIT,Fluconazole+ Azithromycine+ Secnidazole,Cp 150mg+ 1g+1g B/4,5.5,EUR,AJANTA/ Inde,Monopole,256.9,306,336.6,388,même nom et forme que la ligne 809
-809,DAZEL KIT,Fluconazole+ Azithromycine+ Secnidazole,Cp 150mg+ 1g+1g B/4,5.5,EUR,AJANTA/ Inde,Hors monopole,256.9,0,320.6,369,même nom et forme que la ligne 808
+808,DAZEL KIT,Fluconazole+ Azithromycine+ Secnidazole,Cp 150mg+ 1g+1g B/4,5.5,EUR,AJANTA/ Inde,Monopole,256.9,306,336.6,388,"même nom, forme et titulaire que la ligne 809"
+809,DAZEL KIT,Fluconazole+ Azithromycine+ Secnidazole,Cp 150mg+ 1g+1g B/4,5.5,EUR,AJANTA/ Inde,Hors monopole,256.9,0,320.6,369,"même nom, forme et titulaire que la ligne 808"
 810,D-BALANE 200000 IU,Cholecalciferol,Amp 200000 IU inj B/1,1.65,EUR,SQUARE/ Bangladesh,Hors monopole,77.1,0,100.6,126,
 811,DEBRICOL,Trimebutine,100 mg CP B/30,2.1,EUR,GALPHARMA / Tunisie,Hors monopole,98.1,0,128,160,
 812,DEBRIDAT,Trimebutine,100 MG CP B/30,3.88,EUR,PFIZER/ France,Hors monopole,181.2,0,236.5,296,
@@ -1344,10 +1344,10 @@ n,nom,dci,forme,prix_devise,devise,titulaire,source,pght,camec,prix_grossiste,pr
 1344,GRISAR,Griseofulvine,CP 500MG B/100,8.2,USD,DYNA/INDE,Hors monopole,325.3,0,406,467,
 1345,GRISAR-250,Griseofulvine,CP 250MG B/100,5.7,USD,DYNA/INDE,Hors monopole,226.1,0,282.2,325,
 1346,GRISEOFULVINE,Griseofulvine,Pommade 5% T /15mg,1.03,USD,GUANGDONG YANGCHENG,Hors monopole,40.9,0,53.3,67,
-1347,GRISEOFULVINE,Griseofulvine,Cp 500mg B/100,7,USD,GUANGDONG YANGCHENG,Hors monopole,277.7,0,346.6,399,même nom et forme que la ligne 1350
+1347,GRISEOFULVINE,Griseofulvine,Cp 500mg B/100,7,USD,GUANGDONG YANGCHENG,Hors monopole,277.7,0,346.6,399,
 1348,GRISEOFULVINE,Griseofulvine,CP 500 mg B/10,1,EUR,MEDNEXT BIOTECH/ INDE,Hors monopole,46.7,0,60.9,77,
 1349,GRISEOFULVINE,Griseofulvine,Cp 250mg B/100,5,EUR,BAILLY CREAT/ France,Hors monopole,233.5,0,291.5,336,
-1350,GRISEOFULVINE,Griseofulvine,Cp 500mg B/100,8.5,EUR,BAILLY CREAT/ France,Hors monopole,397,0,495.5,570,même nom et forme que la ligne 1347
+1350,GRISEOFULVINE,Griseofulvine,Cp 500mg B/100,8.5,EUR,BAILLY CREAT/ France,Hors monopole,397,0,495.5,570,
 1351,GRISEOLAB 500,Griseofulvine,Cp 500 mg B/20,2,USD,LABORATE/ Inde,Hors monopole,79.3,0,103.5,130,
 1352,GRISEOLAB SP,Griseofulvine,Sp 125 mg/5ml F/60 ml,2.7,USD,LABORATE/ Inde,Hors monopole,107.1,0,139.8,175,
 1353,GRISEONEM 3%,Griseofulvine,CREME 3% T/20g,0.69,USD,NEM/ Inde,Hors monopole,27.4,0,35.7,45,
@@ -1999,9 +1999,9 @@ n,nom,dci,forme,prix_devise,devise,titulaire,source,pght,camec,prix_grossiste,pr
 1999,PARA- DENK,Paracetamol,Supp 250 mg B/10,1.1,EUR,Denk Pharma/ Allemagne,Hors monopole,51.4,0,67,84,
 2000,PARACE 100/500 MG,Aceclofenac + Paracetamol,Cp 100 mg + 500 mg B/10,1.45,EUR,OXFORD/ INDE,Hors monopole,67.7,0,88.4,111,
 2001,PARACETAMOL,Paracetamol,Cp 500mg B/10*10,0.6,USD,GUANGDONG YANGCHENG,Hors monopole,23.8,0,31.1,39,
-2002,PARACETAMOL,Paracetamol,Cp 500mg B/100,0.75,USD,UNLINK/ Inde,Hors monopole,29.8,0,38.8,49,même nom et forme que la ligne 2004
+2002,PARACETAMOL,Paracetamol,Cp 500mg B/100,0.75,USD,UNLINK/ Inde,Hors monopole,29.8,0,38.8,49,
 2003,PARACETAMOL,Paracetamol,Sp 120mg/100ml,0.81,USD,GUANGDONG YANGCHENG,Hors monopole,32.1,0,41.9,53,
-2004,PARACETAMOL,Paracetamol,CP 500MG B/100,0.91,USD,BAL PHARMA/Inde,Hors monopole,36.1,0,47.1,59,même nom et forme que la ligne 2002
+2004,PARACETAMOL,Paracetamol,CP 500MG B/100,0.91,USD,BAL PHARMA/Inde,Hors monopole,36.1,0,47.1,59,
 2005,PARACETAMOL,Paracetamol,solution pour perfusion intraveineuse 1% FL/100ml,1.1,USD,Qatar Pharma/ Qatar,Hors monopole,43.6,0,56.9,72,
 2006,PARACETAMOL,Paracetamol,Susp buv Fl/ 60 ml,0.35,USD,SYNMEX / Inde,Hors monopole,13.9,0,18.1,23,
 2007,PARACETAMOL 325 mg+ TRAMADOL 37.5 mg,Paracemol+ Tramadol,Cp 325mg+ 37.5mg B/100,5.8,EUR,BAILLY CREAT/ France,Hors monopole,270.9,0,338.1,389,
@@ -2433,8 +2433,8 @@ n,nom,dci,forme,prix_devise,devise,titulaire,source,pght,camec,prix_grossiste,pr
 2433,STALANZA 5,Olanzapine,Cp 5mg B/30,2.75,USD,STALLION/ Inde,Hors monopole,109.1,0,142.4,178,
 2434,STALIP 20,Atorvastatine,Cp 20mg B/30,6.2,USD,STALLION/ Inde,Hors monopole,246,0,307,354,
 2435,STALIP 40,Atorvastatine,Cp 40mg B/30,7.5,USD,STALLION/ Inde,Hors monopole,297.5,0,371.4,428,
-2436,STALIP E 10/10,Atorvastatine + Ezetimibe,Cp 10/10mg B/30,5.5,USD,STALLION/ Inde,Monopole,218.2,260,286,329,même nom et forme que la ligne 2437
-2437,STALIP E 10/10,Atorvastatine + Ezetimibe,Cp 10/10mg B/30,5.5,USD,STALLION/ Inde,Hors monopole,218.2,0,272.3,314,même nom et forme que la ligne 2436
+2436,STALIP E 10/10,Atorvastatine + Ezetimibe,Cp 10/10mg B/30,5.5,USD,STALLION/ Inde,Monopole,218.2,260,286,329,"même nom, forme et titulaire que la ligne 2437"
+2437,STALIP E 10/10,Atorvastatine + Ezetimibe,Cp 10/10mg B/30,5.5,USD,STALLION/ Inde,Hors monopole,218.2,0,272.3,314,"même nom, forme et titulaire que la ligne 2436"
 2438,STALMIN 500,Metformine,CP 500MG B/30,0.7,USD,STALLION/ Inde,Monopole,27.8,33.1,38,48,
 2439,STALMIN 850,Metformine,CP 850MG B/30,1.8,USD,STALLION/ Inde,Monopole,71.4,85.1,97.8,123,
 2440,STALMOX CL 1000,Amoxicilline + Acide clavulanique,CP 875MG/125mg B/14,3.5,USD,STALLION/ Inde,Monopole,138.8,165.4,190.2,238,
