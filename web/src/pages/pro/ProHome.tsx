@@ -23,7 +23,7 @@ import { Alert } from '../../components/Form'
 import { Num, TimeOfDay } from '../../components/Numbers'
 import { Plural, Template } from '../../components/Template'
 import { Button } from '../../components/ui/Button'
-import { acceptReservation, cancelJoinRequest, getMyFullName, getPharmacyStatus, reservationStatusAt, subscribePharmacyStatus, type Reservation } from '../../data'
+import { acceptReservation, cancelJoinRequest, getMyFullName, getPharmacyStatus, reservationStatusAt, subscribePharmacyStatus, type MySubscription, type Reservation } from '../../data'
 import { useLiveQuery } from '../../hooks/useLiveQuery'
 import { useI18n } from '../../i18n/context'
 import { telUrl } from '../../lib/links'
@@ -35,6 +35,9 @@ import { ProPage } from '../../pro/ProPage'
 import { RejectForm, RequestsPanel, type Feedback } from '../../pro/RequestsPanel'
 import { isStaleError } from '../../pro/requests'
 import { useRequests } from '../../pro/shell'
+import { useSubscription } from '../../pro/subscription'
+import { SubscriptionNotice } from '../../pro/SubscriptionPanel'
+import { SubscriptionView } from './SubscriptionPage'
 import { useMyPresence, usePresentCount, useStockAlerts } from '../../pro/summary'
 
 function useDisplayName(): string {
@@ -330,7 +333,33 @@ function Stat({ value, label, tone = 'plain', to }: { value: number | null | und
   )
 }
 
-function Dashboard({ membership, name }: { membership: Membership; name: string }) {
+/** The renewal screen was passed: not again until the app is opened again. */
+let renewalSeen = false
+
+/** Ended subscription: the owner sees the renewal screen first, then the usual home. Nothing is locked. */
+function ActiveHome({ membership, name }: { membership: Membership; name: string }) {
+  const subscription = useSubscription(membership.pharmacy_id)
+  const [seen, setSeen] = useState(renewalSeen)
+  // Once shown, it stays until the owner leaves it (also after a code was accepted).
+  const [renewing, setRenewing] = useState(false)
+  const expired = subscription.state === 'ok' && subscription.data?.status === 'expired'
+  if (expired && !seen && !renewing && membership.role === 'owner') setRenewing(true)
+  if (renewing && !seen) {
+    return (
+      <SubscriptionView
+        membership={membership}
+        onContinue={() => {
+          renewalSeen = true
+          setSeen(true)
+          void subscription.reload()
+        }}
+      />
+    )
+  }
+  return <Dashboard membership={membership} name={name} subscription={subscription.state === 'ok' ? subscription.data : null} />
+}
+
+function Dashboard({ membership, name, subscription }: { membership: Membership; name: string; subscription: MySubscription | null }) {
   const { t } = useI18n()
   const requests = useRequests()
   // Kept here: the card itself goes away once its request is answered.
@@ -348,6 +377,7 @@ function Dashboard({ membership, name }: { membership: Membership; name: string 
       <StatusHeader membership={membership} name={name} />
       <div className="relative mx-auto -mt-12 grid max-w-6xl lg:mt-6 gap-4 px-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-6 lg:px-8">
         <div className="flex min-w-0 flex-col gap-3">
+          {subscription && <SubscriptionNotice s={subscription} owner={owner} />}
           {oldest && <NewRequestCard key={oldest.id} r={oldest} waiting={pending.length} onFeedback={setFeedback} />}
           {feedback && <Alert kind={feedback.kind}>{feedback.text}</Alert>}
 
@@ -415,5 +445,5 @@ export function ProHome() {
   }
   if (!membership) return <Onboarding name={name} />
   if (membership.status === 'pending') return <Pending membership={membership} name={name} />
-  return <Dashboard membership={membership} name={name} />
+  return <ActiveHome membership={membership} name={name} />
 }

@@ -13,6 +13,7 @@ import { Card } from '../../components/ui/Card'
 import { Tag } from '../../components/ui/Chip'
 import { HeroHeader } from '../../components/ui/HeroHeader'
 import { IconButton } from '../../components/ui/IconButton'
+import { VerifiedBadge } from '../../components/ui/VerifiedBadge'
 import { StatusBadge } from '../../components/ui/StatusBadge'
 import { getMedicine, getMedicineAvailability, subscribeMedicineAvailability, type Medicine, type PharmacyWithMedicine } from '../../data'
 import { useGeolocation } from '../../hooks/useGeolocation'
@@ -55,6 +56,7 @@ function PharmacyResult({
             {row.distance !== null && <Distance meters={row.distance} />}
             {row.distance !== null && isQuartier(p.quartier) && <span aria-hidden="true">·</span>}
             {isQuartier(p.quartier) && <span>{t.quartiers[p.quartier]}</span>}
+            {p.verified && <VerifiedBadge />}
           </div>
         </div>
         {nearest && <Tag tone="highlight">{t.medicine.nearest}</Tag>}

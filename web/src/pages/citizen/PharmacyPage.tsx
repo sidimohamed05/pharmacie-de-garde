@@ -12,6 +12,7 @@ import { Card } from '../../components/ui/Card'
 import { Tag } from '../../components/ui/Chip'
 import { HeroHeader } from '../../components/ui/HeroHeader'
 import { IconButton } from '../../components/ui/IconButton'
+import { VerifiedBadge } from '../../components/ui/VerifiedBadge'
 import { StatusBadge } from '../../components/ui/StatusBadge'
 import {
   getMedicine,
@@ -128,11 +129,11 @@ function Details({ pharmacy, medicineId }: { pharmacy: Pharmacy; medicineId: str
   const list = medicines.state === 'ok' ? medicines.data : null
   const wanted = searched.state === 'ok' ? searched.data : null
   const wantedLabel = wanted ? medicineLabel(wanted) : null
-  const wantedLevel = wanted && list ? (list.find((m) => m.id === wanted.id)?.level ?? 'out') : null
+  const wantedLevel = wanted && list && pharmacy.stock_online ? (list.find((m) => m.id === wanted.id)?.level ?? 'out') : null
   const message = wantedLabel ? t.citizen.waMessageMedicine.replace('{medicine}', wantedLabel) : t.citizen.waMessage
   const directions = directionsUrl(pharmacy)
-  // Reservations: open pharmacies only, never a demo one (nobody there to answer).
-  const canReserve = Boolean(live?.is_open) && !pharmacy.is_demo
+  // Reservations: open pharmacies only, never a demo one (nobody there to answer), subscription running.
+  const canReserve = Boolean(live?.is_open) && !pharmacy.is_demo && pharmacy.stock_online
   const [reserveTarget, setReserveTarget] = useState<ReserveTarget | null>(null)
 
   return (
@@ -145,6 +146,7 @@ function Details({ pharmacy, medicineId }: { pharmacy: Pharmacy; medicineId: str
               {t.home.onDuty}
             </Tag>
           )}
+          {pharmacy.verified && <VerifiedBadge pill />}
           {pharmacy.is_demo && <Tag>{t.citizen.demoBadge}</Tag>}
         </div>
         {wanted && wantedLevel && (
@@ -223,7 +225,14 @@ function Details({ pharmacy, medicineId }: { pharmacy: Pharmacy; medicineId: str
           )}
         </Card>
 
-        <MedicineList medicines={list} error={medicines.state === 'error'} pharmacy={pharmacy} canReserve={canReserve} onReserve={setReserveTarget} />
+        {pharmacy.stock_online ? (
+          <MedicineList medicines={list} error={medicines.state === 'error'} pharmacy={pharmacy} canReserve={canReserve} onReserve={setReserveTarget} />
+        ) : (
+          <Card>
+            <h2 className="font-display text-lg font-extrabold">{t.citizen.availableMedicines}</h2>
+            <p className="mt-1 text-sm text-slate">{t.citizen.stockOffline}</p>
+          </Card>
+        )}
       </div>
 
       <ReserveSheet target={reserveTarget} onClose={() => setReserveTarget(null)} />

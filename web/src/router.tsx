@@ -19,6 +19,7 @@ import { JoinPharmacy } from './pages/pro/JoinPharmacy'
 import { PharmacyCreated } from './pages/pro/PharmacyCreated'
 import { ProHome } from './pages/pro/ProHome'
 import { AttendancePage, RequestsPage, SettingsPage, StockPage, TeamPage } from './pages/pro/ProSections'
+import { SubscriptionPage } from './pages/pro/SubscriptionPage'
 import { ProShell } from './pro/ProShell'
 import { RouteError } from './pages/RouteError'
 
@@ -72,6 +73,7 @@ export const router = createBrowserRouter([
               { path: '/pro/team', Component: TeamPage },
               { path: '/pro/attendance', Component: AttendancePage },
               { path: '/pro/settings', Component: SettingsPage },
+              { path: '/pro/subscription', Component: SubscriptionPage },
               { path: '/pro/create', Component: CreatePharmacy },
               { path: '/pro/created', Component: PharmacyCreated },
               { path: '/pro/join', Component: JoinPharmacy },
@@ -87,6 +89,7 @@ export const router = createBrowserRouter([
             children: [
               { path: '/admin', loader: () => redirect('/admin/registry') },
               { path: '/admin/registry', lazy: lazyDefault(() => import('./pages/admin/RegistryPage')) },
+              { path: '/admin/subscriptions', lazy: lazyDefault(() => import('./pages/admin/SubscriptionsPage')) },
             ],
           },
         ],

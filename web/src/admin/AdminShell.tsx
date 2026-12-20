@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { BookOpenCheck, CircleAlert, LoaderCircle, LogOut, RefreshCw, ShieldX, Store } from 'lucide-react'
+import { BookOpenCheck, CircleAlert, CreditCard, LoaderCircle, LogOut, RefreshCw, ShieldX, Store } from 'lucide-react'
 import { Link, Outlet, useLocation, useNavigate } from 'react-router'
 import logoMark from '../assets/logo-mark.svg'
 import { Button } from '../components/Form'
@@ -8,6 +8,32 @@ import { useI18n } from '../i18n/context'
 
 const item = 'flex h-12 items-center gap-3 rounded-[14px] px-3 text-[15px] focus-visible:outline-2 focus-visible:outline-lime'
 const idle = 'font-medium text-on-navy-muted hover:bg-white/8 hover:text-white'
+
+const PAGES = [
+  { to: '/admin/registry', icon: BookOpenCheck, key: 'registry' },
+  { to: '/admin/subscriptions', icon: CreditCard, key: 'subscriptions' },
+] as const
+
+/** Phone: the same pages, as tabs above the page. */
+function PhoneTabs() {
+  const { t } = useI18n()
+  const { pathname } = useLocation()
+  return (
+    <nav aria-label={t.admin.title} className="flex gap-2 bg-navy px-4 pt-3 text-white lg:hidden">
+      {PAGES.map(({ to, icon: Icon, key }) => (
+        <Link
+          key={to}
+          to={to}
+          aria-current={pathname === to ? 'page' : undefined}
+          className={`flex h-11 min-w-0 flex-1 items-center justify-center gap-2 rounded-control px-2 text-[13px] focus-visible:outline-2 focus-visible:outline-lime ${pathname === to ? 'bg-lime font-bold text-navy' : 'bg-white/8 font-medium text-on-navy-muted'}`}
+        >
+          <Icon size={18} aria-hidden="true" className="shrink-0" />
+          <span className="truncate">{t.admin[key].title}</span>
+        </Link>
+      ))}
+    </nav>
+  )
+}
 
 /** Computer: same navy column as the pharmacist side. On a phone, the page header has a back arrow. */
 function Sidebar() {
@@ -26,14 +52,12 @@ function Sidebar() {
         </div>
       </div>
       <nav aria-label={t.admin.title} className="mt-8 flex flex-1 flex-col gap-1">
-        <Link
-          to="/admin/registry"
-          aria-current={pathname === '/admin/registry' ? 'page' : undefined}
-          className={`${item} ${pathname === '/admin/registry' ? 'bg-lime font-bold text-navy' : idle}`}
-        >
-          <BookOpenCheck size={20} aria-hidden="true" />
-          {t.admin.registry.title}
-        </Link>
+        {PAGES.map(({ to, icon: Icon, key }) => (
+          <Link key={to} to={to} aria-current={pathname === to ? 'page' : undefined} className={`${item} ${pathname === to ? 'bg-lime font-bold text-navy' : idle}`}>
+            <Icon size={20} aria-hidden="true" />
+            {t.admin[key].title}
+          </Link>
+        ))}
       </nav>
       <Link to="/pro" className={`${item} ${idle}`}>
         <Store size={20} aria-hidden="true" />
@@ -75,6 +99,7 @@ export default function AdminShell() {
       <div className="pro-v2 min-h-dvh bg-mist font-ui text-navy lg:flex">
         <Sidebar />
         <div className="min-w-0 flex-1 pb-12">
+          <PhoneTabs />
           <Outlet />
         </div>
       </div>

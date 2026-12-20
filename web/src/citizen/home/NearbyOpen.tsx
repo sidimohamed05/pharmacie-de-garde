@@ -2,6 +2,7 @@ import { LoaderCircle, Navigation } from 'lucide-react'
 import { Link } from 'react-router'
 import { Card } from '../../components/ui/Card'
 import { Chip, ChipRow, Tag } from '../../components/ui/Chip'
+import { VerifiedBadge } from '../../components/ui/VerifiedBadge'
 import { StatusBadge } from '../../components/ui/StatusBadge'
 import type { Pharmacy } from '../../data'
 import type { Geo } from '../../hooks/useGeolocation'
@@ -32,6 +33,7 @@ function Row({ row, first }: { row: NearbyRow; first: boolean }) {
         </div>
         <div className="mt-1 flex flex-wrap items-center gap-x-2 text-xs text-slate">
           <StatusBadge status={row.open ? 'open' : 'closed'} variant="inline" detail={row.onDuty ? t.home.onDuty : undefined} />
+          {pharmacy.verified && <VerifiedBadge />}
           {isQuartier(pharmacy.quartier) && <span className="truncate">{t.quartiers[pharmacy.quartier]}</span>}
         </div>
       </div>

@@ -14,6 +14,10 @@ export type Pharmacy = {
   lng: number | null
   maps_url: string | null
   is_demo: boolean
+  /** Checked by a supervisor, and subscription running (023). */
+  verified: boolean
+  /** Its stock is shown and it takes reservations (subscription running, 023). */
+  stock_online: boolean
 }
 
 export type PharmacyStatus = {
@@ -77,6 +81,7 @@ export const RESERVATION_ERROR_CODES = [
   'reservation_expired',
   'insufficient_stock',
   'not_in_stock_list',
+  'reservations_unavailable', // subscription ended (023)
 ] as const
 export type ReservationErrorCode = (typeof RESERVATION_ERROR_CODES)[number]
 

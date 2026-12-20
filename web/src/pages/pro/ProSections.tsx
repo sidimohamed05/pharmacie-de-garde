@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { CalendarCheck, ChevronLeft, ChevronRight, ClipboardList, LogOut, Package, House, ScanFace, Settings, ShieldCheck, Users } from 'lucide-react'
+import { CalendarCheck, CreditCard, ChevronLeft, ChevronRight, ClipboardList, LogOut, Package, House, ScanFace, Settings, ShieldCheck, Users } from 'lucide-react'
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router'
 import { LanguageSwitcher } from '../../components/LanguageSwitcher'
 import { Button } from '../../components/ui/Button'
@@ -127,6 +127,13 @@ function AccountSection() {
         <Link to="/pro/face" className={row}>
           <ScanFace size={20} aria-hidden="true" className="text-teal-dark" />
           <span className="flex-1 font-semibold">{t.presence.manageFace}</span>
+          <Chevron size={18} aria-hidden="true" className="text-slate" />
+        </Link>
+      )}
+      {membership?.status === 'active' && (
+        <Link to="/pro/subscription" className={row}>
+          <CreditCard size={20} aria-hidden="true" className="text-teal-dark" />
+          <span className="flex-1 font-semibold">{t.subscription.title}</span>
           <Chevron size={18} aria-hidden="true" className="text-slate" />
         </Link>
       )}

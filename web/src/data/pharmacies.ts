@@ -1,15 +1,20 @@
 import { channelName, client, fail, isInvalidId } from './client'
+import { DEFAULT_SERVICES, getPharmacyServices } from './subscriptions'
 import type { Pharmacy, PharmacyStatus, Unsubscribe } from './types'
 
 // Public columns only (join_code is not readable by anyone, see 001).
 const PHARMACY_COLUMNS = 'id, name, quartier, address, phone, whatsapp, lat, lng, maps_url, is_demo'
+type PharmacyRow = Omit<Pharmacy, 'verified' | 'stock_online'>
 const STATUS_COLUMNS = 'pharmacy_id, is_open, on_duty_today, updated_at'
 
 /** Every pharmacy, by name. */
 export async function getPharmacies(): Promise<Pharmacy[]> {
-  const { data, error } = await client().from('pharmacies').select(PHARMACY_COLUMNS).order('name')
+  const [{ data, error }, services] = await Promise.all([
+    client().from('pharmacies').select(PHARMACY_COLUMNS).order('name'),
+    getPharmacyServices(),
+  ])
   if (error) fail('getPharmacies', error)
-  return data as Pharmacy[]
+  return (data as PharmacyRow[]).map((p) => ({ ...p, ...(services.get(p.id) ?? DEFAULT_SERVICES) }))
 }
 
 /** Live status of every pharmacy (open now, on duty today). */
@@ -37,7 +42,9 @@ export async function getPharmacy(pharmacyId: string): Promise<Pharmacy | null> 
   const { data, error } = await client().from('pharmacies').select(PHARMACY_COLUMNS).eq('id', pharmacyId).maybeSingle()
   if (isInvalidId(error)) return null
   if (error) fail('getPharmacy', error)
-  return (data as Pharmacy | null) ?? null
+  if (!data) return null
+  const services = await getPharmacyServices(pharmacyId)
+  return { ...(data as PharmacyRow), ...(services.get(pharmacyId) ?? DEFAULT_SERVICES) }
 }
 
 /** Status of one pharmacy (null if none yet). */

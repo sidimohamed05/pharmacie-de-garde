@@ -1,7 +1,7 @@
 import { channelName, client, fail, isInvalidId } from './client'
 import type { Medicine, PharmacyMedicine, PharmacyWithMedicine, StockLevel, Unsubscribe } from './types'
 
-type AvailabilityRpcRow = Omit<PharmacyWithMedicine, 'id'> & { pharmacy_id: string }
+type AvailabilityRpcRow = Omit<PharmacyWithMedicine, 'id' | 'stock_online'> & { pharmacy_id: string }
 
 /**
  * Pharmacies OPEN NOW that have the medicine, with its level (available / low).
@@ -11,7 +11,7 @@ export async function getMedicineAvailability(medicineId: string): Promise<Pharm
   const { data, error } = await client().rpc('get_medicine_availability', { p_medicine_id: medicineId })
   if (isInvalidId(error)) return []
   if (error) fail('getMedicineAvailability', error)
-  return ((data as AvailabilityRpcRow[] | null) ?? []).map(({ pharmacy_id, ...rest }) => ({ id: pharmacy_id, ...rest }))
+  return ((data as AvailabilityRpcRow[] | null) ?? []).map(({ pharmacy_id, ...rest }) => ({ id: pharmacy_id, stock_online: true, ...rest }))
 }
 
 /**

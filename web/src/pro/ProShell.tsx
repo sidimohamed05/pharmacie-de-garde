@@ -43,7 +43,7 @@ const NAV: NavDef[] = [
 
 function currentKey(pathname: string): NavKey | undefined {
   if (pathname === '/pro') return 'home'
-  if (pathname.startsWith('/pro/face')) return 'settings'
+  if (pathname.startsWith('/pro/face') || pathname.startsWith('/pro/subscription')) return 'settings'
   return NAV.find((n) => n.key !== 'home' && pathname.startsWith(n.to))?.key
 }
 

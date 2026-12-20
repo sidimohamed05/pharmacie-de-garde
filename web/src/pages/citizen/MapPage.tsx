@@ -9,6 +9,7 @@ import { Num } from '../../components/Numbers'
 import { Template } from '../../components/Template'
 import { Tag } from '../../components/ui/Chip'
 import { DragSheet, type Snap } from '../../components/ui/DragSheet'
+import { VerifiedBadge } from '../../components/ui/VerifiedBadge'
 import { StatusBadge } from '../../components/ui/StatusBadge'
 import { getMedicine, getMedicineStockLevels, subscribeMedicineAvailability, type Pharmacy, type StockLevel } from '../../data'
 import { useGeolocation } from '../../hooks/useGeolocation'
@@ -59,6 +60,7 @@ function RowStatus({ row }: { row: Row }) {
   return (
     <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-(--map-muted)">
       <StatusBadge status={row.open ? 'open' : 'closed'} variant="inline" detail={row.open && row.onDuty ? t.home.onDuty : undefined} />
+      {pharmacy.verified && <VerifiedBadge />}
       {row.level && <StatusBadge status={row.level} variant="inline" />}
       {isQuartier(pharmacy.quartier) && <span>{t.quartiers[pharmacy.quartier]}</span>}
       {pharmacy.is_demo && <Tag className="!py-0.5 text-[11px] !text-(--map-ink)">{t.citizen.demoBadge}</Tag>}

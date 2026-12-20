@@ -40,5 +40,7 @@ export * from './auth'
 export * from './pharmacy'
 export * from './stock'
 export * from './presence'
+// Subscriptions: citizen, pharmacist and supervisor (023).
+export * from './subscriptions'
 // Supervisor side.
 export * from './registry'
