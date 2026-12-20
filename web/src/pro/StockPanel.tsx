@@ -1,10 +1,10 @@
-import { CircleX, FileUp, Minus, PackagePlus, Plus, Search, Trash2, TriangleAlert } from 'lucide-react'
+import { CircleX, FileUp, Minus, PackagePlus, Plus, ScanBarcode, Search, Trash2, TriangleAlert } from 'lucide-react'
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
 import { Alert, Button, TextField } from '../components/Form'
 import { BottomSheet } from '../components/ui/BottomSheet'
 import { BarcodeInput } from './BarcodeInput'
-import { Num } from '../components/Numbers'
+import { Ltr, Num } from '../components/Numbers'
 import { Plural } from '../components/Template'
 import { useI18n } from '../i18n/context'
 import { matchesQuery } from '../lib/search'
@@ -207,6 +207,76 @@ function ChosenMedicineForm({
   )
 }
 
+/** Owner: add or change the barcode of a medicine already in stock (link_barcode: kept in this pharmacy). */
+function BarcodeSheet({
+  item,
+  ownBarcode,
+  onClose,
+  onSave,
+}: {
+  item: StockItem | null
+  ownBarcode: string | null
+  onClose: () => void
+  onSave: (medicineId: string, barcode: string) => Promise<AddResult>
+}) {
+  const { t } = useI18n()
+  const [barcode, setBarcode] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const close = () => {
+    setBarcode('')
+    setError(null)
+    onClose()
+  }
+  const shared = item?.medicine.barcode ?? null
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault()
+    if (!item || !barcode.trim()) return
+    setBusy(true)
+    const failed = await onSave(item.medicine_id, barcode.trim())
+    setBusy(false)
+    if (failed === null) close()
+    else setError(failed)
+  }
+
+  return (
+    <BottomSheet open={item !== null} onClose={close} title={item ? t.pro.stock.barcodeTitle.replace('{name}', item.medicine.name) : ''}>
+      {item &&
+        (shared ? (
+          <div className="flex flex-col gap-2">
+            <p className="font-display text-lg font-extrabold">
+              <Ltr>{shared}</Ltr>
+            </p>
+            <p className="text-sm text-slate">{t.pro.stock.barcodeShared}</p>
+          </div>
+        ) : (
+          <form onSubmit={submit} className="flex flex-col gap-3">
+            {ownBarcode ? (
+              <p className="text-sm">
+                <span className="text-slate">{t.pro.stock.barcodeOwn}: </span>
+                <Ltr className="font-semibold">{ownBarcode}</Ltr>
+              </p>
+            ) : (
+              <p className="text-sm text-slate">{t.pro.stock.barcodeNone}</p>
+            )}
+            <BarcodeInput
+              label={ownBarcode ? t.pro.stock.barcodeNew : t.pro.stock.barcode}
+              value={barcode}
+              onChange={setBarcode}
+              hint={ownBarcode ? t.pro.stock.barcodeChangeNote : undefined}
+            />
+            {error && <Alert kind="error">{error}</Alert>}
+            <Button type="submit" loading={busy} loadingLabel={t.presence.saving} disabled={!barcode.trim()}>
+              <ScanBarcode size={18} aria-hidden="true" />
+              {t.pro.stock.barcodeSave}
+            </Button>
+          </form>
+        ))}
+    </BottomSheet>
+  )
+}
+
 type AddStep = { kind: 'search' } | { kind: 'chosen'; medicine: Medicine } | { kind: 'new' }
 
 /**
@@ -386,6 +456,7 @@ export function StockPanel({
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [adding, setAdding] = useState(false)
+  const [barcodeItem, setBarcodeItem] = useState<StockItem | null>(null)
 
   useEffect(() => {
     let active = true
@@ -477,6 +548,17 @@ export function StockPanel({
     setNotice(t.pro.stock.addedNotice.replace('{name}', (created.data as { name: string }).name))
     setCatalog(await fetchCatalog(pharmacyId))
     await reload()
+    return null
+  }
+
+  const saveBarcode = async (medicineId: string, barcode: string): Promise<AddResult> => {
+    setError(null)
+    setNotice(null)
+    const linked = await settle(linkBarcode(pharmacyId, medicineId, barcode))
+    if (linked.error) return proErrorMessage(linked.error, t)
+    const m = items?.find((i) => i.medicine_id === medicineId)
+    setNotice(t.pro.stock.barcodeSaved.replace('{name}', m?.medicine.name ?? ''))
+    setCatalog(await fetchCatalog(pharmacyId))
     return null
   }
 
@@ -603,6 +685,15 @@ export function StockPanel({
                     <button
                       type="button"
                       className={iconButtonClass}
+                      aria-label={`${t.pro.stock.barcodeAction} — ${item.medicine.name}`}
+                      title={t.pro.stock.barcodeAction}
+                      onClick={() => setBarcodeItem(item)}
+                    >
+                      <ScanBarcode size={18} aria-hidden="true" className={item.medicine.barcode ?? barcodes.get(item.medicine_id) ? 'text-teal-dark' : 'text-slate'} />
+                    </button>
+                    <button
+                      type="button"
+                      className={iconButtonClass}
                       aria-label={`${t.pro.stock.remove} — ${item.medicine.name}`}
                       title={t.pro.stock.remove}
                       disabled={busyId === item.medicine_id}
@@ -630,6 +721,14 @@ export function StockPanel({
           stockIds={stockIds}
           onAdd={addFromCatalog}
           onCreate={createMedicine}
+        />
+      )}
+      {canEdit && (
+        <BarcodeSheet
+          item={barcodeItem}
+          ownBarcode={barcodeItem ? (barcodes.get(barcodeItem.medicine_id) ?? null) : null}
+          onClose={() => setBarcodeItem(null)}
+          onSave={saveBarcode}
         />
       )}
     </div>
