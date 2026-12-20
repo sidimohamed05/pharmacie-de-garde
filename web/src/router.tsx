@@ -1,5 +1,5 @@
 import type { ComponentType } from 'react'
-import { createBrowserRouter } from 'react-router'
+import { createBrowserRouter, redirect } from 'react-router'
 import { RequireAuth } from './auth/RequireAuth'
 import { AppLayout } from './layouts/AppLayout'
 import { CheckEmail } from './pages/auth/CheckEmail'
@@ -7,8 +7,8 @@ import { ForgotPassword } from './pages/auth/ForgotPassword'
 import { Login } from './pages/auth/Login'
 import { ResetPassword } from './pages/auth/ResetPassword'
 import { Signup } from './pages/auth/Signup'
-import { CitizenHome } from './pages/citizen/CitizenHome'
 import { CitizenHomeV2 } from './pages/citizen/Home'
+import { MapPage } from './pages/citizen/MapPage'
 import { MedicinePage } from './pages/citizen/MedicinePage'
 import { PharmacyPage } from './pages/citizen/PharmacyPage'
 import { BookingsPage } from './pages/citizen/BookingsPage'
@@ -47,8 +47,9 @@ export const router = createBrowserRouter([
       { path: '/', Component: RoleChoice },
       { path: '/welcome', Component: RoleChoice },
       { path: '/citizen', Component: CitizenHomeV2 },
-      // v1 citizen screen, kept until the v2 map and result screens replace it.
-      { path: '/citizen-old', Component: CitizenHome },
+      { path: '/map', Component: MapPage },
+      // Old address of the map (links already shared): same medicine, new page.
+      { path: '/citizen-old', loader: ({ request }) => redirect(`/map${new URL(request.url).search}`) },
       { path: '/m/:medicineId', Component: MedicinePage },
       { path: '/p/:id', Component: PharmacyPage },
       { path: '/r', Component: BookingsPage },

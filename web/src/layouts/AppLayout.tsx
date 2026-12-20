@@ -13,6 +13,7 @@ export function AppLayout() {
   // v2 screens draw their own header.
   const v2Screen =
     pathname === '/citizen' ||
+    pathname === '/map' ||
     pathname.startsWith('/m/') ||
     pathname.startsWith('/p/') ||
     pathname === '/r' ||

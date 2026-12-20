@@ -210,7 +210,7 @@ function Details({ pharmacy, medicineId }: { pharmacy: Pharmacy; medicineId: str
           </dl>
           {pharmacy.lat != null && pharmacy.lng != null ? (
             <div className="overflow-hidden rounded-2xl" aria-label={t.pharmacyPage.location}>
-              <MapPreview lat={pharmacy.lat} lng={pharmacy.lng} height={180} />
+              <MapPreview lat={pharmacy.lat} lng={pharmacy.lng} height={180} open={Boolean(live?.is_open)} />
             </div>
           ) : (
             <p className="inline-flex items-center gap-1.5 text-sm text-slate">

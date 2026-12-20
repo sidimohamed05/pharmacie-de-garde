@@ -20,8 +20,7 @@ import { useI18n } from '../../i18n/context'
 import { distanceMeters } from '../../lib/geo'
 import { unlockFeedback } from '../../sell/scan'
 
-/** Until the v2 map exists, « Map » opens the v1 screen. */
-const MAP_PATH = '/citizen-old'
+const MAP_PATH = '/map'
 const resultsPath = (m: Medicine) => `/m/${m.id}`
 
 const NEARBY_LIMIT = 5 // « See all » shows every open pharmacy
@@ -156,7 +155,7 @@ export function CitizenHomeV2() {
             onRetryLocation={retry}
             showingAll={showAllOpen}
             onShowAll={showAll}
-            mapHref={MAP_PATH}
+            mapHref={`${MAP_PATH}?all=1`}
           />
         </div>
       </div>

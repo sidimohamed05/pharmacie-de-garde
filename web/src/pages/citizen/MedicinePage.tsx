@@ -21,8 +21,7 @@ import { distanceMeters } from '../../lib/geo'
 import { directionsUrl, telUrl } from '../../lib/links'
 import { isQuartier } from '../../lib/quartiers'
 
-/** The v2 map does not exist yet: the v1 screen shows this medicine on the map. */
-const mapPath = (medicineId: string) => `/citizen-old?m=${medicineId}`
+const mapPath = (medicineId: string) => `/map?m=${medicineId}`
 
 type Row = { pharmacy: PharmacyWithMedicine; distance: number | null }
 

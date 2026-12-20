@@ -15,6 +15,21 @@ export async function getMedicineAvailability(medicineId: string): Promise<Pharm
 }
 
 /**
+ * Level of one medicine in every pharmacy that has it, open or closed (pharmacy id → level).
+ * Public table, never a quantity. For the map; use getMedicineAvailability for open ones only.
+ */
+export async function getMedicineStockLevels(medicineId: string): Promise<Map<string, StockLevel>> {
+  const { data, error } = await client()
+    .from('availability')
+    .select('pharmacy_id, level')
+    .eq('medicine_id', medicineId)
+    .in('level', ['available', 'low'])
+  if (isInvalidId(error)) return new Map()
+  if (error) fail('getMedicineStockLevels', error)
+  return new Map(((data as { pharmacy_id: string; level: StockLevel }[] | null) ?? []).map((r) => [r.pharmacy_id, r.level]))
+}
+
+/**
  * Calls `onChange` when the answer of getMedicineAvailability(medicineId) may have changed:
  * the medicine's level somewhere, or any pharmacy opening / closing.
  * Realtime cannot filter DELETE events: they are matched here.

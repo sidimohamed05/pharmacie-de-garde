@@ -5,7 +5,7 @@ import { useI18n } from '../../i18n/context'
 /** Square tile with the distance (km from 1000 m), or a pin when the distance is unknown. */
 export function DistanceTile({ meters, highlight }: { meters: number | null; highlight: boolean }) {
   const { t } = useI18n()
-  const tone = highlight ? 'bg-navy text-lime' : 'bg-mist text-navy'
+  const tone = highlight ? 'bg-navy text-lime' : 'bg-mist text-(--map-ink,var(--color-navy))'
   if (meters === null) {
     return (
       <div className={`flex size-13 shrink-0 items-center justify-center rounded-2xl ${tone}`}>

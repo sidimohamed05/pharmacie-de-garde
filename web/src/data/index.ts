@@ -11,6 +11,7 @@ export {
 export { findMedicineByBarcode, getMedicine, getMedicineCatalog } from './medicines'
 export {
   getMedicineAvailability,
+  getMedicineStockLevels,
   getPharmacyMedicines,
   subscribeMedicineAvailability,
   subscribePharmacyMedicines,
