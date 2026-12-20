@@ -8,8 +8,7 @@
     "build": "tsc -b && vite build",
     "lint": "oxlint",
     "preview": "vite preview",
-    "models:copy": "node scripts/copy-face-models.mjs",
-    "icons": "node scripts/make-icons.mjs"
+    "models:copy": "node scripts/copy-face-models.mjs"
   },
   "dependencies": {
     "@fontsource/cairo": "^5.3.1",

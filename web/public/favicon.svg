@@ -1,1 +1,32 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#0F5A3F"/><path d="M16 8.5v15M8.5 16h15" stroke="#3DBE8B" stroke-width="5.5" stroke-linecap="round"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="290 40 460 520" width="460" height="520">
+<defs>
+  <linearGradient id="ring" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0" stop-color="#16C2AE"/><stop offset="1" stop-color="#0B3A6E"/>
+  </linearGradient>
+  <linearGradient id="leaf" x1="0" y1="1" x2="1" y2="0">
+    <stop offset="0" stop-color="#2E9E4A"/><stop offset="1" stop-color="#6FD35A"/>
+  </linearGradient>
+  <linearGradient id="handle" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0" stop-color="#0E4C86"/><stop offset="1" stop-color="#0A2C55"/>
+  </linearGradient>
+  <clipPath id="capTop"><rect x="-60" y="-130" width="120" height="130"/></clipPath>
+  <clipPath id="capBot"><rect x="-60" y="0" width="120" height="130"/></clipPath>
+</defs>
+<!-- handle -->
+<line x1="572" y1="392" x2="690" y2="510" stroke="url(#handle)" stroke-width="70" stroke-linecap="round"/>
+<!-- lens -->
+<circle cx="470" cy="290" r="146" fill="#FFFFFF"/>
+<circle cx="470" cy="290" r="146" fill="none" stroke="url(#ring)" stroke-width="48"/>
+<!-- capsule -->
+<g transform="translate(470,290) rotate(-45)">
+  <rect x="-46" y="-110" width="92" height="220" rx="46" fill="#16B3A3" clip-path="url(#capTop)"/>
+  <rect x="-46" y="-110" width="92" height="220" rx="46" fill="#0B3A6E" clip-path="url(#capBot)"/>
+  <rect x="-46" y="-3" width="92" height="6" fill="#FFFFFF" opacity="0.9"/>
+  <path d="M -20 -80 Q -22 -55 -22 -40" stroke="#FFFFFF" stroke-width="12" stroke-linecap="round" fill="none" opacity="0.85"/>
+</g>
+<!-- leaf -->
+<g transform="translate(588,112) rotate(4)">
+  <path d="M 0 60 C -10 10, 20 -40, 70 -55 C 75 0, 50 50, 0 60 Z" fill="url(#leaf)"/>
+  <path d="M 4 54 C 20 20, 40 -10, 62 -42" stroke="#FFFFFF" stroke-width="5" fill="none" stroke-linecap="round" opacity="0.9"/>
+</g>
+</svg>
