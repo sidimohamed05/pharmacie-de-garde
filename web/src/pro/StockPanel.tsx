@@ -2,6 +2,8 @@ import { CircleX, FileUp, Minus, PackagePlus, Plus, Search, Trash2, TriangleAler
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
 import { Alert, Button, TextField } from '../components/Form'
+import { BottomSheet } from '../components/ui/BottomSheet'
+import { BarcodeInput } from './BarcodeInput'
 import { Num } from '../components/Numbers'
 import { Plural } from '../components/Template'
 import { useI18n } from '../i18n/context'
@@ -11,6 +13,7 @@ import {
   adjustStock,
   getPharmacyCatalog,
   getStock,
+  linkBarcode,
   removeFromStock,
   setStock as setStockQuantity,
   subscribeStock,
@@ -148,107 +151,157 @@ function QuantityControl({
   )
 }
 
-/** Owner: pick a catalog medicine not yet in stock, with a starting quantity. */
-function AddFromCatalog({
-  catalog,
-  stockIds,
+type AddResult = string | null // error message, or null when done
+
+/** Step 2 of « Add a medicine »: the chosen reference medicine, its quantity and (optionally) its barcode. */
+function ChosenMedicineForm({
+  medicine,
   onAdd,
-  onCreateNew,
+  onBack,
 }: {
-  catalog: Medicine[]
-  stockIds: Set<string>
-  onAdd: (medicineId: string, quantity: number) => Promise<boolean>
-  onCreateNew: (name: string) => void
+  medicine: Medicine
+  onAdd: (input: { quantity: number; barcode: string }) => Promise<AddResult>
+  onBack: () => void
 }) {
   const { t } = useI18n()
-  const [query, setQuery] = useState('')
-  const [selected, setSelected] = useState<Medicine | null>(null)
   const [quantity, setQuantity] = useState('')
+  const [barcode, setBarcode] = useState('')
   const [busy, setBusy] = useState(false)
-
-  const results = useMemo(
-    () => (query.trim() ? catalog.filter((m) => !stockIds.has(m.id) && matches(m, query)).slice(0, 8) : []),
-    [catalog, stockIds, query],
-  )
+  const [error, setError] = useState<string | null>(null)
 
   const submit = async (event: FormEvent) => {
     event.preventDefault()
     const n = parseQuantity(quantity)
-    if (!selected || n === null) return
+    if (n === null) return
     setBusy(true)
-    const ok = await onAdd(selected.id, n)
+    setError(await onAdd({ quantity: n, barcode: barcode.trim() }))
     setBusy(false)
-    if (ok) {
-      setSelected(null)
-      setQuery('')
-      setQuantity('')
-    }
-  }
-
-  if (selected) {
-    return (
-      <form onSubmit={submit} className="flex flex-col gap-3">
-        <div className="flex items-center justify-between gap-3 rounded-control border border-teal bg-teal-soft p-3">
-          <MedicineLabel m={selected} />
-          <button type="button" className="text-sm text-navy underline" onClick={() => setSelected(null)}>
-            {t.pro.stock.change}
-          </button>
-        </div>
-        <TextField
-          label={t.pro.stock.quantity}
-          inputMode="numeric"
-          dir="ltr"
-          required
-          autoFocus
-          value={quantity}
-          onChange={(e) => setQuantity(e.target.value.replace(/\D/g, '').slice(0, 6))}
-        />
-        <div>
-          <Button type="submit" loading={busy} loadingLabel={t.pro.adding} disabled={parseQuantity(quantity) === null}>
-            <PackagePlus size={18} aria-hidden="true" />
-            {t.pro.stock.addToStock}
-          </Button>
-        </div>
-      </form>
-    )
   }
 
   return (
-    <div className="flex flex-col gap-2">
+    <form onSubmit={submit} className="flex flex-col gap-3">
+      <div className="flex items-center justify-between gap-3 rounded-control border border-teal bg-teal-soft p-3">
+        <MedicineLabel m={medicine} />
+        <button type="button" className="min-h-11 shrink-0 text-sm text-navy underline" onClick={onBack}>
+          {t.pro.stock.change}
+        </button>
+      </div>
       <TextField
-        label={t.pro.stock.searchCatalog}
-        type="search"
-        autoComplete="off"
-        placeholder={t.pro.stock.searchCatalogPlaceholder}
-        value={query}
-        onChange={(e) => setQuery(e.target.value)}
+        label={t.pro.stock.quantity}
+        inputMode="numeric"
+        dir="ltr"
+        required
+        autoFocus
+        value={quantity}
+        onChange={(e) => setQuantity(e.target.value.replace(/\D/g, '').slice(0, 6))}
       />
-      {query.trim() !== '' && (
-        <ul className="flex flex-col divide-y divide-edge rounded-control border border-edge">
-          {results.map((m) => (
-            <li key={m.id}>
-              <button
-                type="button"
-                className="flex w-full items-center justify-between gap-3 px-3 py-2 text-start hover:bg-teal-soft"
-                onClick={() => setSelected(m)}
-              >
-                <MedicineLabel m={m} />
-                <Plus size={18} aria-hidden="true" className="shrink-0 text-navy" />
-              </button>
-            </li>
-          ))}
-          <li>
-            <button
-              type="button"
-              className="w-full px-3 py-2 text-start text-sm text-navy underline hover:bg-teal-soft"
-              onClick={() => onCreateNew(query.trim())}
-            >
-              {results.length === 0 ? t.pro.stock.notInCatalog : t.pro.stock.notInList}
-            </button>
-          </li>
-        </ul>
+      {!medicine.barcode && (
+        <BarcodeInput value={barcode} onChange={setBarcode} hint={t.pro.stock.barcodeHint} />
       )}
-    </div>
+      {error && <Alert kind="error">{error}</Alert>}
+      <Button type="submit" loading={busy} loadingLabel={t.pro.adding} disabled={parseQuantity(quantity) === null}>
+        <PackagePlus size={18} aria-hidden="true" />
+        {t.pro.stock.addToStock}
+      </Button>
+    </form>
+  )
+}
+
+type AddStep = { kind: 'search' } | { kind: 'chosen'; medicine: Medicine } | { kind: 'new' }
+
+/**
+ * Owner: « Add a medicine » sheet. Search the national reference → choose → quantity (+ barcode) → add.
+ * Not found: add a new medicine (unverified until the review, 018).
+ */
+function AddMedicineSheet({
+  open,
+  onClose,
+  catalog,
+  stockIds,
+  onAdd,
+  onCreate,
+}: {
+  open: boolean
+  onClose: () => void
+  catalog: Medicine[]
+  stockIds: Set<string>
+  onAdd: (medicineId: string, input: { quantity: number; barcode: string }) => Promise<AddResult>
+  onCreate: (input: { name: string; dci: string; form: string; barcode: string; quantity: number }) => Promise<AddResult>
+}) {
+  const { t } = useI18n()
+  const [step, setStep] = useState<AddStep>({ kind: 'search' })
+  const [query, setQuery] = useState('')
+  const text = query.trim()
+  const results = useMemo(() => (text.length >= 2 ? catalog.filter((m) => matches(m, text)).slice(0, 12) : []), [catalog, text])
+
+  const close = () => {
+    setStep({ kind: 'search' })
+    setQuery('')
+    onClose()
+  }
+  const done = (error: AddResult) => {
+    if (error === null) close()
+    return error
+  }
+
+  return (
+    <BottomSheet open={open} onClose={close} title={step.kind === 'new' ? t.pro.stock.newMedicineTitle : t.pro.stock.addButton}>
+      {step.kind === 'chosen' ? (
+        <ChosenMedicineForm
+          medicine={step.medicine}
+          onAdd={async (input) => done(await onAdd(step.medicine.id, input))}
+          onBack={() => setStep({ kind: 'search' })}
+        />
+      ) : step.kind === 'new' ? (
+        <NewMedicineForm initialName={text} onCreate={async (input) => done(await onCreate(input))} onCancel={() => setStep({ kind: 'search' })} />
+      ) : (
+        <div className="flex flex-col gap-3">
+          <TextField
+            label={t.pro.stock.searchReference}
+            type="search"
+            autoComplete="off"
+            enterKeyHint="search"
+            placeholder={t.pro.stock.searchCatalogPlaceholder}
+            hint={t.pro.stock.searchReferenceHint}
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+          {text.length >= 2 && (
+            <ul className="flex flex-col divide-y divide-edge rounded-control border border-edge">
+              {results.length === 0 && <li className="px-3 py-3 text-sm text-slate">{t.pro.stock.noReferenceMatch}</li>}
+              {results.map((m) => {
+                const inStock = stockIds.has(m.id)
+                return (
+                  <li key={m.id}>
+                    <button
+                      type="button"
+                      disabled={inStock}
+                      className="flex min-h-12 w-full items-center justify-between gap-3 px-3 py-2 text-start hover:bg-teal-soft disabled:cursor-default disabled:hover:bg-transparent"
+                      onClick={() => setStep({ kind: 'chosen', medicine: m })}
+                    >
+                      <MedicineLabel m={m} />
+                      {inStock ? (
+                        <span className="shrink-0 text-xs font-medium text-slate">{t.pro.stock.alreadyInStock}</span>
+                      ) : (
+                        <Plus size={18} aria-hidden="true" className="shrink-0 text-navy" />
+                      )}
+                    </button>
+                  </li>
+                )
+              })}
+            </ul>
+          )}
+          <button
+            type="button"
+            className="inline-flex min-h-11 items-center gap-2 self-start text-sm font-semibold text-teal-dark underline underline-offset-2"
+            onClick={() => setStep({ kind: 'new' })}
+          >
+            <PackagePlus size={18} aria-hidden="true" />
+            {t.pro.stock.notInReference}
+          </button>
+        </div>
+      )}
+    </BottomSheet>
   )
 }
 
@@ -259,10 +312,11 @@ function NewMedicineForm({
   onCancel,
 }: {
   initialName: string
-  onCreate: (input: { name: string; dci: string; form: string; barcode: string; quantity: number }) => Promise<boolean>
+  onCreate: (input: { name: string; dci: string; form: string; barcode: string; quantity: number }) => Promise<AddResult>
   onCancel: () => void
 }) {
   const { t } = useI18n()
+  const [error, setError] = useState<string | null>(null)
   const [name, setName] = useState(initialName)
   const [dci, setDci] = useState('')
   const [form, setForm] = useState('')
@@ -275,25 +329,17 @@ function NewMedicineForm({
     const n = parseQuantity(quantity)
     if (n === null) return
     setBusy(true)
-    await onCreate({ name, dci, form, barcode, quantity: n })
+    setError(await onCreate({ name, dci, form, barcode, quantity: n }))
     setBusy(false)
   }
 
   return (
     <form onSubmit={submit} className="flex flex-col gap-3">
-      <h3 className="font-semibold">{t.pro.stock.newMedicineTitle}</h3>
+      <p className="text-sm text-slate">{t.pro.stock.newMedicineNote}</p>
       <TextField label={t.pro.stock.medicineName} dir="ltr" required minLength={2} maxLength={200} value={name} onChange={(e) => setName(e.target.value)} hint={t.pro.stock.medicineNameHint} />
       <TextField label={t.pro.stock.dci} dir="ltr" value={dci} onChange={(e) => setDci(e.target.value)} hint={t.pro.stock.dciHint} />
       <TextField label={t.pro.stock.form} dir="ltr" value={form} onChange={(e) => setForm(e.target.value)} hint={t.pro.stock.formHint} />
-      <TextField
-        label={t.pro.stock.barcode}
-        dir="ltr"
-        inputMode="numeric"
-        autoComplete="off"
-        value={barcode}
-        onChange={(e) => setBarcode(e.target.value)}
-        hint={t.pro.stock.barcodeHint}
-      />
+      <BarcodeInput value={barcode} onChange={setBarcode} hint={t.pro.stock.barcodeHint} />
       <TextField
         label={t.pro.stock.quantity}
         dir="ltr"
@@ -302,13 +348,14 @@ function NewMedicineForm({
         value={quantity}
         onChange={(e) => setQuantity(e.target.value.replace(/\D/g, '').slice(0, 6))}
       />
+      {error && <Alert kind="error">{error}</Alert>}
       <div className="flex flex-wrap gap-2">
         <Button type="submit" loading={busy} loadingLabel={t.pro.adding} disabled={parseQuantity(quantity) === null}>
           <PackagePlus size={18} aria-hidden="true" />
           {t.pro.stock.addToStock}
         </Button>
         <Button type="button" variant="secondary" onClick={onCancel}>
-          {t.pro.stock.cancel}
+          {t.pro.stock.back}
         </Button>
       </div>
     </form>
@@ -338,7 +385,7 @@ export function StockPanel({
   const [busyId, setBusyId] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
-  const [newName, setNewName] = useState<string | null>(null)
+  const [adding, setAdding] = useState(false)
 
   useEffect(() => {
     let active = true
@@ -405,23 +452,32 @@ export function StockPanel({
     if (res !== undefined) setItems((list) => list?.filter((i) => i.medicine_id !== item.medicine_id) ?? null)
   }
 
-  const addFromCatalog = async (medicineId: string, quantity: number) => {
-    const res = await run<number>('add', () => settle(setStockQuantity(pharmacyId, medicineId, quantity)))
-    if (res === undefined) return false
+  const addFromCatalog = async (medicineId: string, input: { quantity: number; barcode: string }): Promise<AddResult> => {
+    setError(null)
+    setNotice(null)
+    const added = await settle(setStockQuantity(pharmacyId, medicineId, input.quantity))
+    if (added.error) return proErrorMessage(added.error, t)
     const m = catalog.find((c) => c.id === medicineId)
-    if (m) setNotice(t.pro.stock.addedNotice.replace('{name}', m.name))
+    setNotice(t.pro.stock.addedNotice.replace('{name}', m?.name ?? ''))
+    if (input.barcode) {
+      // The medicine is in stock already: a refused barcode is reported on the page, not lost.
+      const linked = await settle(linkBarcode(pharmacyId, medicineId, input.barcode))
+      if (linked.error) setError(`${t.pro.stock.barcodeNotSaved} ${proErrorMessage(linked.error, t)}`)
+      else setCatalog(await fetchCatalog(pharmacyId))
+    }
     await reload()
-    return true
+    return null
   }
 
-  const createMedicine = async (input: { name: string; dci: string; form: string; barcode: string; quantity: number }) => {
-    const res = await run<{ id: string; name: string }>('add', () => settle(addMedicine(pharmacyId, input)))
-    if (res === undefined) return false
-    setNotice(t.pro.stock.addedNotice.replace('{name}', res.name))
-    setNewName(null)
+  const createMedicine = async (input: { name: string; dci: string; form: string; barcode: string; quantity: number }): Promise<AddResult> => {
+    setError(null)
+    setNotice(null)
+    const created = await settle(addMedicine(pharmacyId, input))
+    if (created.error) return proErrorMessage(created.error, t)
+    setNotice(t.pro.stock.addedNotice.replace('{name}', (created.data as { name: string }).name))
     setCatalog(await fetchCatalog(pharmacyId))
     await reload()
-    return true
+    return null
   }
 
   const stockIds = useMemo(() => new Set((items ?? []).map((i) => i.medicine_id)), [items])
@@ -454,18 +510,6 @@ export function StockPanel({
   return (
     <div className="flex flex-col gap-4">
       {canEdit && (
-        <section className="flex flex-col gap-3 rounded-card border border-edge bg-white p-4">
-          <h2 className="text-sm font-semibold text-slate">{t.pro.stock.addTitle}</h2>
-          {newName === null ? (
-            <AddFromCatalog catalog={catalog} stockIds={stockIds} onAdd={addFromCatalog} onCreateNew={setNewName} />
-          ) : (
-            <NewMedicineForm initialName={newName} onCreate={createMedicine} onCancel={() => setNewName(null)} />
-          )}
-          {notice && <Alert kind="success">{notice}</Alert>}
-        </section>
-      )}
-
-      {canEdit && (
         <section className="flex flex-wrap items-center gap-3 rounded-card border border-edge bg-white p-4">
           <p className="min-w-52 flex-1 text-sm">{t.pro.import.linkText}</p>
           <Link
@@ -480,14 +524,23 @@ export function StockPanel({
 
       {!canEdit && <Alert kind="info">{t.pro.stock.readOnly}</Alert>}
       {error && <Alert kind="error">{error}</Alert>}
+      {notice && <Alert kind="success">{notice}</Alert>}
 
       <section className="flex flex-col gap-3 rounded-card border border-edge bg-white p-4">
-        <div className="flex items-center justify-between gap-2">
-          <h2 className="text-sm font-semibold text-slate">{t.pro.stock.listTitle}</h2>
-          {items && (
-            <span className="text-sm text-slate">
-              <Plural n={counts.all} forms={t.pro.stock.medicineCount} />
-            </span>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-baseline gap-2">
+            <h2 className="text-sm font-semibold text-slate">{t.pro.stock.listTitle}</h2>
+            {items && (
+              <span className="text-sm text-slate">
+                <Plural n={counts.all} forms={t.pro.stock.medicineCount} />
+              </span>
+            )}
+          </div>
+          {canEdit && (
+            <Button type="button" onClick={() => setAdding(true)}>
+              <Plus size={18} aria-hidden="true" />
+              {t.pro.stock.addButton}
+            </Button>
           )}
         </div>
 
@@ -568,6 +621,17 @@ export function StockPanel({
           </ul>
         )}
       </section>
+
+      {canEdit && (
+        <AddMedicineSheet
+          open={adding}
+          onClose={() => setAdding(false)}
+          catalog={catalog}
+          stockIds={stockIds}
+          onAdd={addFromCatalog}
+          onCreate={createMedicine}
+        />
+      )}
     </div>
   )
 }
