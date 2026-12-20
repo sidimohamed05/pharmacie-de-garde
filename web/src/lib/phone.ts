@@ -3,16 +3,23 @@
 
 const EASTERN_DIGITS = /[\u0660-\u0669\u06F0-\u06F9]/g
 
+export const PHONE_DIGITS = 8
+
 /**
- * What the user typed or pasted → the local digits: Arabic-Indic digits converted, spaces, dots and
- * dashes removed, a leading +222 / 00222 / 222 (with 8 digits after it) dropped.
+ * What the user typed or pasted → the local digits, never more than 8: Arabic-Indic digits converted,
+ * spaces, dots and dashes removed, a leading +222 / 00222 (or 222 followed by 8 digits) dropped.
+ * Typing a 9th digit changes nothing.
  */
 export function localDigits(raw: string | null | undefined): string {
-  const latin = (raw ?? '').replace(EASTERN_DIGITS, (d) => String((d.charCodeAt(0) & 0xf) % 10))
-  const digits = latin.replace(/\D/g, '')
-  if (digits.startsWith('00222') && digits.length > 8) return digits.slice(5)
-  if (digits.startsWith('222') && digits.length === 11) return digits.slice(3)
-  return digits
+  const text = (raw ?? '').replace(EASTERN_DIGITS, (d) => String((d.charCodeAt(0) & 0xf) % 10)).trim()
+  let digits = text.replace(/\D/g, '')
+  if (text.startsWith('+') || digits.startsWith('00222')) {
+    digits = digits.replace(/^00/, '')
+    if (digits.startsWith('222')) digits = digits.slice(3)
+  } else if (digits.startsWith('222') && digits.length === 11) {
+    digits = digits.slice(3)
+  }
+  return digits.slice(0, PHONE_DIGITS)
 }
 
 export type PhoneProblem = 'start' | 'long' | 'short'

@@ -1,7 +1,8 @@
 import { ChevronDown, CircleAlert, CircleCheck, Eye, EyeOff, Info, LoaderCircle } from 'lucide-react'
 import { useId, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode } from 'react'
 import { useI18n } from '../i18n/context'
-import { localDigits, phoneProblem } from '../lib/phone'
+import { localDigits, PHONE_DIGITS, phoneProblem } from '../lib/phone'
+import { Ltr, Num } from './Numbers'
 
 const inputClass =
   'h-11 w-full rounded-control border border-edge bg-white px-3 text-navy placeholder:text-slate focus-visible:border-navy focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-navy'
@@ -109,9 +110,17 @@ export function PhoneField({
   const sheet = look === 'sheet'
   return (
     <div className="flex flex-col gap-1.5">
-      <label htmlFor={inputId} className={sheet ? 'text-sm font-semibold' : 'text-sm font-medium'}>
-        {label}
-      </label>
+      <div className="flex items-baseline justify-between gap-2">
+        <label htmlFor={inputId} className={sheet ? 'text-sm font-semibold' : 'text-sm font-medium'}>
+          {label}
+        </label>
+        {/* How many of the 8 digits are typed (+222 not counted). */}
+        <span aria-hidden="true" className={`text-xs tabular-nums ${value.length === PHONE_DIGITS ? 'font-semibold text-teal-dark' : 'text-slate'}`}>
+          <Ltr>
+            <Num value={value.length} />/<Num value={PHONE_DIGITS} />
+          </Ltr>
+        </span>
+      </div>
       <div dir="ltr" className="flex">
         <span
           className={`flex items-center rounded-s-control border border-e-0 border-edge px-3 ${sheet ? 'h-12 bg-white font-semibold text-slate' : 'h-11 bg-mist text-slate'}`}
@@ -134,7 +143,7 @@ export function PhoneField({
           placeholder="22 45 67 89"
           value={value}
           ref={(el) => el?.setCustomValidity(message)}
-          onChange={(e) => onChange(localDigits(e.target.value).slice(0, 12))}
+          onChange={(e) => onChange(localDigits(e.target.value))}
           onBlur={() => setTouched(true)}
           onInvalid={() => setTouched(true)}
           {...input}
