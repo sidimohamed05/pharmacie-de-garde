@@ -10,6 +10,9 @@ export function client() {
   return supabase
 }
 
+/** Configuration problem to show instead of the app (missing or wrong key), or null. */
+export const configError: string | null = supabaseConfigError
+
 /** Turns a Supabase error into a DataError (logged once, here). */
 export function fail(scope: string, error: unknown): never {
   console.error(`[data:${scope}]`, error)

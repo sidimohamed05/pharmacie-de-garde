@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { getAuthSession, onAuthChange, type AuthSession } from '../data'
-import { supabaseConfigError } from '../lib/supabase'
+import { configError, getAuthSession, onAuthChange, type AuthSession } from '../data'
 import { AuthContext } from './context'
 
 /** supabase-js clears the tokens from an email link but leaves a bare "#" (e.g. /pro#). */
@@ -12,10 +11,10 @@ function removeEmptyHash() {
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<AuthSession | null>(null)
-  const [loading, setLoading] = useState(!supabaseConfigError)
+  const [loading, setLoading] = useState(!configError)
 
   useEffect(() => {
-    if (supabaseConfigError) return
+    if (configError) return
     // getSession() waits for the client to read tokens from an email link in the URL.
     void getAuthSession().then((current) => {
       removeEmptyHash()
