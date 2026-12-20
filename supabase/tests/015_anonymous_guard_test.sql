@@ -92,15 +92,15 @@ begin
     );
     names := array_append(names, 'all 23 pharmacist functions wrapped'::text); oks := array_append(oks, got is null); details := array_append(details, coalesce('missing in this database: ' || got, 'all present'));
 
-    -- Every client-callable function in public is guarded, except the 4 a citizen needs
-    -- (search_medicines: 020).
+    -- Every client-callable function in public is guarded, except the 5 a citizen needs
+    -- (search_medicines: 020, get_pharmacy_services: 023).
     -- (Catches a future migration that forgets the guard.)
     select string_agg(p.oid::regprocedure::text, ', ') into got
     from pg_proc p
     join pg_namespace s on s.oid = p.pronamespace
     where s.nspname = 'public'
       and has_function_privilege('authenticated', p.oid, 'execute')
-      and p.proname not in ('create_reservation', 'cancel_reservation', 'get_medicine_availability', 'search_medicines')
+      and p.proname not in ('create_reservation', 'cancel_reservation', 'get_medicine_availability', 'search_medicines', 'get_pharmacy_services')
       and not exists (select 1 from pg_depend d where d.objid = p.oid and d.deptype = 'e')
       and p.prosrc not like '%private.assert_not_anonymous%';
     names := array_append(names, 'every other public function is guarded'::text); oks := array_append(oks, got is null); details := array_append(details, coalesce('unguarded: ' || got, 'none unguarded'));
