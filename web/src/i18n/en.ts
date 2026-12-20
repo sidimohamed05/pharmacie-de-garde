@@ -958,7 +958,7 @@ const en: Messages = {
       other: '{n} waiting',
     },
     waitingLabel: '{n} requests waiting',
-    expiresIn: 'expires in {minutes}',
+    expiresIn: 'Request expires in {minutes}',
     present: 'In now',
     lowStock: 'Medicines running low',
     shortcuts: 'Shortcuts',

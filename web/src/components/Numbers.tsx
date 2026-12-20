@@ -62,6 +62,19 @@ export function TimeRange({ from, to }: { from: string; to: string }) {
   )
 }
 
+/** Time left, "29:05" (minutes:seconds), always LTR with fixed-width digits. Never below 0:00. */
+export function Countdown({ ms }: { ms: number }) {
+  const { lang } = useI18n()
+  const seconds = Math.max(0, Math.floor(ms / 1000))
+  const two = new Intl.NumberFormat(localeOf(lang), { minimumIntegerDigits: 2 })
+  const one = new Intl.NumberFormat(localeOf(lang))
+  return (
+    <Ltr className="whitespace-nowrap tabular-nums">
+      {one.format(Math.floor(seconds / 60))}:{two.format(seconds % 60)}
+    </Ltr>
+  )
+}
+
 /** Time of day ("08:05") from an ISO timestamp, in Nouakchott time (UTC+0), always LTR. */
 export function TimeOfDay({ iso }: { iso: string }) {
   const { lang } = useI18n()

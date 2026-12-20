@@ -216,7 +216,8 @@ export async function getPharmacyReservations(pharmacyId: string): Promise<Reser
 
 /**
  * Calls `onChange` on any change to the pharmacy's reservations, and `onNew` with the id of
- * each new request as it arrives (for the alert).
+ * each new request as it arrives (for the alert). Also calls `onChange` each time the channel
+ * (re)connects: changes made while it was down are not sent again.
  */
 export function subscribePharmacyReservations(pharmacyId: string, onChange: () => void, onNew?: (id: string) => void): Unsubscribe {
   const supabase = client()
@@ -228,7 +229,10 @@ export function subscribePharmacyReservations(pharmacyId: string, onChange: () =
       onChange()
     })
     .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'reservations', filter }, () => onChange())
-    .subscribe()
+    .subscribe((status, error) => {
+      if (status === 'SUBSCRIBED') onChange()
+      else if (status !== 'CLOSED') console.warn('[data:subscribePharmacyReservations]', status, error)
+    })
   return () => void supabase.removeChannel(channel)
 }
 

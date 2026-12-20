@@ -1,11 +1,26 @@
-import { useEffect, useRef, useState } from 'react'
-import { getPharmacyReservations, reservationStatusAt, subscribePharmacyReservations, type Reservation } from '../data'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { DataError, getPharmacyReservations, reservationStatusAt, subscribePharmacyReservations, type Reservation } from '../data'
 import { useLiveQuery, type LiveQuery } from '../hooks/useLiveQuery'
 import { useNow } from '../hooks/useNow'
 import { playChime, unlockChime } from '../lib/chime'
 
+/** Safety net when a Realtime event is lost. */
+const POLL_MS = 20_000
+
+/** The server says the request is no longer in the state shown: the list was out of date. */
+const STALE_CODES = ['not_pending', 'not_active', 'not_accepted', 'reservation_expired', 'not_found']
+
+export function isStaleError(error: unknown): boolean {
+  return error instanceof DataError && STALE_CODES.includes(error.code)
+}
+
 export type ReservationRequests = {
   list: LiveQuery<Reservation[]>
+  /**
+   * Runs an action (accept, reject, hand over), then reloads the shared list whatever the result,
+   * so the home page, the requests page and the counters all agree. Rethrows the error.
+   */
+  act: (action: () => Promise<unknown>) => Promise<void>
   /** Pending requests still waiting for an answer (tab counter). */
   pendingCount: number
   /** Latest request that arrived while the page was open, until dismissed. */
@@ -22,7 +37,18 @@ export type ReservationRequests = {
  */
 export function useReservationRequests(pharmacyId: string): ReservationRequests {
   const now = useNow(15_000)
-  const list = useLiveQuery(pharmacyId, () => getPharmacyReservations(pharmacyId), (cb) => subscribePharmacyReservations(pharmacyId, cb))
+  const list = useLiveQuery(pharmacyId, () => getPharmacyReservations(pharmacyId), (cb) => subscribePharmacyReservations(pharmacyId, cb), POLL_MS)
+  const { reload } = list
+  const act = useCallback(
+    async (action: () => Promise<unknown>) => {
+      try {
+        await action()
+      } finally {
+        await reload()
+      }
+    },
+    [reload],
+  )
   const [alert, setAlert] = useState<Reservation | null>(null)
   const [soundReady, setSoundReady] = useState(false)
   const seen = useRef<Set<string> | null>(null)
@@ -40,18 +66,19 @@ export function useReservationRequests(pharmacyId: string): ReservationRequests 
     }
   }, [list])
 
-  // Sound is allowed only after a first touch / key press on the page.
+  // Sound is allowed only after a first touch / key press on the page. Not `pointerdown`: the sound
+  // hint disappears at that moment, and a button that moves mid-press loses the press.
   useEffect(() => {
     const unlock = () => {
       unlockChime()
       setSoundReady(true)
-      window.removeEventListener('pointerdown', unlock)
+      window.removeEventListener('click', unlock)
       window.removeEventListener('keydown', unlock)
     }
-    window.addEventListener('pointerdown', unlock)
+    window.addEventListener('click', unlock)
     window.addEventListener('keydown', unlock)
     return () => {
-      window.removeEventListener('pointerdown', unlock)
+      window.removeEventListener('click', unlock)
       window.removeEventListener('keydown', unlock)
     }
   }, [])
@@ -67,5 +94,8 @@ export function useReservationRequests(pharmacyId: string): ReservationRequests 
     }
   }, [pendingCount])
 
-  return { list, pendingCount, alert, dismissAlert: () => setAlert(null), soundReady, now }
+  // Answered meanwhile (here, or by a colleague): nothing left to announce.
+  const alertOpen = alert !== null && list.state === 'ok' && list.data.some((r) => r.id === alert.id && reservationStatusAt(r, now) === 'pending')
+
+  return { list, act, pendingCount, alert: alertOpen ? alert : null, dismissAlert: () => setAlert(null), soundReady, now }
 }

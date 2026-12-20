@@ -18,7 +18,6 @@ import {
 } from 'lucide-react'
 import { Link, Navigate, useSearchParams } from 'react-router'
 import { useAuth } from '../../auth/context'
-import { MinutesLeft } from '../../citizen/reserve/MinutesLeft'
 import { Alert } from '../../components/Form'
 import { Num, TimeOfDay } from '../../components/Numbers'
 import { Plural, Template } from '../../components/Template'
@@ -29,9 +28,11 @@ import { useI18n } from '../../i18n/context'
 import { telUrl } from '../../lib/links'
 import { reservationErrorMessage } from '../../lib/reservationErrors'
 import { proErrorMessage } from '../../pro/errors'
+import { ExpiryCountdown } from '../../pro/ExpiryCountdown'
 import { useMembership, type Membership } from '../../pro/membership'
 import { ProPage } from '../../pro/ProPage'
 import { RejectForm, RequestsPanel, type Feedback } from '../../pro/RequestsPanel'
+import { isStaleError } from '../../pro/requests'
 import { useRequests } from '../../pro/shell'
 import { useMyPresence, usePresentCount, useStockAlerts } from '../../pro/summary'
 
@@ -149,7 +150,7 @@ function StatusHeader({ membership, name }: { membership: Membership; name: stri
   if (!shift && open === false && me) detail = enrolled ? t.proHome.closedHint : t.presence.enrollFirst
 
   return (
-    <header className="relative overflow-hidden bg-navy px-5 pt-4.5 pb-18 text-white lg:rounded-b-[28px] lg:px-8 lg:pt-8">
+    <header className="relative overflow-hidden bg-navy px-5 pt-4.5 pb-18 text-white lg:rounded-b-[28px] lg:px-8 lg:pt-8 lg:pb-8">
       <span aria-hidden="true" className="absolute -top-30 -left-20 size-60 rounded-full bg-teal opacity-30" />
       <div className="relative flex items-center justify-between gap-3">
         <div className="min-w-0">
@@ -215,21 +216,21 @@ function StatusHeader({ membership, name }: { membership: Membership; name: stri
 }
 
 /** Lime card: the oldest request still waiting, answered right here. */
-function NewRequestCard({ r, waiting, now }: { r: Reservation; waiting: number; now: number }) {
+function NewRequestCard({ r, waiting, onFeedback }: { r: Reservation; waiting: number; onFeedback: (f: Feedback) => void }) {
   const { t } = useI18n()
-  const { dismissAlert } = useRequests()
+  const { act, dismissAlert } = useRequests()
   const [busy, setBusy] = useState(false)
   const [rejecting, setRejecting] = useState(false)
-  const [feedback, setFeedback] = useState<Feedback>(null)
 
   const accept = async () => {
     setBusy(true)
-    setFeedback(null)
+    onFeedback(null)
     try {
-      await acceptReservation(r.id)
+      await act(() => acceptReservation(r.id))
       dismissAlert()
+      onFeedback({ kind: 'success', text: t.requests.acceptedDone })
     } catch (e) {
-      setFeedback({ kind: 'error', text: reservationErrorMessage(e, t) })
+      onFeedback({ kind: isStaleError(e) ? 'info' : 'error', text: reservationErrorMessage(e, t) })
     } finally {
       setBusy(false)
     }
@@ -253,21 +254,15 @@ function NewRequestCard({ r, waiting, now }: { r: Reservation; waiting: number; 
       </p>
       <p className="mt-0.5 text-[13px]">
         <bdi>{r.customer_name}</bdi>
-        {r.expires_at && (
-          <>
-            {' · '}
-            <Template text={t.proHome.expiresIn} values={{ minutes: <MinutesLeft iso={r.expires_at} now={now} /> }} />
-          </>
-        )}
       </p>
+      {r.expires_at && (
+        <p className="mt-2">
+          <ExpiryCountdown iso={r.expires_at} />
+        </p>
+      )}
       {r.note && (
         <p className="mt-1 text-[13px]">
           <bdi>{r.note}</bdi>
-        </p>
-      )}
-      {feedback && (
-        <p role="alert" className="mt-2 text-sm font-semibold text-danger">
-          {feedback.text}
         </p>
       )}
       {rejecting ? (
@@ -275,9 +270,10 @@ function NewRequestCard({ r, waiting, now }: { r: Reservation; waiting: number; 
           <RejectForm
             r={r}
             onCancel={() => setRejecting(false)}
-            onDone={() => {
+            onDone={(f) => {
               setRejecting(false)
               dismissAlert()
+              onFeedback(f)
             }}
           />
         </div>
@@ -335,6 +331,8 @@ function Stat({ value, label, tone = 'plain', to }: { value: number | null | und
 function Dashboard({ membership, name }: { membership: Membership; name: string }) {
   const { t } = useI18n()
   const requests = useRequests()
+  // Kept here: the card itself goes away once its request is answered.
+  const [feedback, setFeedback] = useState<Feedback>(null)
   const owner = membership.role === 'owner'
   const present = usePresentCount(membership.pharmacy_id)
   const alerts = useStockAlerts(membership.pharmacy_id)
@@ -346,9 +344,10 @@ function Dashboard({ membership, name }: { membership: Membership; name: string 
   return (
     <main>
       <StatusHeader membership={membership} name={name} />
-      <div className="relative mx-auto -mt-12 grid max-w-6xl gap-4 px-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-6 lg:px-8">
+      <div className="relative mx-auto -mt-12 grid max-w-6xl lg:mt-6 gap-4 px-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-6 lg:px-8">
         <div className="flex min-w-0 flex-col gap-3">
-          {oldest && <NewRequestCard key={oldest.id} r={oldest} waiting={pending.length} now={requests.now} />}
+          {oldest && <NewRequestCard key={oldest.id} r={oldest} waiting={pending.length} onFeedback={setFeedback} />}
+          {feedback && <Alert kind={feedback.kind}>{feedback.text}</Alert>}
 
           <section aria-label={t.pro.summary.label} className="grid grid-cols-2 gap-2.5">
             <Stat value={present} label={t.proHome.present} to={owner ? '/pro/attendance' : undefined} />
@@ -378,7 +377,7 @@ function Dashboard({ membership, name }: { membership: Membership; name: string 
 
         {/* Computer: the requests stay in view next to the dashboard. */}
         <section aria-labelledby="home-requests" className="hidden min-w-0 flex-col gap-3 lg:flex">
-          <h2 id="home-requests" className="text-lg lg:text-white">
+          <h2 id="home-requests" className="text-lg">
             {t.proNav.requests}
           </h2>
           <RequestsPanel requests={requests} compact />

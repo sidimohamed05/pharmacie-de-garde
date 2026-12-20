@@ -14,9 +14,11 @@ import {
 import { useI18n } from '../i18n/context'
 import { telUrl } from '../lib/links'
 import { reservationErrorMessage } from '../lib/reservationErrors'
-import type { ReservationRequests } from './requests'
+import { ExpiryCountdown } from './ExpiryCountdown'
+import { isStaleError, type ReservationRequests } from './requests'
+import { useRequests } from './shell'
 
-export type Feedback = { kind: 'success' | 'error'; text: string } | null
+export type Feedback = { kind: 'success' | 'error' | 'info'; text: string } | null
 
 // A status is a word + an icon, never color alone.
 const STATUS_ICON: Record<ReservationStatus, { icon: LucideIcon; className: string }> = {
@@ -40,6 +42,7 @@ function medicineLabel(r: Reservation): string {
 
 export function RejectForm({ r, onDone, onCancel }: { r: Reservation; onDone: (f: Feedback) => void; onCancel: () => void }) {
   const { t } = useI18n()
+  const { act } = useRequests()
   const reasons = Object.values(t.requests.reasons)
   const [choice, setChoice] = useState<string>(reasons[0])
   const [other, setOther] = useState('')
@@ -53,10 +56,13 @@ export function RejectForm({ r, onDone, onCancel }: { r: Reservation; onDone: (f
     setBusy(true)
     setError(null)
     try {
-      await rejectReservation(r.id, reason)
+      await act(() => rejectReservation(r.id, reason))
       onDone({ kind: 'success', text: t.requests.rejectedDone })
     } catch (e) {
-      setError(reservationErrorMessage(e, t))
+      const text = reservationErrorMessage(e, t)
+      // Already handled elsewhere: the list has just been reloaded, close this form.
+      if (isStaleError(e)) return onDone({ kind: 'info', text })
+      setError(text)
       setBusy(false)
     }
   }
@@ -99,16 +105,20 @@ export function RejectForm({ r, onDone, onCancel }: { r: Reservation; onDone: (f
 
 function CollectConfirm({ r, onDone, onCancel }: { r: Reservation; onDone: (f: Feedback) => void; onCancel: () => void }) {
   const { t } = useI18n()
+  const { act } = useRequests()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const confirm = async () => {
     setBusy(true)
     setError(null)
     try {
-      await markReservationCollected(r.id)
+      await act(() => markReservationCollected(r.id))
       onDone({ kind: 'success', text: t.requests.collectedDone })
     } catch (e) {
-      setError(reservationErrorMessage(e, t))
+      const text = reservationErrorMessage(e, t)
+      // Already handled elsewhere: the list has just been reloaded, close this form.
+      if (isStaleError(e)) return onDone({ kind: 'info', text })
+      setError(text)
       setBusy(false)
     }
   }
@@ -141,6 +151,7 @@ function CollectConfirm({ r, onDone, onCancel }: { r: Reservation; onDone: (f: F
 
 function RequestCard({ r, status, onFeedback }: { r: Reservation; status: ReservationStatus; onFeedback: (f: Feedback) => void }) {
   const { t } = useI18n()
+  const { act } = useRequests()
   const [mode, setMode] = useState<'idle' | 'reject' | 'collect'>('idle')
   const [busy, setBusy] = useState(false)
   const done = (f: Feedback) => {
@@ -151,10 +162,10 @@ function RequestCard({ r, status, onFeedback }: { r: Reservation; status: Reserv
   const accept = async () => {
     setBusy(true)
     try {
-      await acceptReservation(r.id)
+      await act(() => acceptReservation(r.id))
       onFeedback({ kind: 'success', text: t.requests.acceptedDone })
     } catch (e) {
-      onFeedback({ kind: 'error', text: reservationErrorMessage(e, t) })
+      onFeedback({ kind: isStaleError(e) ? 'info' : 'error', text: reservationErrorMessage(e, t) })
     } finally {
       setBusy(false)
     }
@@ -204,6 +215,8 @@ function RequestCard({ r, status, onFeedback }: { r: Reservation; status: Reserv
           </span>
         </p>
       )}
+
+      {status === 'pending' && r.expires_at && <ExpiryCountdown iso={r.expires_at} />}
 
       <p className="flex flex-wrap gap-x-3 text-xs text-fg-muted">
         <Template text={t.requests.receivedAt} values={{ time: <TimeOfDay iso={r.created_at} /> }} />

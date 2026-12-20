@@ -16,14 +16,17 @@ type Props = {
   children: ReactNode
 }
 
-/** A pharmacist page: navy header (title, back), content in a column that overlaps it. */
+/**
+ * A pharmacist page: navy header (title, back), content in a column below it
+ * (no overlap: headings, hints and loading texts would be navy on navy).
+ */
 export function ProPage({ title, subtitle, icon: Icon, back = '/pro', actions, width = 'wide', children }: Props) {
   const { t, dir } = useI18n()
   const Back = dir === 'rtl' ? ChevronRight : ChevronLeft
   const column = width === 'wide' ? 'max-w-5xl' : 'max-w-2xl'
   return (
     <main>
-      <header className="relative overflow-hidden bg-navy px-4 pt-4.5 pb-16 text-white lg:px-8 lg:pt-8">
+      <header className="relative overflow-hidden bg-navy px-4 pt-4.5 pb-6 text-white lg:px-8 lg:pt-8">
         <span aria-hidden="true" className="absolute -top-30 -left-20 size-60 rounded-full bg-teal opacity-30" />
         <div className={`relative mx-auto flex ${column} items-center gap-3`}>
           {back !== null && (
@@ -46,7 +49,7 @@ export function ProPage({ title, subtitle, icon: Icon, back = '/pro', actions, w
           {actions}
         </div>
       </header>
-      <div className={`relative mx-auto -mt-10 flex w-full ${column} flex-col gap-4 px-4 lg:px-8`}>{children}</div>
+      <div className={`relative mx-auto mt-5 flex w-full ${column} flex-col gap-4 px-4 lg:px-8`}>{children}</div>
     </main>
   )
 }
