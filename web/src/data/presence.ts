@@ -6,7 +6,16 @@ import type { Unsubscribe } from './types'
  * The face comparison and the distance are computed by the server only.
  */
 
-export type FaceStatus = { enrolled: boolean; references: number; enrolled_at: string | null }
+export type FaceDeviceKind = 'phone' | 'computer'
+/** Null id and kind: references saved before devices were recorded (017). */
+export type FaceDevice = { device_id: string | null; kind: FaceDeviceKind | null; enrolled_at: string }
+export type FaceStatus = {
+  enrolled: boolean
+  references: number
+  enrolled_at: string | null
+  devices: FaceDevice[]
+  max_devices: number
+}
 
 /** Whether the signed-in user has face references (never the data itself). */
 export async function getFaceStatus(): Promise<FaceStatus> {
@@ -15,12 +24,24 @@ export async function getFaceStatus(): Promise<FaceStatus> {
   return data as FaceStatus
 }
 
-/** Saves 1–10 references (replaces the previous ones). Explicit consent is required. */
-export async function enrollFace(embeddings: number[][]): Promise<void> {
-  const { error } = await client().rpc('enroll_face', { p_embeddings: embeddings, p_consent: true })
+/** Saves 1–10 references for this device (replaces only this device's). Explicit consent is required. */
+export async function enrollFace(embeddings: number[][], device: { id: string; kind: FaceDeviceKind }): Promise<void> {
+  const { error } = await client().rpc('enroll_face', {
+    p_embeddings: embeddings,
+    p_consent: true,
+    p_device_id: device.id,
+    p_device_kind: device.kind,
+  })
   if (error) failServer('enrollFace', error)
 }
 
+/** Removes the references of one device (null = those saved before 017). */
+export async function deleteMyFaceDevice(deviceId: string | null): Promise<void> {
+  const { error } = await client().rpc('delete_my_face_device', { p_device_id: deviceId })
+  if (error) failServer('deleteMyFaceDevice', error)
+}
+
+/** Removes the references of every device. */
 export async function deleteMyFace(): Promise<void> {
   const { error } = await client().rpc('delete_my_face')
   if (error) failServer('deleteMyFace', error)

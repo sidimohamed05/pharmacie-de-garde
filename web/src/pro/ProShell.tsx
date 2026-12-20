@@ -9,17 +9,20 @@ import {
   ScanBarcode,
   ScanFace,
   Settings,
+  ShieldAlert,
   Users,
   X,
   type LucideIcon,
 } from 'lucide-react'
 import { Link, Outlet, useLocation, useNavigate } from 'react-router'
 import logoMark from '../assets/logo-mark.svg'
-import { Num } from '../components/Numbers'
+import { DateText, Num, TimeOfDay } from '../components/Numbers'
 import { Plural, Template } from '../components/Template'
 import { BottomNav } from '../components/ui/BottomNav'
+import { useAuth } from '../auth/context'
 import { signOut } from '../data'
 import { useI18n } from '../i18n/context'
+import { useNewFaceDevices } from './faceDevice'
 import { MembershipContext, useMembershipState, type Membership } from './membership'
 import { useReservationRequests } from './requests'
 import { RequestsContext, useRequests } from './shell'
@@ -180,6 +183,54 @@ function RequestToast() {
   )
 }
 
+/** Someone enrolled a face on this account from another device: the owner of the account must know. */
+function FaceDeviceAlert() {
+  const { t } = useI18n()
+  const { user } = useAuth()
+  const { pathname } = useLocation()
+  const { devices, dismiss } = useNewFaceDevices(user?.id)
+  if (devices.length === 0 || pathname.startsWith('/pro/face')) return null
+  const texts = t.presence.devices
+  return (
+    <div role="alert" className="px-4 py-3 lg:px-8">
+      <div className="mx-auto flex max-w-5xl flex-col gap-3 rounded-[20px] bg-warn-soft p-4 text-navy">
+        <div className="flex items-start gap-3">
+          <ShieldAlert size={22} aria-hidden="true" className="mt-0.5 shrink-0 text-warn-ink" />
+          <div className="min-w-0 flex-1 text-sm">
+            <p className="font-bold">{texts.alertTitle}</p>
+            {devices.map((d) => (
+              <p key={`${d.device_id}${d.enrolled_at}`}>
+                {d.kind ? texts[d.kind] : texts.old}
+                {' · '}
+                <Template
+                  text={texts.enrolledAt}
+                  values={{ date: <DateText day={d.enrolled_at.slice(0, 10)} />, time: <TimeOfDay iso={d.enrolled_at} /> }}
+                />
+              </p>
+            ))}
+            <p className="mt-1">{texts.alertHelp}</p>
+          </div>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Link
+            to="/pro/face"
+            className="inline-flex h-11 items-center rounded-control bg-navy px-4 text-sm font-bold text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-navy"
+          >
+            {texts.alertReview}
+          </Link>
+          <button
+            type="button"
+            onClick={dismiss}
+            className="inline-flex h-11 items-center rounded-control border border-navy/30 px-4 text-sm font-bold hover:bg-navy/10"
+          >
+            {texts.alertMine}
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
 function ActiveShell({ membership, children }: { membership: Membership; children: ReactNode }) {
   const requests = useReservationRequests(membership.pharmacy_id)
   return (
@@ -188,6 +239,7 @@ function ActiveShell({ membership, children }: { membership: Membership; childre
         <Sidebar membership={membership} />
         <div className="min-w-0 flex-1 pb-32 lg:pb-12">
           <RequestToast />
+          <FaceDeviceAlert />
           {children}
         </div>
       </div>

@@ -13,6 +13,7 @@ import { distanceMeters, type LatLng } from '../../lib/geo'
 import { clock } from '../../data'
 import { proErrorMessage } from '../../pro/errors'
 import { ProPage } from '../../pro/ProPage'
+import { hasThisDevice } from '../../pro/faceDevice'
 import { useMembership, type Membership } from '../../pro/membership'
 import { fetchFaceStatus, fetchOpenShift, getPosition, type ClockResult, type PositionResult, type FaceStatus, type OpenShift } from '../../pro/presence'
 
@@ -55,11 +56,14 @@ function ResultView({
   action,
   result,
   at,
+  offerDevice = false,
   onRetry,
 }: {
   action: Action
   result: ClockResult
   at?: string
+  /** This device has no face references yet: suggest adding it when the face is not recognised. */
+  offerDevice?: boolean
   onRetry: () => void
 }) {
   const { t } = useI18n()
@@ -89,6 +93,7 @@ function ResultView({
       text = t.presence.result[result.result as Exclude<ClockResult['result'], 'ok' | 'too_far'>]
   }
 
+  const suggestDevice = offerDevice && result.result === 'face_mismatch'
   // Already in the wanted state: not a failure for the person.
   const neutral = result.result === 'already_checked_in' || result.result === 'not_checked_in'
   const Icon = ok ? CircleCheck : neutral ? CircleCheck : CircleX
@@ -100,8 +105,14 @@ function ResultView({
         <span className="text-navy">{text}</span>
       </p>
       {ok && action === 'in' && <p className="text-sm text-slate">{t.presence.result.nowOpen}</p>}
+      {suggestDevice && <p className="text-sm text-slate">{t.presence.devices.mismatchHint}</p>}
       <div className="flex flex-wrap items-center gap-3">
         {!ok && !neutral && result.result !== 'no_face_enrolled' && <Button onClick={onRetry}>{t.presence.retry}</Button>}
+        {suggestDevice && (
+          <Link to="/pro/face" className={primaryLinkClass}>
+            {t.presence.devices.add}
+          </Link>
+        )}
         {result.result === 'no_face_enrolled' && (
           <Link to="/pro/face" className={primaryLinkClass}>
             {t.presence.enrollNow}
@@ -237,7 +248,13 @@ function Flow({ membership, userId }: { membership: Membership; userId: string }
         </>
       )}
       {stage.kind === 'result' && (
-        <ResultView action={action} result={stage.result} at={stage.at} onRetry={retry} />
+        <ResultView
+          action={action}
+          result={stage.result}
+          at={stage.at}
+          offerDevice={!!face && !hasThisDevice(face.devices)}
+          onRetry={retry}
+        />
       )}
     </>
   )
