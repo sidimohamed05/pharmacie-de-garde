@@ -10,8 +10,10 @@ export function RouteError() {
   const error = useRouteError()
   if (isRouteErrorResponse(error) && error.status === 404) return <NotFound />
   console.error('[route]', error)
+  // Most often a page's file that could not be downloaded.
+  const offline = !navigator.onLine
   return (
-    <MessageScreen title={t.crash.title} text={t.crash.text}>
+    <MessageScreen title={offline ? t.crash.offlineTitle : t.crash.title} text={offline ? t.crash.offlineText : t.crash.text}>
       <button type="button" onClick={() => window.location.reload()} className={homeLinkClass}>
         <RotateCw size={20} aria-hidden="true" />
         {t.crash.reload}

@@ -1,0 +1,79 @@
+<!doctype html>
+<!-- Shown by /sw.js when a page cannot be loaded. Self-contained: it must work without the app's bundle.
+     Same look as src/pages/MessageScreen.tsx. Holds no data. -->
+<html lang="ar" dir="rtl">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#0b2e59" />
+    <meta name="robots" content="noindex" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <title>لا اتصال · دوائي</title>
+    <style>
+      @font-face { font-family: Cairo; font-weight: 800; src: url(/offline/cairo-latin-800.woff2) format('woff2'); }
+      @font-face { font-family: Cairo; font-weight: 800; src: url(/offline/cairo-arabic-800.woff2) format('woff2'); unicode-range: U+0600-06FF, U+0750-077F, U+FB50-FDFF, U+FE70-FEFC; }
+      @font-face { font-family: Plex; font-weight: 400; src: url(/offline/plex-latin-400.woff2) format('woff2'); }
+      @font-face { font-family: Plex; font-weight: 400; src: url(/offline/plex-arabic-400.woff2) format('woff2'); unicode-range: U+0600-06FF, U+0750-077F, U+FB50-FDFF, U+FE70-FEFC; }
+      * { box-sizing: border-box; margin: 0; }
+      body { background: #0b2e59; color: #fff; font-family: Plex, system-ui, sans-serif; }
+      main { position: relative; display: flex; min-height: 100vh; min-height: 100dvh; flex-direction: column; align-items: center; justify-content: center; gap: 24px; overflow: hidden; padding: 40px 20px; text-align: center; }
+      .blob { position: absolute; border-radius: 50%; }
+      .a { top: -120px; left: -80px; width: 300px; height: 300px; background: #16b3a3; opacity: 0.3; }
+      .b { right: -48px; bottom: -48px; width: 200px; height: 200px; background: #4cc25a; opacity: 0.2; }
+      .logo { position: relative; display: flex; width: 68px; height: 68px; align-items: center; justify-content: center; border-radius: 22px; background: #fff; }
+      .logo img { width: 48px; height: 54px; }
+      .text { position: relative; max-width: 448px; }
+      .text svg { color: #e3f34a; }
+      h1 { margin: 8px 0; font: 800 26px/1.25 Cairo, system-ui, sans-serif; }
+      p { color: #b9e9e3; font-size: 15px; line-height: 1.6; }
+      button { position: relative; display: inline-flex; width: 100%; max-width: 384px; height: 56px; align-items: center; justify-content: center; gap: 8px; border: 0; border-radius: 18px; background: #e3f34a; color: #0b2e59; font: 800 17px Cairo, system-ui, sans-serif; cursor: pointer; }
+      button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <span class="blob a" aria-hidden="true"></span>
+      <span class="blob b" aria-hidden="true"></span>
+      <div class="logo"><img src="/favicon.svg" alt="" /></div>
+      <div class="text">
+        <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h.01M8.5 16.43a5 5 0 0 1 7 0M5 12.86a10 10 0 0 1 5.17-2.69M19 12.86a10 10 0 0 0-2-1.52M2 8.82a15 15 0 0 1 4.18-2.64M22 8.82a15 15 0 0 0-11.29-3.76M2 2l20 20" /></svg>
+        <h1 id="title">لا اتصال بالإنترنت</h1>
+        <p id="text">حالة الصيدليات والأدوية تتغير كل لحظة، لذلك نحتاج إلى الإنترنت لعرضها. ستفتح الصفحة وحدها عند عودة الاتصال.</p>
+      </div>
+      <button type="button" id="retry">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8M21 3v5h-5" /></svg>
+        <span id="label">إعادة المحاولة</span>
+      </button>
+    </main>
+    <script>
+      var texts = {
+        fr: ['Pas de connexion Internet', 'L’état des pharmacies et des médicaments change à chaque instant : il faut Internet pour l’afficher. La page s’ouvrira toute seule au retour de la connexion.', 'Réessayer', 'Pas de connexion · Dawaï'],
+        en: ['No internet connection', 'Pharmacies and medicines change every minute, so we need the internet to show them. The page will open by itself when the connection is back.', 'Try again', 'No connection · Dawaï'],
+      }
+      var lang = null
+      // Same key as LANG_STORAGE_KEY in src/i18n/context.ts
+      try { lang = localStorage.getItem('dawai.lang') } catch (e) { /* storage disabled: Arabic */ }
+      var t = Object.prototype.hasOwnProperty.call(texts, lang) ? texts[lang] : null
+      if (t) {
+        document.documentElement.lang = lang
+        document.documentElement.dir = 'ltr'
+        document.getElementById('title').textContent = t[0]
+        document.getElementById('text').textContent = t[1]
+        document.getElementById('label').textContent = t[2]
+        document.title = t[3]
+      }
+      // The address is still the page the user asked for: reloading opens it.
+      function reload() { location.reload() }
+      document.getElementById('retry').addEventListener('click', reload)
+      // 'online' fires before the network really works, and not at all on a weak one: ask the server.
+      // (A file that sw.js does not cache, so the answer cannot come from the cache.)
+      function check() {
+        if (document.hidden) return
+        fetch('/manifest.webmanifest', { method: 'HEAD', cache: 'no-store' }).then(function (r) { if (r.ok) reload() }, function () {})
+      }
+      window.addEventListener('online', check)
+      document.addEventListener('visibilitychange', check)
+      setInterval(check, 5000)
+    </script>
+  </body>
+</html>

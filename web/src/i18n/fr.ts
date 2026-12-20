@@ -622,6 +622,8 @@ const fr: Messages = {
     title: 'Une erreur est survenue',
     text: 'Rechargez la page. Si l’erreur revient, retournez à l’accueil.',
     reload: 'Recharger',
+    offlineTitle: 'Pas de connexion Internet',
+    offlineText: 'Vérifiez votre connexion, puis réessayez.',
   },
   config: {
     title: 'Configuration Supabase incomplète',

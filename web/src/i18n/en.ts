@@ -622,6 +622,8 @@ const en: Messages = {
     title: 'Something went wrong',
     text: 'Reload the page. If it happens again, go back to the home page.',
     reload: 'Reload',
+    offlineTitle: 'No internet connection',
+    offlineText: 'Check your connection, then try again.',
   },
   config: {
     title: 'Supabase configuration missing',
