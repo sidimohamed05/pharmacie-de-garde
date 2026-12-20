@@ -7,7 +7,7 @@ import { ForgotPassword } from './pages/auth/ForgotPassword'
 import { Login } from './pages/auth/Login'
 import { ResetPassword } from './pages/auth/ResetPassword'
 import { Signup } from './pages/auth/Signup'
-import { CitizenHomeV2 } from './pages/citizen/Home'
+import { CitizenHome } from './pages/citizen/Home'
 import { MapPage } from './pages/citizen/MapPage'
 import { MedicinePage } from './pages/citizen/MedicinePage'
 import { PharmacyPage } from './pages/citizen/PharmacyPage'
@@ -33,7 +33,6 @@ const devRoutes = import.meta.env.DEV
   ? [
       { path: '/dev/face', lazy: lazyDefault(() => import('./dev/FaceLab')) },
       { path: '/dev/supabase', lazy: lazyDefault(() => import('./dev/ConnectionCheck')) },
-      { path: '/dev/design', lazy: lazyDefault(() => import('./pages/DesignDemo')) },
       { path: '/dev/ui', lazy: lazyDefault(() => import('./dev/UiKit')) },
     ]
   : []
@@ -43,7 +42,7 @@ export const router = createBrowserRouter([
     Component: AppLayout,
     errorElement: <RouteError />,
     children: [
-      { path: '/', Component: CitizenHomeV2 },
+      { path: '/', Component: CitizenHome },
       // Old addresses: the app opens on the citizen home, without a role choice.
       { path: '/welcome', loader: () => redirect('/') },
       { path: '/citizen', loader: () => redirect('/') },

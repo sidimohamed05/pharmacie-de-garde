@@ -74,7 +74,7 @@ function Shortcut({ icon: Icon, label, to, onClick, tone, soonLabel }: ShortcutP
   )
 }
 
-export function CitizenHomeV2() {
+export function CitizenHome() {
   const { t } = useI18n()
   const navigate = useNavigate()
   const catalog = useMedicineCatalog()
