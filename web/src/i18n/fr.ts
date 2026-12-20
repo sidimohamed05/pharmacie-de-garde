@@ -27,6 +27,16 @@ const fr: Messages = {
   citizen: {
     demoBadge: 'Démo',
     filtersLabel: 'Filtrer les pharmacies',
+    filters: {
+      quartier: 'Moughataa',
+      allQuartiers: 'Toutes les moughataas',
+      openNow: 'Ouvertes maintenant',
+      onDuty: "De garde aujourd'hui",
+      none: 'Aucune pharmacie ne correspond à ce choix.',
+      noneOpen: 'Aucune pharmacie ouverte en ce moment avec ce choix.',
+      clear: 'Retirer les filtres',
+      listTitle: 'Pharmacies',
+    },
     waMessageMedicine: 'Bonjour, avez-vous {medicine} en ce moment ? (via Dawaï)',
     waMessage: 'Bonjour, la pharmacie est-elle ouverte en ce moment ? (via Dawaï)',
     empty: {

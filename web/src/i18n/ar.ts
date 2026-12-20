@@ -25,6 +25,16 @@ const ar = {
   citizen: {
     demoBadge: 'تجريبية',
     filtersLabel: 'تصفية الصيدليات',
+    filters: {
+      quartier: 'المقاطعة',
+      allQuartiers: 'كل المقاطعات',
+      openNow: 'مفتوحة الآن',
+      onDuty: 'مناوبة اليوم',
+      none: 'لا توجد صيدلية مطابقة لهذا الاختيار.',
+      noneOpen: 'لا توجد صيدلية مفتوحة الآن بهذا الاختيار.',
+      clear: 'إزالة التصفية',
+      listTitle: 'الصيدليات',
+    },
     waMessageMedicine: 'السلام عليكم، هل {medicine} متوفر عندكم الآن؟ (عبر تطبيق دوائي)',
     waMessage: 'السلام عليكم، هل الصيدلية مفتوحة الآن؟ (عبر تطبيق دوائي)',
     empty: {

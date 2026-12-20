@@ -27,6 +27,16 @@ const en: Messages = {
   citizen: {
     demoBadge: 'Demo',
     filtersLabel: 'Filter pharmacies',
+    filters: {
+      quartier: 'District',
+      allQuartiers: 'All districts',
+      openNow: 'Open now',
+      onDuty: 'On duty today',
+      none: 'No pharmacy matches this choice.',
+      noneOpen: 'No open pharmacy matches this choice right now.',
+      clear: 'Clear filters',
+      listTitle: 'Pharmacies',
+    },
     waMessageMedicine: 'Hello, do you have {medicine} right now? (via Dawaï)',
     waMessage: 'Hello, is the pharmacy open right now? (via Dawaï)',
     empty: {

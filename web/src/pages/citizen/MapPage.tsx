@@ -3,6 +3,7 @@ import { useCallback, useMemo, useState, useSyncExternalStore, type CSSPropertie
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { DistanceTile } from '../../citizen/home/DistanceTile'
 import { MapSearch } from '../../citizen/map/MapSearch'
+import { QuartierFilter } from '../../citizen/QuartierFilter'
 import { PharmacyMap, type MapInsets, type MapPoint } from '../../components/map/PharmacyMap'
 import { Num } from '../../components/Numbers'
 import { Template } from '../../components/Template'
@@ -14,6 +15,7 @@ import { useGeolocation } from '../../hooks/useGeolocation'
 import { useLivePharmacies } from '../../hooks/useLivePharmacies'
 import { useLiveQuery } from '../../hooks/useLiveQuery'
 import { useMapNight } from '../../hooks/useMapNight'
+import { matchesPlaceAndDuty, usePharmacyFilters } from '../../hooks/usePharmacyFilters'
 import { useI18n } from '../../i18n/context'
 import { distanceMeters, NOUAKCHOTT, type LatLng } from '../../lib/geo'
 import { directionsUrl, telUrl } from '../../lib/links'
@@ -131,7 +133,7 @@ const ROUND =
 
 /**
  * /map — pharmacies on the map, live (design/mockups/Map.dc.html and MapNight.dc.html).
- * ?m=<medicine id>: only the pharmacies that have it. ?all=1: closed ones too.
+ * ?m=<medicine id>: only the pharmacies that have it. Other filters: hooks/usePharmacyFilters.ts.
  */
 export function MapPage() {
   const { t, dir } = useI18n()
@@ -140,9 +142,11 @@ export function MapPage() {
   const { night, toggle } = useMapNight()
   const [params, setParams] = useSearchParams()
   const medicineId = params.get('m')
-  const showClosed = params.get('all') === '1'
 
   const { pharmacies, statuses, error } = useLivePharmacies()
+  const filters = usePharmacyFilters(pharmacies, statuses)
+  const { quartier, onDuty: dutyOnly } = filters
+  const showClosed = !filters.openOnly
   const stock = useLiveQuery(
     medicineId,
     () => getMedicineStockLevels(medicineId ?? ''),
@@ -160,12 +164,16 @@ export function MapPage() {
   const [pageRef, pageHeight] = useHeight()
   const [headRef, headHeight] = useHeight()
 
-  const setParam = (key: 'm' | 'all', value: string | null) => {
+  const setFilter: typeof filters.set = (changes) => {
+    setChosenId(null)
+    filters.set(changes)
+  }
+  const setMedicine = (id: string | null) => {
     setChosenId(null)
     setParams(
       (prev) => {
-        if (value) prev.set(key, value)
-        else prev.delete(key)
+        if (id) prev.set('m', id)
+        else prev.delete('m')
         return prev
       },
       { replace: true },
@@ -192,10 +200,11 @@ export function MapPage() {
       )
   }, [pharmacies, statuses, medicineId, levels, user])
 
-  const openCount = candidates?.filter((r) => r.open).length ?? null
-  // A pharmacy found by the search stays visible even if it is closed.
-  const rows = candidates?.filter((r) => showClosed || r.open || r.pharmacy.id === chosenId) ?? null
-  const nearest = user ? (candidates?.find((r) => r.open && r.distance !== null) ?? null) : null
+  const matching = candidates?.filter((r) => matchesPlaceAndDuty({ quartier, onDuty: dutyOnly }, r.pharmacy, r.onDuty)) ?? null
+  const openCount = matching?.filter((r) => r.open).length ?? null
+  // A pharmacy found by the search stays visible even if it is closed or outside the filters.
+  const rows = candidates?.filter((r) => r.pharmacy.id === chosenId || (matching?.includes(r) && (showClosed || r.open))) ?? null
+  const nearest = user ? (matching?.find((r) => r.open && r.distance !== null) ?? null) : null
   const chosen = rows?.find((r) => r.pharmacy.id === chosenId) ?? null
   const featured = chosen ?? nearest ?? rows?.[0] ?? null
   const others = rows?.filter((r) => r !== featured) ?? []
@@ -207,7 +216,8 @@ export function MapPage() {
     return [{ id, lat, lng, kind: r === nearest ? 'nearest' : r.open ? 'open' : 'closed', label: `${name} · ${word}` }]
   })
   const userInCity = user !== null && distanceMeters(user, NOUAKCHOTT) < CITY_RADIUS_M
-  const fit: LatLng[] = userInCity && points.length > 0 ? [user, ...points.slice(0, FIRST_VIEW)] : points
+  // A moughataa was chosen: show it, wherever the person is.
+  const fit: LatLng[] = userInCity && !quartier && points.length > 0 ? [user, ...points.slice(0, FIRST_VIEW)] : points
 
   // ---------------------------------------------------------------- layout
   const peek = Math.max(headHeight + 28, 120)
@@ -246,10 +256,17 @@ export function MapPage() {
     )
   } else if (!featured) {
     const nowhere = candidates?.length === 0
+    const filtered = quartier !== null || dutyOnly
     head = (
       <div className="flex flex-col items-start gap-1 pb-3">
         <p className="text-[15px] font-semibold">
-          {!nowhere ? (
+          {!nowhere && filtered ? (
+            showClosed || matching?.length === 0 ? (
+              t.citizen.filters.none
+            ) : (
+              t.citizen.filters.noneOpen
+            )
+          ) : !nowhere ? (
             medicineId ? (
               t.citizen.empty.noOpenWithMedicine
             ) : (
@@ -261,11 +278,18 @@ export function MapPage() {
             t.citizen.empty.noPharmacies
           )}
         </p>
-        {!nowhere && (
-          <button type="button" onClick={() => setParam('all', '1')} className="min-h-11 text-sm font-semibold text-teal-dark underline underline-offset-2">
-            {medicineId ? t.citizen.empty.showClosedToo : t.citizen.empty.showAll}
-          </button>
-        )}
+        <div className="flex flex-wrap gap-x-4">
+          {!nowhere && filtered && (
+            <button type="button" onClick={() => setFilter({ q: null, duty: null })} className="min-h-11 text-sm font-semibold text-teal-dark underline underline-offset-2">
+              {t.citizen.filters.clear}
+            </button>
+          )}
+          {!nowhere && !showClosed && matching && matching.length > 0 && (
+            <button type="button" onClick={() => setFilter({ all: '1' })} className="min-h-11 text-sm font-semibold text-teal-dark underline underline-offset-2">
+              {medicineId || filtered ? t.citizen.empty.showClosedToo : t.citizen.empty.showAll}
+            </button>
+          )}
+        </div>
       </div>
     )
   } else {
@@ -327,13 +351,13 @@ export function MapPage() {
         <button type="button" onClick={() => navigate(medicineId ? `/m/${medicineId}` : '/')} aria-label={t.map.back} title={t.map.back} className={ROUND}>
           <Back size={20} strokeWidth={2.2} aria-hidden="true" />
         </button>
-        <MapSearch pharmacies={pharmacies ?? []} onPharmacy={choose} onMedicine={(id) => setParam('m', id)} />
+        <MapSearch pharmacies={pharmacies ?? []} onPharmacy={choose} onMedicine={setMedicine} />
       </div>
       <div role="group" aria-label={t.citizen.filtersLabel} className="scrollbar-none -mx-4 flex gap-2 overflow-x-auto px-4 py-1">
         {medicineId && (
           <button
             type="button"
-            onClick={() => setParam('m', null)}
+            onClick={() => setMedicine(null)}
             aria-label={t.map.clearMedicine.replace('{name}', medicine?.name ?? '')}
             className="inline-flex h-9 max-w-48 shrink-0 items-center gap-1.5 rounded-full bg-teal px-3 text-[13px] font-bold text-[#06182f] shadow-[0_6px_14px_rgba(6,24,47,.18)] focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-teal"
           >
@@ -342,15 +366,26 @@ export function MapPage() {
             <X size={15} aria-hidden="true" className="shrink-0" />
           </button>
         )}
-        <FilterChip selected={!showClosed} onClick={() => setParam('all', null)}>
+        <FilterChip selected={!showClosed} onClick={() => setFilter({ all: null })}>
           <span aria-hidden="true" className={`size-2 rounded-full ${showClosed ? 'bg-teal' : 'bg-[#0b2e59]'}`} />
           <span>
             <Template text={t.map.openNow} values={{ n: openCount === null ? '…' : <Num value={openCount} /> }} />
           </span>
         </FilterChip>
-        <FilterChip selected={showClosed} onClick={() => setParam('all', '1')}>
+        <FilterChip selected={showClosed} onClick={() => setFilter({ all: '1' })}>
           {t.map.all}
         </FilterChip>
+        <QuartierFilter
+          value={quartier}
+          options={filters.quartiers}
+          onChange={(value) => setFilter({ q: value })}
+          className={`shadow-[0_6px_14px_rgba(6,24,47,.18)] ${quartier ? 'bg-lime font-bold text-[#0b2e59]' : 'bg-(--map-panel) text-(--map-ink)'}`}
+        />
+        {filters.hasDuty && (
+          <FilterChip selected={dutyOnly} onClick={() => setFilter({ duty: dutyOnly ? null : '1' })}>
+            {t.citizen.filters.onDuty}
+          </FilterChip>
+        )}
       </div>
     </div>
   )
@@ -379,7 +414,7 @@ export function MapPage() {
       <PharmacyMap
         points={points}
         fit={fit}
-        fitKey={ready ? `${medicineId}|${showClosed}|${isDesktop}|${geo.state === 'ok'}` : ''}
+        fitKey={ready ? `${medicineId}|${showClosed}|${quartier}|${dutyOnly}|${isDesktop}|${geo.state === 'ok'}` : ''}
         selectedId={chosen?.pharmacy.id ?? null}
         onSelect={choose}
         user={user}

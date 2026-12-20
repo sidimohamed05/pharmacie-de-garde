@@ -16,6 +16,7 @@ import { IconButton } from '../../components/ui/IconButton'
 import type { Medicine } from '../../data'
 import { useGeolocation } from '../../hooks/useGeolocation'
 import { useLivePharmacies } from '../../hooks/useLivePharmacies'
+import { matchesPlaceAndDuty, usePharmacyFilters } from '../../hooks/usePharmacyFilters'
 import { useI18n } from '../../i18n/context'
 import { distanceMeters } from '../../lib/geo'
 import { unlockFeedback } from '../../sell/scan'
@@ -77,6 +78,9 @@ export function CitizenHome() {
   const { t } = useI18n()
   const navigate = useNavigate()
   const { pharmacies, statuses, error } = useLivePharmacies()
+  const filters = usePharmacyFilters(pharmacies, statuses)
+  const { quartier, openOnly, onDuty: dutyOnly } = filters
+  const filtered = quartier !== null || dutyOnly || !openOnly
   const { geo, retry } = useGeolocation()
   const [scanOpen, setScanOpen] = useState(false)
   const [soonOpen, setSoonOpen] = useState(false)
@@ -94,17 +98,19 @@ export function CitizenHome() {
   const nearby: NearbyRow[] | null = useMemo(() => {
     if (!pharmacies) return null
     const rows = pharmacies
-      .filter((p) => statuses.get(p.id)?.is_open)
+      .filter((p) => !openOnly || statuses.get(p.id)?.is_open)
+      .filter((p) => matchesPlaceAndDuty({ quartier, onDuty: dutyOnly }, p, statuses.get(p.id)?.on_duty_today ?? false))
       .map((p) => ({
         pharmacy: p,
+        open: statuses.get(p.id)?.is_open ?? false,
         onDuty: statuses.get(p.id)?.on_duty_today ?? false,
         distance: userPos && p.lat != null && p.lng != null ? distanceMeters(userPos, { lat: p.lat, lng: p.lng }) : null,
       }))
     rows.sort((a, b) =>
-      userPos ? (a.distance ?? Infinity) - (b.distance ?? Infinity) : a.pharmacy.name.localeCompare(b.pharmacy.name),
+      userPos ? (a.distance ?? Infinity) - (b.distance ?? Infinity) : Number(b.open) - Number(a.open) || a.pharmacy.name.localeCompare(b.pharmacy.name),
     )
-    return showAllOpen ? rows : rows.slice(0, NEARBY_LIMIT)
-  }, [pharmacies, statuses, userPos, showAllOpen])
+    return showAllOpen || filtered ? rows : rows.slice(0, NEARBY_LIMIT)
+  }, [pharmacies, statuses, userPos, showAllOpen, openOnly, quartier, dutyOnly, filtered])
 
   const openMedicine = (m: Medicine) => {
     setScanOpen(false)
@@ -151,7 +157,8 @@ export function CitizenHome() {
             error={error}
             geo={geo}
             onRetryLocation={retry}
-            showingAll={showAllOpen}
+            showingAll={showAllOpen || filtered}
+            filters={filters}
             onShowAll={showAll}
             mapHref={`${MAP_PATH}?all=1`}
           />
