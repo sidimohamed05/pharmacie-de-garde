@@ -1,17 +1,23 @@
 import { useSyncExternalStore } from 'react'
 import { readStorage, writeStorage } from './storage'
 
-// « Install Dawaï on your phone » (PWA). Android / Chrome: the browser's own install window, kept
-// from `beforeinstallprompt` (it may fire before React starts: listen from main.tsx).
-// iPhone / Safari: no such event, the card explains Share → « Add to Home Screen ».
+// « Install Dawaï on your phone » (PWA).
+// The card is shown only once we KNOW the app is not installed (no flash), and then it stays:
+//   installed = display-mode standalone, or `appinstalled` seen on this browser (localStorage),
+//   or navigator.getInstalledRelatedApps() lists it (manifest related_applications, Chrome Android).
+// Android/Chrome: one tap opens the browser's install window (beforeinstallprompt, kept from startup);
+// before that event arrives, or on iPhone, the tap explains the manual steps.
 
 type InstallPromptEvent = Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }> }
 
-const DISMISSED_KEY = 'dawai.install.dismissedAt'
-const HIDE_FOR_MS = 7 * 24 * 60 * 60 * 1000 // a closed card does not come back for 7 days
+const INSTALLED_KEY = 'dawai.installed'
+const COLLAPSED_KEY = 'dawai.install.collapsed'
+const RELATED_APPS_TIMEOUT_MS = 1500
 
+type Status = 'checking' | 'installed' | 'not_installed'
+let status: Status = 'checking'
 let deferred: InstallPromptEvent | null = null
-let installed = false
+let collapsed = readStorage(COLLAPSED_KEY) === '1'
 let version = 0
 const listeners = new Set<() => void>()
 const emit = () => {
@@ -23,41 +29,71 @@ function isStandalone(): boolean {
   return window.matchMedia?.('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone === true
 }
 
-function isIos(): boolean {
+export function isIos(): boolean {
   const ua = navigator.userAgent
   // iPadOS presents itself as a Mac with a touch screen.
   return /iphone|ipad|ipod/i.test(ua) || (/macintosh/i.test(ua) && navigator.maxTouchPoints > 1)
 }
 
+function isAndroid(): boolean {
+  return /android/i.test(navigator.userAgent)
+}
+
+function markInstalled() {
+  writeStorage(INSTALLED_KEY, '1')
+  status = 'installed'
+  deferred = null
+  emit()
+}
+
+/** Is the app installed? Resolves within RELATED_APPS_TIMEOUT_MS at most. */
+async function detectInstalled(): Promise<boolean> {
+  if (isStandalone() || readStorage(INSTALLED_KEY) === '1') return true
+  const nav = navigator as { getInstalledRelatedApps?: () => Promise<unknown[]> }
+  if (!nav.getInstalledRelatedApps) return false
+  try {
+    const apps = await Promise.race([
+      nav.getInstalledRelatedApps(),
+      new Promise<unknown[]>((resolve) => window.setTimeout(() => resolve([]), RELATED_APPS_TIMEOUT_MS)),
+    ])
+    return apps.length > 0
+  } catch {
+    return false
+  }
+}
+
 /** Call once, as early as possible (main.tsx). */
 export function listenForInstall(): void {
-  installed = isStandalone()
   window.addEventListener('beforeinstallprompt', (event) => {
     event.preventDefault() // no mini-infobar: our card offers it
     deferred = event as InstallPromptEvent
     emit()
   })
-  window.addEventListener('appinstalled', () => {
-    installed = true
-    deferred = null
-    emit()
-  })
+  window.addEventListener('appinstalled', markInstalled)
   window.matchMedia?.('(display-mode: standalone)').addEventListener?.('change', (e) => {
-    installed = e.matches
+    if (e.matches) markInstalled()
+  })
+  void detectInstalled().then((installed) => {
+    if (installed) {
+      if (isStandalone()) writeStorage(INSTALLED_KEY, '1')
+      status = 'installed'
+    } else if (status === 'checking') {
+      status = 'not_installed'
+    }
     emit()
   })
-}
-
-function dismissedRecently(): boolean {
-  const at = Number(readStorage(DISMISSED_KEY))
-  return Number.isFinite(at) && at > 0 && Date.now() - at < HIDE_FOR_MS
 }
 
 export type InstallOffer = {
-  /** prompt: the browser can install in one tap; ios: show the Share steps; null: show nothing. */
-  kind: 'prompt' | 'ios' | null
+  /**
+   * null: show nothing (still checking, installed, or a computer browser that cannot install).
+   * prompt: one tap opens the install window; ios / android: the tap shows the manual steps.
+   */
+  kind: 'prompt' | 'ios' | 'android' | null
+  /** « Later »: the card shrinks to a small icon (it never disappears while not installed). */
+  collapsed: boolean
   install: () => Promise<void>
-  dismiss: () => void
+  setCollapsed: (value: boolean) => void
 }
 
 const subscribe = (l: () => void) => {
@@ -67,9 +103,11 @@ const subscribe = (l: () => void) => {
 
 export function useInstallOffer(): InstallOffer {
   useSyncExternalStore(subscribe, () => version)
-  const kind = installed || dismissedRecently() ? null : deferred ? 'prompt' : isIos() ? 'ios' : null
+  const kind =
+    status !== 'not_installed' ? null : deferred ? 'prompt' : isIos() ? 'ios' : isAndroid() ? 'android' : null
   return {
     kind,
+    collapsed,
     install: async () => {
       const event = deferred
       if (!event) return
@@ -77,11 +115,12 @@ export function useInstallOffer(): InstallOffer {
       const { outcome } = await event.userChoice
       // The event can be used once; Chrome sends a new one later if it was refused.
       deferred = null
-      if (outcome === 'accepted') installed = true
-      emit()
+      if (outcome === 'accepted') markInstalled()
+      else emit()
     },
-    dismiss: () => {
-      writeStorage(DISMISSED_KEY, String(Date.now()))
+    setCollapsed: (value) => {
+      collapsed = value
+      writeStorage(COLLAPSED_KEY, value ? '1' : '0')
       emit()
     },
   }
