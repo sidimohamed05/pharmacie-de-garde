@@ -1,9 +1,9 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { CalendarCheck, ChevronLeft, ChevronRight, ClipboardList, LogOut, Package, House, ScanFace, Settings, Users } from 'lucide-react'
+import { CalendarCheck, ChevronLeft, ChevronRight, ClipboardList, LogOut, Package, House, ScanFace, Settings, ShieldCheck, Users } from 'lucide-react'
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router'
 import { LanguageSwitcher } from '../../components/LanguageSwitcher'
 import { Button } from '../../components/ui/Button'
-import { getJoinCode, signOut } from '../../data'
+import { getJoinCode, isAdmin, signOut } from '../../data'
 import { useI18n } from '../../i18n/context'
 import { AttendancePanel } from '../../pro/AttendancePanel'
 import { JoinCodeCard } from '../../pro/JoinCodeCard'
@@ -111,6 +111,12 @@ function AccountSection() {
   const navigate = useNavigate()
   const { membership } = useMembership()
   const [busy, setBusy] = useState(false)
+  const [admin, setAdmin] = useState(false)
+  useEffect(() => {
+    isAdmin()
+      .then(setAdmin)
+      .catch(() => undefined) // logged by the data layer
+  }, [])
   const Chevron = dir === 'rtl' ? ChevronLeft : ChevronRight
   const row =
     'flex min-h-14 items-center gap-3 rounded-control px-3 hover:bg-mist focus-visible:outline-2 focus-visible:outline-teal'
@@ -121,6 +127,13 @@ function AccountSection() {
         <Link to="/pro/face" className={row}>
           <ScanFace size={20} aria-hidden="true" className="text-teal-dark" />
           <span className="flex-1 font-semibold">{t.presence.manageFace}</span>
+          <Chevron size={18} aria-hidden="true" className="text-slate" />
+        </Link>
+      )}
+      {admin && (
+        <Link to="/admin/registry" className={row}>
+          <ShieldCheck size={20} aria-hidden="true" className="text-teal-dark" />
+          <span className="flex-1 font-semibold">{t.admin.title}</span>
           <Chevron size={18} aria-hidden="true" className="text-slate" />
         </Link>
       )}

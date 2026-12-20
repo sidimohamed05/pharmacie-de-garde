@@ -34,6 +34,16 @@ export function Money({ value }: { value: number }) {
   )
 }
 
+/** Official price (MRU): decimals only when there are some ("50 أوقية"). */
+export function Price({ value }: { value: number }) {
+  const { t } = useI18n()
+  return (
+    <span className="whitespace-nowrap">
+      <Num value={value} options={{ maximumFractionDigits: 2 }} /> {t.units.currency}
+    </span>
+  )
+}
+
 /** Distance in meters; shown in km (1 decimal) from 1000 m. */
 export function Distance({ meters }: { meters: number }) {
   const { t } = useI18n()
@@ -97,5 +107,21 @@ export function DateText({ day }: { day: string }) {
     month: 'long',
     timeZone: 'UTC',
   }).format(new Date(`${day}T00:00:00Z`))
+  return <span className="whitespace-nowrap">{text}</span>
+}
+
+/** Month of a day ("2026-03-01") written out: "mars 2026", "مارس 2026". */
+export function MonthText({ day }: { day: string }) {
+  const { lang } = useI18n()
+  const locale = lang === 'ar' ? 'ar-MR-u-nu-latn' : localeOf(lang)
+  const text = new Intl.DateTimeFormat(locale, { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${day}T00:00:00Z`))
+  return <span className="whitespace-nowrap">{text}</span>
+}
+
+/** Day with its year, for things that stay for years: "20 décembre 2026". */
+export function DayText({ day }: { day: string }) {
+  const { lang } = useI18n()
+  const locale = lang === 'ar' ? 'ar-MR-u-nu-latn' : localeOf(lang)
+  const text = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${day}T00:00:00Z`))
   return <span className="whitespace-nowrap">{text}</span>
 }

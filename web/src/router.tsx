@@ -81,6 +81,14 @@ export const router = createBrowserRouter([
               { path: '/pro/sell', lazy: lazyDefault(() => import('./pages/pro/SellPage')) },
             ],
           },
+          // Supervisor pages (v2.9). The server refuses everyone else, whatever the page shows.
+          {
+            lazy: lazyDefault(() => import('./admin/AdminShell')),
+            children: [
+              { path: '/admin', loader: () => redirect('/admin/registry') },
+              { path: '/admin/registry', lazy: lazyDefault(() => import('./pages/admin/RegistryPage')) },
+            ],
+          },
         ],
       },
       ...devRoutes,
