@@ -4,6 +4,7 @@ import { Bot, Camera, CalendarCheck, Home as HomeIcon, Languages, Map as MapIcon
 import { Link } from 'react-router'
 import { BarcodeLookup } from '../../citizen/home/BarcodeLookup'
 import { HomeSearch } from '../../citizen/home/HomeSearch'
+import { InstallCard } from '../../citizen/InstallCard'
 import { NearbyOpen, type NearbyRow } from '../../citizen/home/NearbyOpen'
 import { SettingsSheet } from '../../citizen/home/SettingsSheet'
 import { BottomNav } from '../../components/ui/BottomNav'
@@ -152,6 +153,8 @@ export function CitizenHome() {
           <Shortcut icon={CalendarCheck} label={t.home.bookings} to="/r" tone="white" />
           <Shortcut icon={Bot} label={t.home.assistant} tone="lime" soonLabel={t.home.soon} />
         </nav>
+
+        <InstallCard className="mx-4 mt-6" />
 
         <div className="px-4 pt-6">
           <NearbyOpen

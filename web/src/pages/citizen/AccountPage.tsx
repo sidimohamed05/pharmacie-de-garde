@@ -1,6 +1,7 @@
 import { BriefcaseMedical, CalendarCheck, ChevronLeft, ChevronRight, Languages } from 'lucide-react'
 import { Link, useNavigate } from 'react-router'
 import { useAuth } from '../../auth/context'
+import { InstallCard } from '../../citizen/InstallCard'
 import { LanguageChoice } from '../../citizen/LanguageChoice'
 import { PharmacistLink } from '../../components/PharmacistLink'
 import { Card } from '../../components/ui/Card'
@@ -33,6 +34,8 @@ export function AccountPage() {
             <Chevron size={18} aria-hidden="true" />
           </Link>
         )}
+
+        <InstallCard />
 
         <Card className="flex flex-col gap-1 p-2">
           <Link

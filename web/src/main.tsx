@@ -4,10 +4,12 @@ import { RouterProvider } from 'react-router/dom'
 import { AuthProvider } from './auth/AuthProvider'
 import './index.css'
 import { I18nProvider } from './i18n/I18nProvider'
+import { listenForInstall } from './lib/install'
 import { registerServiceWorker } from './lib/service-worker'
 import { router } from './router'
 
 registerServiceWorker()
+listenForInstall()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

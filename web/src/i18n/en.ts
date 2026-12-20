@@ -847,6 +847,17 @@ const en: Messages = {
     long: 'Only 8 digits after +222.',
     short: 'Exactly 8 digits after +222.',
   },
+  install: {
+    title: 'Install Dawaï on your phone',
+    text: 'Open it from the home screen like any app, no store needed.',
+    button: 'Install',
+    close: 'Close (not shown again for 7 days)',
+    iosTitle: 'Add Dawaï to the Home Screen',
+    iosStep1: 'Tap the Share button at the bottom of Safari.',
+    iosStep2: 'Choose “Add to Home Screen”.',
+    iosStep3: 'Tap “Add” at the top.',
+    ok: 'Got it',
+  },
   pharmacyPage: {
     back: 'Back',
     whatsapp: 'WhatsApp',
