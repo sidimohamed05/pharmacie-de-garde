@@ -1,26 +1,27 @@
 import { BriefcaseMedical, CalendarCheck, ChevronLeft, ChevronRight, Languages } from 'lucide-react'
-import { Link, useNavigate } from 'react-router'
+import { Link } from 'react-router'
 import { useAuth } from '../../auth/context'
 import { InstallCard } from '../../citizen/InstallCard'
 import { LanguageChoice } from '../../citizen/LanguageChoice'
 import { PharmacistLink } from '../../components/PharmacistLink'
 import { Card } from '../../components/ui/Card'
 import { IconButton } from '../../components/ui/IconButton'
+import { useBack } from '../../hooks/useBack'
 import { useI18n } from '../../i18n/context'
 
 /** /account — « حسابي » of the citizen: language, reservations; the pharmacist door is at the bottom. */
 export function AccountPage() {
   const { t, dir } = useI18n()
-  const navigate = useNavigate()
   const { session } = useAuth()
   const BackIcon = dir === 'rtl' ? ChevronRight : ChevronLeft
+  const goBack = useBack('/')
   const Chevron = dir === 'rtl' ? ChevronLeft : ChevronRight
 
   return (
     <div className="min-h-dvh bg-mist font-ui text-navy">
       <main className="mx-auto flex w-full max-w-[480px] flex-col gap-4 px-4 pb-12 md:pt-6">
         <header className="flex items-center gap-3 pt-4.5">
-          <IconButton variant="surface" icon={BackIcon} label={t.common.back} onClick={() => navigate('/')} />
+          <IconButton variant="surface" icon={BackIcon} label={t.common.back} onClick={goBack} />
           <h1 className="font-display text-xl font-extrabold">{t.account.title}</h1>
         </header>
 

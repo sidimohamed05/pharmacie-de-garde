@@ -14,6 +14,7 @@ const en: Messages = {
     currency: 'MRU',
   },
   common: {
+    breadcrumb: 'Breadcrumb',
     back: 'Back',
     loading: 'Loading…',
     backHome: 'Back to start',
@@ -787,6 +788,7 @@ const en: Messages = {
     lookupError: 'Search failed. Check your connection.',
   },
   medicine: {
+    crumb: 'Medicine',
     holder: 'Manufacturer:',
     officialPrice: 'Official price:',
     registryOf: 'National registry, {date}',

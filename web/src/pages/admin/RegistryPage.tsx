@@ -75,6 +75,10 @@ export default function RegistryPage() {
       subtitle={open ? tr.title : tr.subtitle}
       icon={BookOpenCheck}
       back={open ? '/admin/registry' : '/pro/settings'}
+      trail={[
+        { label: t.proNav.settings, to: '/pro/settings' },
+        ...(open ? [{ label: tr.title, to: '/admin/registry' }] : []),
+      ]}
     >
       {error && <Alert kind="error">{error}</Alert>}
       {openId && !open ? (

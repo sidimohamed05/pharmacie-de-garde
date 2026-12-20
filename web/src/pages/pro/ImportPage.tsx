@@ -239,7 +239,13 @@ export default function ImportPage() {
   if (loading) return null
   if (!membership || membership.status !== 'active' || membership.role !== 'owner') return <Navigate to="/pro/stock" replace />
   return (
-    <ProPage title={t.pro.import.title} subtitle={<bdi>{membership.pharmacy.name}</bdi>} icon={FileUp} back="/pro/stock">
+    <ProPage title={t.pro.import.title} subtitle={<bdi>{membership.pharmacy.name}</bdi>} icon={FileUp}
+      back="/pro/stock"
+      trail={[
+        { label: t.proNav.home, to: '/pro' },
+        { label: t.proNav.stock, to: '/pro/stock' },
+      ]}
+    >
       <Wizard pharmacyId={membership.pharmacy_id} />
     </ProPage>
   )

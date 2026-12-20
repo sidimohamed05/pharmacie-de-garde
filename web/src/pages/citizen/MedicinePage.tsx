@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { BadgeCheck, Bell, ChevronLeft, ChevronRight, LoaderCircle, Map as MapIcon, Moon, Navigation, PackageSearch, Phone as PhoneIcon, Pill, Search } from 'lucide-react'
-import { Link, useNavigate, useParams } from 'react-router'
+import { Link, useParams } from 'react-router'
 import { HolderLine } from '../../citizen/HolderLine'
 import { ComingSoon } from '../../citizen/home/ComingSoon'
 import { LocationNote } from '../../citizen/home/LocationNote'
@@ -18,6 +18,7 @@ import { StatusBadge } from '../../components/ui/StatusBadge'
 import { getMedicine, getMedicineAvailability, subscribeMedicineAvailability, type Medicine, type PharmacyWithMedicine } from '../../data'
 import { useGeolocation } from '../../hooks/useGeolocation'
 import { useLiveQuery } from '../../hooks/useLiveQuery'
+import { useBack } from '../../hooks/useBack'
 import { useI18n } from '../../i18n/context'
 import { distanceMeters } from '../../lib/geo'
 import { directionsUrl, telUrl } from '../../lib/links'
@@ -112,10 +113,10 @@ function EmptyState() {
 
 export function MedicinePage() {
   const { t, dir } = useI18n()
-  const navigate = useNavigate()
   const { medicineId = '' } = useParams()
   const { geo, retry } = useGeolocation()
   const BackIcon = dir === 'rtl' ? ChevronRight : ChevronLeft
+  const goBack = useBack('/')
   const [reserveTarget, setReserveTarget] = useState<ReserveTarget | null>(null)
 
   const medicine = useLiveQuery(medicineId, () => getMedicine(medicineId))
@@ -160,7 +161,7 @@ export function MedicinePage() {
         <HeroHeader
           overlap
           className="md:rounded-hero"
-          start={<IconButton variant="onDark" icon={BackIcon} label={t.medicine.back} onClick={() => navigate('/')} />}
+          start={<IconButton variant="onDark" icon={BackIcon} label={t.medicine.back} onClick={goBack} />}
           end={<ComingSoon icon={Bell} label={t.medicine.alertMe} onDark />}
         >
           <div className="mt-5 flex items-center gap-3.5">

@@ -12,6 +12,7 @@ const ar = {
     currency: 'أوقية',
   },
   common: {
+    breadcrumb: 'مسار الصفحة',
     back: 'رجوع',
     loading: 'جارٍ التحميل…',
     backHome: 'العودة إلى البداية',
@@ -785,6 +786,7 @@ const ar = {
     lookupError: 'تعذّر البحث. تحقق من الإنترنت.',
   },
   medicine: {
+    crumb: 'الدواء',
     holder: 'المصنّع:',
     officialPrice: 'السعر الرسمي:',
     registryOf: 'المرجع الوطني، {date}',

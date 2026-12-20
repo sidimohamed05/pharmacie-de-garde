@@ -11,7 +11,7 @@ export function PharmacyCreated() {
   if (!created?.join_code || !created.name) return <Navigate to="/pro" replace />
 
   return (
-    <ProPage title={t.pro.createdTitle} icon={CircleCheck} back={null} width="narrow">
+    <ProPage title={t.pro.createdTitle} icon={CircleCheck} width="narrow">
       <p className="rounded-card bg-white p-4">
         <Template text={t.pro.createdText} values={{ name: <bdi className="font-medium">{created.name}</bdi> }} />
       </p>

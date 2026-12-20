@@ -14,6 +14,7 @@ const fr: Messages = {
     currency: 'MRU',
   },
   common: {
+    breadcrumb: 'Fil d’Ariane',
     back: 'Retour',
     loading: 'Chargement…',
     backHome: "Retour à l'accueil",
@@ -787,6 +788,7 @@ const fr: Messages = {
     lookupError: 'Recherche impossible. Vérifiez votre connexion.',
   },
   medicine: {
+    crumb: 'Médicament',
     holder: 'Fabricant :',
     officialPrice: 'Prix officiel :',
     registryOf: 'Répertoire national, {date}',

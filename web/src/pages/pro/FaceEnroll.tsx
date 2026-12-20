@@ -190,7 +190,14 @@ export default function FaceEnroll() {
   const maxValue = { max: <Num value={status?.max_devices ?? 0} /> }
 
   return (
-    <ProPage title={t.presence.enrollTitle} icon={ScanFace} back="/pro/settings" width="narrow">
+    <ProPage title={t.presence.enrollTitle} icon={ScanFace}
+      back="/pro/settings"
+      trail={[
+        { label: t.proNav.home, to: '/pro' },
+        { label: t.proNav.settings, to: '/pro/settings' },
+      ]}
+      width="narrow"
+    >
       {error && <Alert kind="error">{error}</Alert>}
       {deleted === 'all' && step === 'consent' && <Alert kind="success">{t.presence.deleted}</Alert>}
       {deleted === 'device' && step === 'status' && <Alert kind="success">{t.presence.devices.removed}</Alert>}

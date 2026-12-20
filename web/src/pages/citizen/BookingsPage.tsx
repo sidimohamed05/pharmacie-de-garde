@@ -1,5 +1,5 @@
 import { CalendarCheck, Check, ChevronLeft, ChevronRight, CircleX, Clock, LoaderCircle, Search, type LucideIcon } from 'lucide-react'
-import { Link, useNavigate } from 'react-router'
+import { Link } from 'react-router'
 import { MinutesLeft } from '../../citizen/reserve/MinutesLeft'
 import { Ltr, TimeOfDay } from '../../components/Numbers'
 import { Plural } from '../../components/Template'
@@ -8,6 +8,7 @@ import { IconButton } from '../../components/ui/IconButton'
 import { getMyReservations, isActiveReservation, reservationStatusAt, subscribeMyReservations, type Reservation, type ReservationStatus } from '../../data'
 import { useLiveQuery } from '../../hooks/useLiveQuery'
 import { useNow } from '../../hooks/useNow'
+import { useBack } from '../../hooks/useBack'
 import { useI18n } from '../../i18n/context'
 
 // A status is a word + an icon, never color alone.
@@ -67,9 +68,9 @@ function BookingCard({ r, now }: { r: Reservation; now: number }) {
 /** /r — the reservations made on this device («حجوزاتي»), live. */
 export function BookingsPage() {
   const { t, dir } = useI18n()
-  const navigate = useNavigate()
   const now = useNow(15_000)
   const BackIcon = dir === 'rtl' ? ChevronRight : ChevronLeft
+  const goBack = useBack('/')
   const list = useLiveQuery('mine', getMyReservations, subscribeMyReservations)
   const rows = list.state === 'ok' ? list.data : null
   const active = rows?.filter((r) => isActiveReservation(reservationStatusAt(r, now))) ?? []
@@ -79,7 +80,7 @@ export function BookingsPage() {
     <div className="min-h-dvh bg-mist font-ui text-navy">
       <main className="mx-auto w-full max-w-[480px] px-4 pb-12 md:pt-6">
         <header className="flex items-center gap-3 pt-4.5">
-          <IconButton variant="surface" icon={BackIcon} label={t.bookings.back} onClick={() => navigate('/')} />
+          <IconButton variant="surface" icon={BackIcon} label={t.bookings.back} onClick={goBack} />
           <h1 className="font-display text-xl font-extrabold">{t.bookings.title}</h1>
         </header>
 

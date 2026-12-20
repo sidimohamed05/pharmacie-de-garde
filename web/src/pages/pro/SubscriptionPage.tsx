@@ -19,6 +19,7 @@ export function SubscriptionView({ membership, onContinue }: { membership: Membe
       subtitle={<bdi>{membership.pharmacy.name}</bdi>}
       icon={CreditCard}
       back={onContinue ? null : '/pro/settings'}
+      trail={onContinue ? undefined : [{ label: t.proNav.home, to: '/pro' }, { label: t.proNav.settings, to: '/pro/settings' }]}
       width="narrow"
     >
       {subscription.state === 'loading' && (

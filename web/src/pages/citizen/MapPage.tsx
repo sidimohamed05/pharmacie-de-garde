@@ -1,6 +1,6 @@
 import { ChevronLeft, ChevronRight, LoaderCircle, LocateFixed, Moon, Navigation, Phone as PhoneIcon, Pill, Sun, X } from 'lucide-react'
 import { useCallback, useMemo, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router'
+import { Link, useSearchParams } from 'react-router'
 import { DistanceTile } from '../../citizen/home/DistanceTile'
 import { MapSearch } from '../../citizen/map/MapSearch'
 import { QuartierFilter } from '../../citizen/QuartierFilter'
@@ -17,6 +17,7 @@ import { useLivePharmacies } from '../../hooks/useLivePharmacies'
 import { useLiveQuery } from '../../hooks/useLiveQuery'
 import { useMapNight } from '../../hooks/useMapNight'
 import { matchesPlaceAndDuty, usePharmacyFilters } from '../../hooks/usePharmacyFilters'
+import { useBack } from '../../hooks/useBack'
 import { useI18n } from '../../i18n/context'
 import { distanceMeters, NOUAKCHOTT, type LatLng } from '../../lib/geo'
 import { directionsUrl, telUrl } from '../../lib/links'
@@ -139,11 +140,11 @@ const ROUND =
  */
 export function MapPage() {
   const { t, dir } = useI18n()
-  const navigate = useNavigate()
   const isDesktop = useIsDesktop()
   const { night, toggle } = useMapNight()
   const [params, setParams] = useSearchParams()
   const medicineId = params.get('m')
+  const goBack = useBack(medicineId ? `/m/${medicineId}` : '/')
 
   const { pharmacies, statuses, error } = useLivePharmacies()
   const filters = usePharmacyFilters(pharmacies, statuses)
@@ -350,7 +351,7 @@ export function MapPage() {
   const top = (
     <div className={`flex flex-col gap-2.5 ${isDesktop ? '' : 'absolute inset-x-4 top-4 z-30'}`}>
       <div className="relative z-10 flex gap-2">
-        <button type="button" onClick={() => navigate(medicineId ? `/m/${medicineId}` : '/')} aria-label={t.map.back} title={t.map.back} className={ROUND}>
+        <button type="button" onClick={goBack} aria-label={t.map.back} title={t.map.back} className={ROUND}>
           <Back size={20} strokeWidth={2.2} aria-hidden="true" />
         </button>
         <MapSearch pharmacies={pharmacies ?? []} onPharmacy={choose} onMedicine={setMedicine} />

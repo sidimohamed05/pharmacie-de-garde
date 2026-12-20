@@ -1,14 +1,17 @@
 import type { ReactNode } from 'react'
 import { ChevronLeft, ChevronRight, type LucideIcon } from 'lucide-react'
-import { Link } from 'react-router'
+import { Breadcrumb, type Crumb } from '../components/Breadcrumb'
+import { useBack } from '../hooks/useBack'
 import { useI18n } from '../i18n/context'
 
 type Props = {
   title: ReactNode
   subtitle?: ReactNode
   icon?: LucideIcon
-  /** Where the back arrow goes; null = no arrow (top-level page on a phone). */
+  /** Parent screen of the back arrow (used when there is no previous screen); null = no arrow (home). */
   back?: string | null
+  /** Computer only: the screens above this one, for the breadcrumb (deep pages). */
+  trail?: Crumb[]
   /** Buttons on the end side of the header. */
   actions?: ReactNode
   /** narrow = forms and one-column flows; wide = lists and tables (computer). */
@@ -20,8 +23,9 @@ type Props = {
  * A pharmacist page: navy header (title, back), content in a column below it
  * (no overlap: headings, hints and loading texts would be navy on navy).
  */
-export function ProPage({ title, subtitle, icon: Icon, back = '/pro', actions, width = 'wide', children }: Props) {
+export function ProPage({ title, subtitle, icon: Icon, back = '/pro', trail, actions, width = 'wide', children }: Props) {
   const { t, dir } = useI18n()
+  const goBack = useBack(back ?? '/pro')
   const Back = dir === 'rtl' ? ChevronRight : ChevronLeft
   const column = width === 'wide' ? 'max-w-5xl' : 'max-w-2xl'
   return (
@@ -30,16 +34,18 @@ export function ProPage({ title, subtitle, icon: Icon, back = '/pro', actions, w
         <span aria-hidden="true" className="absolute -top-30 -left-20 size-60 rounded-full bg-teal opacity-30" />
         <div className={`relative mx-auto flex ${column} items-center gap-3`}>
           {back !== null && (
-            <Link
-              to={back}
+            <button
+              type="button"
+              onClick={goBack}
               aria-label={t.proNav.back}
               title={t.proNav.back}
-              className="flex size-11 shrink-0 items-center justify-center rounded-control border border-white/20 bg-white/8 text-white hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-lime lg:hidden"
+              className="flex size-11 shrink-0 items-center justify-center rounded-control border border-white/20 bg-white/8 text-white hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-lime"
             >
               <Back size={20} aria-hidden="true" />
-            </Link>
+            </button>
           )}
           <div className="min-w-0 flex-1">
+            {trail && trail.length > 0 && <Breadcrumb trail={trail} current={title} tone="dark" />}
             <h1 className="flex items-center gap-2 font-display text-[24px] leading-tight font-extrabold lg:text-[28px]">
               {Icon && <Icon size={24} aria-hidden="true" className="shrink-0 text-lime" />}
               <span className="min-w-0">{title}</span>

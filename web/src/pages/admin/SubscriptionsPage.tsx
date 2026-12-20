@@ -77,7 +77,7 @@ export default function SubscriptionsPage() {
   const count = (status: SubscriptionStatus) => found.filter((p) => p.status === status).length
 
   return (
-    <ProPage title={ts.title} subtitle={ts.subtitle} icon={CreditCard} back="/pro/settings">
+    <ProPage title={ts.title} subtitle={ts.subtitle} icon={CreditCard} back="/pro/settings" trail={[{ label: t.proNav.settings, to: '/pro/settings' }]}>
       {error && <Alert kind="error">{error}</Alert>}
       {!data ? (
         !error && (

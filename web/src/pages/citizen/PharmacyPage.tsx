@@ -1,10 +1,11 @@
 import { useState } from 'react'
 import { HolderLine } from '../../citizen/HolderLine'
 import { ChevronLeft, ChevronRight, LoaderCircle, MapPin, MessageCircle, Moon, Navigation, Phone as PhoneIcon, Pill } from 'lucide-react'
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
+import { Link, useParams, useSearchParams } from 'react-router'
 import { ReserveButton } from '../../citizen/reserve/ReserveButton'
 import { ReserveSheet, type ReserveTarget } from '../../citizen/reserve/ReserveSheet'
 import { HomeSearch } from '../../citizen/home/HomeSearch'
+import { Breadcrumb } from '../../components/Breadcrumb'
 import { MapPreview } from '../../components/MapPreview'
 import { Ltr, Phone, TimeOfDay } from '../../components/Numbers'
 import { ButtonLink } from '../../components/ui/Button'
@@ -26,6 +27,7 @@ import {
   type Pharmacy,
 } from '../../data'
 import { useLiveQuery } from '../../hooks/useLiveQuery'
+import { useBack } from '../../hooks/useBack'
 import { useI18n } from '../../i18n/context'
 import { directionsUrl, telUrl, whatsappUrl } from '../../lib/links'
 import { isQuartier } from '../../lib/quartiers'
@@ -245,18 +247,24 @@ function Details({
 
 export function PharmacyPage() {
   const { t, dir } = useI18n()
-  const navigate = useNavigate()
   const { id = '' } = useParams()
   const [params, setParams] = useSearchParams()
   const medicineId = params.get('m')
   const pharmacy = useLiveQuery(id, () => getPharmacy(id))
   const BackIcon = dir === 'rtl' ? ChevronRight : ChevronLeft
+  const goBack = useBack(medicineId ? `/m/${medicineId}` : '/')
   const p = pharmacy.state === 'ok' ? pharmacy.data : null
   const place = p ? [isQuartier(p.quartier) ? t.quartiers[p.quartier] : null, p.address].filter(Boolean).join(' · ') : ''
 
   return (
     <div className="min-h-dvh bg-mist font-ui text-navy">
       <main className="mx-auto w-full max-w-[480px] pb-10 md:pt-6">
+        <div className="px-4 pb-3">
+          <Breadcrumb
+            trail={[{ label: t.home.navHome, to: '/' }, ...(medicineId ? [{ label: t.medicine.crumb, to: `/m/${medicineId}` }] : [])]}
+            current={p ? <bdi>{p.name}</bdi> : '…'}
+          />
+        </div>
         <HeroHeader
           overlap
           className="md:rounded-hero"
@@ -265,7 +273,7 @@ export function PharmacyPage() {
               variant="onDark"
               icon={BackIcon}
               label={t.pharmacyPage.back}
-              onClick={() => navigate(medicineId ? `/m/${medicineId}` : '/')}
+              onClick={goBack}
             />
           }
           title={p ? <bdi>{p.name}</bdi> : pharmacy.state === 'loading' ? <span className="block h-9 w-48 animate-pulse rounded-control bg-white/15" /> : undefined}

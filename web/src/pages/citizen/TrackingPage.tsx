@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Check, ChevronLeft, ChevronRight, CircleX, ListChecks, LoaderCircle, Navigation, Phone as PhoneIcon, Pill, Search, Store } from 'lucide-react'
-import { Link, useNavigate, useParams } from 'react-router'
+import { Link, useParams } from 'react-router'
 import { HolderLine } from '../../citizen/HolderLine'
 import { MinutesLeft } from '../../citizen/reserve/MinutesLeft'
 import { Ltr, TimeOfDay } from '../../components/Numbers'
@@ -12,6 +12,8 @@ import { IconButton } from '../../components/ui/IconButton'
 import { cancelReservation, getReservation, reservationStatusAt, subscribeReservation, type Reservation, type ReservationStatus } from '../../data'
 import { useLiveQuery } from '../../hooks/useLiveQuery'
 import { useNow } from '../../hooks/useNow'
+import { useBack } from '../../hooks/useBack'
+import { Breadcrumb } from '../../components/Breadcrumb'
 import { useI18n } from '../../i18n/context'
 import { playChime } from '../../lib/chime'
 import { directionsUrl, telUrl } from '../../lib/links'
@@ -243,16 +245,19 @@ function Tracking({ r }: { r: Reservation }) {
 /** /r/:id — one reservation, live (design/mockups/Tracking.dc.html). */
 export function TrackingPage() {
   const { t, dir } = useI18n()
-  const navigate = useNavigate()
   const { id = '' } = useParams()
   const BackIcon = dir === 'rtl' ? ChevronRight : ChevronLeft
+  const goBack = useBack('/r')
   const reservation = useLiveQuery(id, () => getReservation(id), (cb) => subscribeReservation(id, cb))
 
   return (
     <div className="min-h-dvh bg-mist font-ui text-navy">
       <main className="mx-auto w-full max-w-[480px] pb-44 md:pt-6">
+        <div className="px-4">
+          <Breadcrumb trail={[{ label: t.home.navHome, to: '/' }, { label: t.home.navBookings, to: '/r' }]} current={t.tracking.title} />
+        </div>
         <header className="flex items-center justify-between gap-3 px-4 pt-4.5">
-          <IconButton variant="surface" icon={BackIcon} label={t.tracking.back} onClick={() => navigate('/r')} />
+          <IconButton variant="surface" icon={BackIcon} label={t.tracking.back} onClick={goBack} />
           <h1 className="font-display text-lg font-extrabold">{t.tracking.title}</h1>
           <Link
             to="/r"
