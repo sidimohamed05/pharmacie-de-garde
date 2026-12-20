@@ -1,5 +1,6 @@
-import { CircleX, Minus, PackagePlus, Plus, Search, Trash2, TriangleAlert } from 'lucide-react'
+import { CircleX, FileUp, Minus, PackagePlus, Plus, Search, Trash2, TriangleAlert } from 'lucide-react'
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { Link } from 'react-router'
 import { Alert, Button, TextField } from '../components/Form'
 import { Num } from '../components/Numbers'
 import { Plural } from '../components/Template'
@@ -8,7 +9,7 @@ import { matchesQuery } from '../lib/search'
 import {
   addMedicine,
   adjustStock,
-  getCatalogWithBarcodes,
+  getPharmacyCatalog,
   getStock,
   removeFromStock,
   setStock as setStockQuantity,
@@ -18,7 +19,6 @@ import {
 } from '../data'
 import { settle } from '../lib/settle'
 import { proErrorMessage } from './errors'
-import { StockImport } from './StockImport'
 import { LOW_STOCK_THRESHOLD } from './stockLevels'
 
 /** At or below this quantity a medicine is shown as "low". */
@@ -31,7 +31,7 @@ type Filter = StockFilter
 
 // Errors are logged by the data layer; the list stays as it was (empty on first load).
 const fetchStock = (pharmacyId: string): Promise<StockItem[]> => getStock(pharmacyId).catch(() => [])
-const fetchCatalog = (): Promise<Medicine[]> => getCatalogWithBarcodes().catch(() => [])
+const fetchCatalog = (pharmacyId: string): Promise<Medicine[]> => getPharmacyCatalog(pharmacyId).catch(() => [])
 
 function matches(m: Medicine, query: string): boolean {
   return matchesQuery(query, [m.name, m.dci, m.form, m.barcode])
@@ -361,15 +361,14 @@ export function StockPanel({
   }, [pharmacyId])
 
   useEffect(() => {
-    if (!canEdit) return
     let active = true
-    fetchCatalog().then((list) => {
+    fetchCatalog(pharmacyId).then((list) => {
       if (active) setCatalog(list)
     })
     return () => {
       active = false
     }
-  }, [canEdit])
+  }, [pharmacyId])
 
   const reload = async () => setItems(await fetchStock(pharmacyId))
 
@@ -420,19 +419,12 @@ export function StockPanel({
     if (res === undefined) return false
     setNotice(t.pro.stock.addedNotice.replace('{name}', res.name))
     setNewName(null)
-    setCatalog(await fetchCatalog())
+    setCatalog(await fetchCatalog(pharmacyId))
     await reload()
     return true
   }
 
   const stockIds = useMemo(() => new Set((items ?? []).map((i) => i.medicine_id)), [items])
-  const stockQuantities = useMemo(() => new Map((items ?? []).map((i) => [i.medicine_id, i.quantity])), [items])
-
-  const afterImport = async () => {
-    const [list, medicines] = await Promise.all([fetchStock(pharmacyId), fetchCatalog()])
-    setItems(list)
-    setCatalog(medicines)
-  }
   const counts = useMemo(() => {
     const list = items ?? []
     return {
@@ -441,9 +433,16 @@ export function StockPanel({
       out: list.filter((i) => levelOf(i.quantity) === 'out').length,
     }
   }, [items])
+  // The stock list only has shared barcodes; the catalog also has the pharmacy's own.
+  const barcodes = useMemo(() => new Map(catalog.map((m) => [m.id, m.barcode])), [catalog])
   const visible = useMemo(
-    () => (items ?? []).filter((i) => (filter === 'all' || levelOf(i.quantity) === filter) && matches(i.medicine, query)),
-    [items, filter, query],
+    () =>
+      (items ?? []).filter(
+        (i) =>
+          (filter === 'all' || levelOf(i.quantity) === filter) &&
+          matches({ ...i.medicine, barcode: i.medicine.barcode ?? barcodes.get(i.medicine_id) ?? null }, query),
+      ),
+    [items, filter, query, barcodes],
   )
 
   const filters: { key: Filter; label: string }[] = [
@@ -466,7 +465,18 @@ export function StockPanel({
         </section>
       )}
 
-      {canEdit && <StockImport pharmacyId={pharmacyId} catalog={catalog} stock={stockQuantities} onImported={afterImport} />}
+      {canEdit && (
+        <section className="flex flex-wrap items-center gap-3 rounded-card border border-edge bg-white p-4">
+          <p className="min-w-52 flex-1 text-sm">{t.pro.import.linkText}</p>
+          <Link
+            to="/pro/stock/import"
+            className="inline-flex h-11 items-center gap-2 rounded-control border border-edge bg-white px-4 font-medium hover:border-teal hover:bg-teal-soft"
+          >
+            <FileUp size={18} aria-hidden="true" />
+            {t.pro.import.linkButton}
+          </Link>
+        </section>
+      )}
 
       {!canEdit && <Alert kind="info">{t.pro.stock.readOnly}</Alert>}
       {error && <Alert kind="error">{error}</Alert>}

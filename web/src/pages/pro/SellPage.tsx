@@ -8,7 +8,7 @@ import { useI18n } from '../../i18n/context'
 import { matchesQuery } from '../../lib/search'
 import {
   getMedicineByBarcode,
-  getMedicinesWithoutBarcode,
+  getPharmacyCatalog,
   getStock,
   getStockQuantity,
   linkBarcode,
@@ -39,7 +39,7 @@ const stepButton =
   'flex size-11 shrink-0 items-center justify-center rounded-control border border-edge bg-white text-navy hover:border-teal hover:bg-teal-soft disabled:cursor-not-allowed disabled:opacity-50'
 
 async function lookup(pharmacyId: string, code: string): Promise<Lookup> {
-  const medicine = await getMedicineByBarcode(code)
+  const medicine = await getMedicineByBarcode(pharmacyId, code)
   if (!medicine) return { code, medicine: null, quantity: null }
   return { code, medicine, quantity: await getStockQuantity(pharmacyId, medicine.id) }
 }
@@ -214,7 +214,8 @@ function LinkBarcode({ pharmacyId, code, onLinked }: { pharmacyId: string; code:
 
   useEffect(() => {
     let active = true
-    getMedicinesWithoutBarcode()
+    getPharmacyCatalog(pharmacyId)
+      .then((list) => list.filter((m) => !m.barcode))
       .catch(() => [] as Medicine[]) // logged by the data layer
       .then((list) => {
         if (active) setCatalog(list)
@@ -222,7 +223,7 @@ function LinkBarcode({ pharmacyId, code, onLinked }: { pharmacyId: string; code:
     return () => {
       active = false
     }
-  }, [])
+  }, [pharmacyId])
 
   const results = useMemo(
     () => (catalog ?? []).filter((m) => matchesQuery(query, [m.name, m.dci, m.form])).slice(0, 8),

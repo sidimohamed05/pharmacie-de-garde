@@ -68,6 +68,7 @@ export const router = createBrowserRouter([
               { path: '/pro', Component: ProHome },
               { path: '/pro/requests', Component: RequestsPage },
               { path: '/pro/stock', Component: StockPage },
+              { path: '/pro/stock/import', lazy: lazyDefault(() => import('./pages/pro/ImportPage')) },
               { path: '/pro/team', Component: TeamPage },
               { path: '/pro/attendance', Component: AttendancePage },
               { path: '/pro/settings', Component: SettingsPage },

@@ -3,9 +3,12 @@ import type { Medicine } from './types'
 
 const MEDICINE_COLUMNS = 'id, name, dci, form'
 
-/** Shared medicine catalog (public, small enough to search in the browser). */
+/**
+ * Shared medicine catalog for the general search (public, small enough to search in the browser).
+ * Reviewed medicines only: an unverified one (018) is found on the page of the pharmacy that has it.
+ */
 export async function getMedicineCatalog(): Promise<Medicine[]> {
-  const { data, error } = await client().from('medicines').select(MEDICINE_COLUMNS).order('name').limit(5000)
+  const { data, error } = await client().from('medicines').select(MEDICINE_COLUMNS).eq('verified', true).order('name').limit(5000)
   if (error) fail('getMedicineCatalog', error)
   return data as Medicine[]
 }

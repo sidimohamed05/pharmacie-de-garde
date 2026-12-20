@@ -11,14 +11,31 @@ export type StockItem = { medicine_id: string; quantity: number; medicine: Catal
 
 const byName = (a: CatalogMedicine, b: CatalogMedicine) => a.name.localeCompare(b.name) || (a.form ?? '').localeCompare(b.form ?? '')
 
+const PAGE = 1000 // the API never returns more rows at once
+
+/** Reads every page of a list (an import can bring thousands of medicines). */
+async function allPages<T>(scope: string, page: (from: number, to: number) => PromiseLike<{ data: unknown; error: unknown }>): Promise<T[]> {
+  const all: T[] = []
+  for (;;) {
+    const { data, error } = await page(all.length, all.length + PAGE - 1)
+    if (error) fail(scope, error)
+    const rows = (data as T[] | null) ?? []
+    all.push(...rows)
+    if (rows.length < PAGE) return all
+  }
+}
+
 /** Every medicine in the pharmacy's stock list, by name. */
 export async function getStock(pharmacyId: string): Promise<StockItem[]> {
-  const { data, error } = await client()
-    .from('inventory')
-    .select('medicine_id, quantity, medicine:medicines(id, name, dci, form, barcode)')
-    .eq('pharmacy_id', pharmacyId)
-  if (error) fail('getStock', error)
-  return ((data as unknown as StockItem[] | null) ?? []).sort((a, b) => byName(a.medicine, b.medicine))
+  const items = await allPages<StockItem>('getStock', (from, to) =>
+    client()
+      .from('inventory')
+      .select('medicine_id, quantity, medicine:medicines(id, name, dci, form, barcode)')
+      .eq('pharmacy_id', pharmacyId)
+      .order('medicine_id')
+      .range(from, to),
+  )
+  return items.sort((a, b) => byName(a.medicine, b.medicine))
 }
 
 /** Every stock change of the pharmacy (a sale, another device, an import row). */
@@ -35,24 +52,20 @@ export async function getStockAlertCounts(pharmacyId: string, threshold: number)
   return { low: rows.length - out, out }
 }
 
-/** The shared catalog with barcodes (pharmacist screens). */
-export async function getCatalogWithBarcodes(limit = 2000): Promise<CatalogMedicine[]> {
-  const { data, error } = await client().from('medicines').select('id, name, dci, form, barcode').order('name').limit(limit)
-  if (error) fail('getCatalogWithBarcodes', error)
-  return (data as CatalogMedicine[] | null) ?? []
+/**
+ * The catalog as this pharmacy sees it (018): the shared medicines, plus the unverified ones it
+ * brought or stocks. Barcodes include the pharmacy's own (imported, added by hand or linked after a scan).
+ */
+export function getPharmacyCatalog(pharmacyId: string): Promise<CatalogMedicine[]> {
+  return allPages<CatalogMedicine>('getPharmacyCatalog', (from, to) =>
+    client().rpc('pharmacy_catalog', { p_pharmacy_id: pharmacyId }).order('name').order('id').range(from, to),
+  )
 }
 
-/** Catalog medicines that have no barcode yet (to link a scanned one). */
-export async function getMedicinesWithoutBarcode(): Promise<CatalogMedicine[]> {
-  const { data, error } = await client().from('medicines').select('id, name, dci, form, barcode').is('barcode', null).order('name').limit(5000)
-  if (error) fail('getMedicinesWithoutBarcode', error)
-  return (data as CatalogMedicine[] | null) ?? []
-}
-
-/** Medicine with this exact barcode, or null. */
-export async function getMedicineByBarcode(code: string): Promise<CatalogMedicine | null> {
-  const { data, error } = await client().from('medicines').select('id, name, dci, form, barcode').eq('barcode', code).maybeSingle()
-  if (error) fail('getMedicineByBarcode', error)
+/** Medicine with this exact barcode, shared or known to this pharmacy only. Null = unknown. */
+export async function getMedicineByBarcode(pharmacyId: string, code: string): Promise<CatalogMedicine | null> {
+  const { data, error } = await client().rpc('find_pharmacy_medicine', { p_pharmacy_id: pharmacyId, p_barcode: code })
+  if (error) failServer('getMedicineByBarcode', error)
   return (data as CatalogMedicine | null) ?? null
 }
 
@@ -100,13 +113,100 @@ export async function addMedicine(
   return data as { id: string; name: string }
 }
 
-export type ImportRow = { name: string; dci: string | null; form: string | null; barcode: string | null; quantity: number | null }
+/*
+ * Stock import (018). The file is read in the browser; only names, forms, barcodes and
+ * quantities of the lines the owner reviewed are sent.
+ */
 
-/** Owner: imports a file (009). On a bad row, DataError.details = 'row N' (N-th row sent). */
-export async function bulkImportStock(pharmacyId: string, mode: 'replace' | 'add', rows: ImportRow[]): Promise<{ imported: number }> {
-  const { data, error } = await client().rpc('bulk_import_stock', { p_pharmacy_id: pharmacyId, p_mode: mode, p_rows: rows })
-  if (error) failServer('bulkImportStock', error)
-  return data as { imported: number }
+export type ImportMode = 'replace' | 'add'
+export type ImportCandidate = CatalogMedicine & { score: number; strong: boolean }
+export type ImportMatch = {
+  status: 'confirmed' | 'suggested' | 'new'
+  by: 'barcode' | 'name' | 'similar' | null
+  candidates: ImportCandidate[]
+}
+
+const MATCH_SIZE = 200 // rows per call: stays far below the server's time limit
+
+/** Owner: finds each file row in the catalog (one answer per row, same order). Writes nothing. */
+export async function matchImportRows(
+  pharmacyId: string,
+  rows: { name: string; form: string; barcode: string }[],
+  onProgress?: (done: number) => void,
+): Promise<ImportMatch[]> {
+  const matches: ImportMatch[] = []
+  for (let i = 0; i < rows.length; i += MATCH_SIZE) {
+    const part = rows.slice(i, i + MATCH_SIZE).map(({ name, form, barcode }) => ({ name, form, barcode }))
+    const { data, error } = await client().rpc('match_import_rows', { p_pharmacy_id: pharmacyId, p_rows: part })
+    if (error) failServer('matchImportRows', error)
+    matches.push(...(data as ImportMatch[]))
+    onProgress?.(matches.length)
+  }
+  return matches
+}
+
+/** Owner: opens an import of `batches` batches. Returns its id. */
+export async function startStockImport(pharmacyId: string, mode: ImportMode, fileName: string, batches: number): Promise<string> {
+  const { data, error } = await client().rpc('start_stock_import', {
+    p_pharmacy_id: pharmacyId,
+    p_mode: mode,
+    p_file_name: fileName,
+    p_batches: batches,
+  })
+  if (error) failServer('startStockImport', error)
+  return data as string
+}
+
+export type ImportBatchRow = { barcode: string | null; quantity: number } & (
+  | { medicine_id: string }
+  | { name: string; dci: string | null; form: string | null }
+)
+
+/**
+ * Owner: applies one batch (1-based), all or nothing. Safe to send again after a lost answer.
+ * On a bad row, DataError.details = 'row N' (N-th row of the batch).
+ */
+export async function importStockBatch(importId: string, batch: number, rows: ImportBatchRow[]): Promise<void> {
+  const { error } = await client().rpc('import_stock_batch', { p_import_id: importId, p_batch: batch, p_rows: rows })
+  if (error) failServer('importStockBatch', error)
+}
+
+export type LastImport = {
+  id: string
+  file_name: string | null
+  mode: ImportMode
+  created_at: string
+  undone_at: string | null
+  complete: boolean
+  added: number
+  updated: number
+  can_undo: boolean
+}
+
+/** Owner: the last import that changed the stock, or null. */
+export async function getLastStockImport(pharmacyId: string): Promise<LastImport | null> {
+  const { data, error } = await client().rpc('last_stock_import', { p_pharmacy_id: pharmacyId })
+  if (error) failServer('getLastStockImport', error)
+  return (data as LastImport | null) ?? null
+}
+
+/** Owner: takes back the last import. Sales made since then are kept. */
+export async function undoStockImport(importId: string): Promise<{ restored: number; removed: number; changed_since: number }> {
+  const { data, error } = await client().rpc('undo_stock_import', { p_import_id: importId })
+  if (error) failServer('undoStockImport', error)
+  return data as { restored: number; removed: number; changed_since: number }
+}
+
+/** Owner: columns already confirmed for this pharmacy's files (header signature → column of each role). */
+export async function getImportLayouts(pharmacyId: string): Promise<Record<string, Record<string, number>>> {
+  const { data, error } = await client().rpc('get_import_layouts', { p_pharmacy_id: pharmacyId })
+  if (error) failServer('getImportLayouts', error)
+  return (data as Record<string, Record<string, number>> | null) ?? {}
+}
+
+export async function saveImportLayout(pharmacyId: string, signature: string, columns: Record<string, number>): Promise<void> {
+  const { error } = await client().rpc('save_import_layout', { p_pharmacy_id: pharmacyId, p_signature: signature, p_columns: columns })
+  if (error) failServer('saveImportLayout', error)
 }
 
 /** Any member: sells boxes (stock − n, atomic). Returns the quantity left. */

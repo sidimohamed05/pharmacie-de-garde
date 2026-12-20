@@ -9,7 +9,7 @@ import { Template } from '../../components/Template'
 import { Tag } from '../../components/ui/Chip'
 import { DragSheet, type Snap } from '../../components/ui/DragSheet'
 import { StatusBadge } from '../../components/ui/StatusBadge'
-import { getMedicineStockLevels, subscribeMedicineAvailability, type Pharmacy, type StockLevel } from '../../data'
+import { getMedicine, getMedicineStockLevels, subscribeMedicineAvailability, type Pharmacy, type StockLevel } from '../../data'
 import { useGeolocation } from '../../hooks/useGeolocation'
 import { useLivePharmacies } from '../../hooks/useLivePharmacies'
 import { useLiveQuery } from '../../hooks/useLiveQuery'
@@ -150,6 +150,8 @@ export function MapPage() {
     () => getMedicineStockLevels(medicineId ?? ''),
     (cb) => subscribeMedicineAvailability(medicineId ?? '', cb),
   )
+  // By id, not from the catalog: the search list leaves out unverified medicines.
+  const searched = useLiveQuery(medicineId, () => getMedicine(medicineId ?? ''))
   const levels = stock.state === 'ok' ? stock.data : null
   const { geo, retry } = useGeolocation()
   const user: LatLng | null = geo.state === 'ok' ? geo.pos : null
@@ -230,7 +232,7 @@ export function MapPage() {
     else retry()
   }
 
-  const medicine = catalog.find((m) => m.id === medicineId) ?? null
+  const medicine = searched.state === 'ok' ? searched.data : null
   const Back = dir === 'rtl' ? ChevronRight : ChevronLeft
 
   // ---------------------------------------------------------------- pieces
