@@ -12,13 +12,20 @@ function medicineLabel(m: Pick<Medicine, 'name' | 'form'>): string {
   return m.form ? `${m.name} · ${m.form}` : m.name
 }
 
-/** Search field of the floating card: suggestions from the server (combobox) + barcode button. */
+/**
+ * Search field of the floating card: suggestions from the server (combobox) + barcode button.
+ * Also the "this pharmacy" search of /p/:id (own label and placeholder, no barcode button).
+ */
 export function HomeSearch({
   onSelect,
   onScan,
+  label,
+  placeholder,
 }: {
   onSelect: (medicine: Medicine) => void
-  onScan: () => void
+  onScan?: () => void
+  label?: string
+  placeholder?: string
 }) {
   const { t } = useI18n()
   const listId = useId()
@@ -37,9 +44,9 @@ export function HomeSearch({
   return (
     <div className="relative">
       <label htmlFor={`${listId}-input`} className="sr-only">
-        {t.home.searchLabel}
+        {label ?? t.home.searchLabel}
       </label>
-      <div className="flex h-13 items-center gap-2.5 rounded-2xl bg-mist ps-3.5 pe-1 focus-within:outline-2 focus-within:outline-teal">
+      <div className={`flex h-13 items-center gap-2.5 rounded-2xl bg-mist ps-3.5 ${onScan ? 'pe-1' : 'pe-3.5'} focus-within:outline-2 focus-within:outline-teal`}>
         <Search size={20} strokeWidth={2.4} className="shrink-0 text-teal" aria-hidden="true" />
         <input
           id={`${listId}-input`}
@@ -51,7 +58,7 @@ export function HomeSearch({
           aria-activedescendant={showList && suggestions[active] ? `${listId}-${active}` : undefined}
           autoComplete="off"
           enterKeyHint="search"
-          placeholder={t.home.searchPlaceholder}
+          placeholder={placeholder ?? t.home.searchPlaceholder}
           className="h-full min-w-0 flex-1 bg-transparent text-[15px] font-medium text-navy outline-none placeholder:text-slate [&::-webkit-search-cancel-button]:hidden"
           value={query}
           onChange={(e) => {
@@ -77,13 +84,13 @@ export function HomeSearch({
             }
           }}
         />
-        <IconButton variant="dark" icon={ScanBarcode} label={t.home.scan} onClick={onScan} />
+        {onScan && <IconButton variant="dark" icon={ScanBarcode} label={t.home.scan} onClick={onScan} />}
       </div>
       {showList && (
         <ul
           id={listId}
           role="listbox"
-          aria-label={t.home.searchLabel}
+          aria-label={label ?? t.home.searchLabel}
           className="absolute inset-x-0 top-full z-30 mt-2 max-h-80 overflow-y-auto rounded-2xl border border-edge bg-white py-1 shadow-float"
         >
           {suggestions.length === 0 ? (

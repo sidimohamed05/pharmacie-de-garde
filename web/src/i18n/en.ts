@@ -794,6 +794,13 @@ const en: Messages = {
     info: 'Information',
     location: 'Location',
     yourMedicine: 'The medicine you are looking for',
+    lookupTitle: 'Find a medicine in this pharmacy',
+    lookupLabel: 'Medicine name',
+    lookupPlaceholder: 'Type the medicine name (2 letters min.)',
+    lookupHint: 'Choose a medicine to see if it is available here.',
+    levelHidden: 'Not shown',
+    hoursToday: 'Today’s hours',
+    hoursUnknown: 'Not given. Call to check.',
   },
   ui: {
     close: 'Close',

@@ -84,7 +84,9 @@ begin
     names := array_append(names, 'added by hand again: "already in the catalog"'::text); oks := array_append(oks, coalesce(got = 'medicine_exists', false)); details := array_append(details, coalesce((got)::text, 'null'));
     i := public.start_stock_import(ph, 'replace', 'f.csv', 1);
     j := public.import_stock_batch(i, 1, '[{"name":"GENERIXOL","form":"Cp 400mg B/1","quantity":"4"}]');
+    perform set_config('role', 'postgres', true);  -- 025: proposed_by is not readable by clients
     select count(*) into n from public.medicines where lower(name) = 'generixol' and not verified and holder is null and proposed_by = ph;
+    perform set_config('role', 'authenticated', true);
     names := array_append(names, 'import, "new medicine" although two exist: no manufacturer is guessed'::text); oks := array_append(oks, coalesce((j ->> 'created')::int = 1 and n = 1, false)); details := array_append(details, coalesce((j::text || ' ' || n)::text, 'null'));
 
     -- ------------------------------------------------------------------ year 2

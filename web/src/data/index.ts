@@ -13,9 +13,10 @@ export { findMedicineByBarcode, getMedicine, searchMedicines } from './medicines
 export {
   getMedicineAvailability,
   getMedicineStockLevels,
-  getPharmacyMedicines,
+  getPharmacyHours,
+  getPharmacyMedicineLevel,
   subscribeMedicineAvailability,
-  subscribePharmacyMedicines,
+  subscribeMedicineLevel,
 } from './availability'
 export {
   acceptReservation,

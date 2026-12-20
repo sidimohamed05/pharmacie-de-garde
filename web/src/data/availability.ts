@@ -1,5 +1,7 @@
-import { channelName, client, fail, isInvalidId } from './client'
-import type { Medicine, PharmacyMedicine, PharmacyWithMedicine, StockLevel, Unsubscribe } from './types'
+import { channelName, client, fail, isInvalidId, subscribeBroadcast } from './client'
+import type { OpeningHours, PharmacyMedicineLevel, PharmacyWithMedicine, StockLevel, Unsubscribe } from './types'
+
+// Citizens never read the stock tables (025): only these functions, one medicine at a time.
 
 type AvailabilityRpcRow = Omit<PharmacyWithMedicine, 'id' | 'stock_online'> & { pharmacy_id: string }
 
@@ -16,66 +18,49 @@ export async function getMedicineAvailability(medicineId: string): Promise<Pharm
 
 /**
  * Level of one medicine in every pharmacy that has it, open or closed (pharmacy id → level).
- * Public table, never a quantity. For the map; use getMedicineAvailability for open ones only.
+ * Never a quantity. For the map; use getMedicineAvailability for open ones only.
  */
 export async function getMedicineStockLevels(medicineId: string): Promise<Map<string, StockLevel>> {
-  const { data, error } = await client()
-    .from('availability')
-    .select('pharmacy_id, level')
-    .eq('medicine_id', medicineId)
-    .in('level', ['available', 'low'])
+  const { data, error } = await client().rpc('get_medicine_stock_levels', { p_medicine_id: medicineId })
   if (isInvalidId(error)) return new Map()
   if (error) fail('getMedicineStockLevels', error)
   return new Map(((data as { pharmacy_id: string; level: StockLevel }[] | null) ?? []).map((r) => [r.pharmacy_id, r.level]))
 }
 
+/** Level of ONE medicine in ONE pharmacy (available / low / out), never a list, never a quantity. */
+export async function getPharmacyMedicineLevel(pharmacyId: string, medicineId: string): Promise<PharmacyMedicineLevel> {
+  const { data, error } = await client().rpc('get_pharmacy_medicine_level', { p_pharmacy_id: pharmacyId, p_medicine_id: medicineId })
+  if (isInvalidId(error)) return { level: 'out', stock_online: true }
+  if (error) fail('getPharmacyMedicineLevel', error)
+  return data as PharmacyMedicineLevel
+}
+
+/** Today's opening hours of a pharmacy (from its schedule), earliest first. Empty = not given. */
+export async function getPharmacyHours(pharmacyId: string): Promise<OpeningHours[]> {
+  const { data, error } = await client().rpc('get_pharmacy_hours', { p_pharmacy_id: pharmacyId })
+  if (isInvalidId(error)) return []
+  if (error) fail('getPharmacyHours', error)
+  return (data as OpeningHours[] | null) ?? []
+}
+
+/** Calls `onChange` when the level of this medicine changes in any pharmacy (database broadcast, 025). */
+export function subscribeMedicineLevel(medicineId: string, onChange: () => void): Unsubscribe {
+  return subscribeBroadcast(`medicine-level:${medicineId}`, 'changed', onChange)
+}
+
 /**
  * Calls `onChange` when the answer of getMedicineAvailability(medicineId) may have changed:
  * the medicine's level somewhere, or any pharmacy opening / closing.
- * Realtime cannot filter DELETE events: they are matched here.
  */
 export function subscribeMedicineAvailability(medicineId: string, onChange: () => void): Unsubscribe {
   const supabase = client()
-  const filter = `medicine_id=eq.${medicineId}`
+  const stopLevel = subscribeMedicineLevel(medicineId, onChange)
   const channel = supabase
     .channel(channelName(`medicine-availability-${medicineId}`))
-    .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'availability', filter }, () => onChange())
-    .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'availability', filter }, () => onChange())
-    .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'availability' }, (payload) => {
-      if ((payload.old as { medicine_id?: string }).medicine_id === medicineId) onChange()
-    })
     .on('postgres_changes', { event: '*', schema: 'public', table: 'pharmacy_status' }, () => onChange())
     .subscribe()
-  return () => void supabase.removeChannel(channel)
-}
-
-type PharmacyMedicineRow = { level: StockLevel; medicine: Medicine }
-
-/** Medicines in stock at one pharmacy, with their level, by name. */
-export async function getPharmacyMedicines(pharmacyId: string): Promise<PharmacyMedicine[]> {
-  const { data, error } = await client()
-    .from('availability')
-    .select('level, medicine:medicines(id, name, dci, form, holder)')
-    .eq('pharmacy_id', pharmacyId)
-    .in('level', ['available', 'low'])
-  if (isInvalidId(error)) return []
-  if (error) fail('getPharmacyMedicines', error)
-  return ((data as unknown as PharmacyMedicineRow[] | null) ?? [])
-    .map((r) => ({ ...r.medicine, level: r.level }))
-    .sort((a, b) => a.name.localeCompare(b.name) || (a.form ?? '').localeCompare(b.form ?? ''))
-}
-
-/** Calls `onChange` when the stock levels of this pharmacy change (Realtime). */
-export function subscribePharmacyMedicines(pharmacyId: string, onChange: () => void): Unsubscribe {
-  const supabase = client()
-  const filter = `pharmacy_id=eq.${pharmacyId}`
-  const channel = supabase
-    .channel(channelName(`pharmacy-medicines-${pharmacyId}`))
-    .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'availability', filter }, () => onChange())
-    .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'availability', filter }, () => onChange())
-    .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'availability' }, (payload) => {
-      if ((payload.old as { pharmacy_id?: string }).pharmacy_id === pharmacyId) onChange()
-    })
-    .subscribe()
-  return () => void supabase.removeChannel(channel)
+  return () => {
+    stopLevel()
+    void supabase.removeChannel(channel)
+  }
 }

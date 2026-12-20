@@ -53,7 +53,7 @@ begin
 
     -- ------------------------------------------------------------------ during the trial everything works
     perform set_config('role', 'anon', true); perform set_config('request.jwt.claims', '{"role":"anon"}', true);
-    select count(*) into n from public.availability where medicine_id = m;
+    select count(*) into n from public.get_medicine_stock_levels(m);  -- 025: no table read
     names := array_append(names, 'trial: citizen reads both stocks'::text); oks := array_append(oks, n = 2); details := array_append(details, ('n = ' || coalesce(n, -1))::text);
     select count(*) into n from public.get_medicine_availability(m);
     names := array_append(names, 'trial: medicine page lists both'::text); oks := array_append(oks, n = 2); details := array_append(details, ('n = ' || coalesce(n, -1))::text);
@@ -104,7 +104,7 @@ begin
     j := public.my_subscription(ph);
     names := array_append(names, 'after the end date: expired, without any job'::text); oks := array_append(oks, j ->> 'status' = 'expired' and (j ->> 'days_left')::int = 0); details := array_append(details, coalesce(j::text, 'null'));
     perform set_config('role', 'anon', true); perform set_config('request.jwt.claims', '{"role":"anon"}', true);
-    select count(*) into n from public.availability where medicine_id = m;
+    select count(*) into n from public.get_medicine_stock_levels(m);  -- 025: no table read
     names := array_append(names, 'ended: stock hidden, demo still there'::text); oks := array_append(oks, n = 1); details := array_append(details, ('n = ' || coalesce(n, -1))::text);
     select count(*) into n from public.get_medicine_availability(m) where pharmacy_id = ph;
     names := array_append(names, 'ended: not in the medicine page'::text); oks := array_append(oks, n = 0); details := array_append(details, ('n = ' || coalesce(n, -1))::text);
@@ -155,7 +155,7 @@ begin
     j := public.redeem_activation_code(ph, code2);
     names := array_append(names, 'a code works once'::text); oks := array_append(oks, j ->> 'result' = 'code_used'); details := array_append(details, coalesce(j::text, 'null'));
     perform set_config('role', 'anon', true); perform set_config('request.jwt.claims', '{"role":"anon"}', true);
-    select count(*) into n from public.availability where medicine_id = m and pharmacy_id = ph;
+    select count(*) into n from public.get_medicine_stock_levels(m) where pharmacy_id = ph;  -- 025: no table read
     names := array_append(names, 'stock online again'::text); oks := array_append(oks, n = 1); details := array_append(details, ('n = ' || coalesce(n, -1))::text);
     perform set_config('role', 'authenticated', true); perform set_config('request.jwt.claims', json_build_object('sub', a, 'role', 'authenticated', 'is_anonymous', false)::text, true);
     code1 := public.create_activation_code(ph) ->> 'code';

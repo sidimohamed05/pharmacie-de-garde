@@ -97,7 +97,9 @@ begin
     j := public.last_stock_import(ph);
     names := array_append(names, 'last import: not complete yet, can be undone'::text); oks := array_append(oks, coalesce(not (j ->> 'complete')::boolean and (j ->> 'can_undo')::boolean and (j ->> 'updated')::int = 1 and (j ->> 'added')::int = 1 and j ->> 'file_name' = 'stock janvier.xlsx', false)); details := array_append(details, coalesce(j::text, 'null'));
     j := public.import_stock_batch(imp, 2, '[{"name":"Nouvozin 018","dci":"Nouvozine","form":"Sirop 5 %","barcode":"6110180000036","quantity":4}]');
+    perform set_config('role', 'postgres', true);  -- 025: proposed_by is not readable by clients
     select id into mnew from public.medicines where name = 'Nouvozin 018' and dci = 'Nouvozine' and form = 'Sirop 5 %' and barcode is null and not verified and proposed_by = ph;
+    perform set_config('role', 'authenticated', true);
     select in_stock::text || ' ' || level into got from public.availability where pharmacy_id = ph and medicine_id = mnew;
     names := array_append(names, 'batch 2: new medicine created unverified, in this pharmacy public stock'::text); oks := array_append(oks, coalesce((j ->> 'created')::int = 1 and mnew is not null and got = 'true available', false)); details := array_append(details, coalesce(j::text || ' ' || coalesce(got, 'no availability'), 'null'));
     j := public.import_stock_batch(imp, 2, '[{"name":"Nouvozin 018","form":"Sirop 5 %","quantity":99}]');
@@ -190,7 +192,9 @@ begin
 
     -- ------------------------------------------------------------------ added by hand: same rules
     mhand := (public.add_medicine(ph, 'Manuvex 018', 'Manuvine', 'Gélule 7 mg', '6110180000074', 5) ->> 'id')::uuid;
+    perform set_config('role', 'postgres', true);  -- 025: proposed_by is not readable by clients
     select verified::text || ' ' || coalesce(barcode, 'no shared barcode') || ' ' || (proposed_by = ph)::text into got from public.medicines where id = mhand;
+    perform set_config('role', 'authenticated', true);
     names := array_append(names, 'added by hand: unverified, no shared barcode'::text); oks := array_append(oks, coalesce(got = 'false no shared barcode true', false)); details := array_append(details, coalesce(got, 'null'));
     j := public.sell_medicine(p_pharmacy_id => ph, p_barcode => '6110180000074', p_quantity => 2);
     names := array_append(names, 'added by hand: sold by its barcode here (5 - 2 = 3)'::text); oks := array_append(oks, coalesce((j ->> 'quantity')::int = 3 and (public.find_pharmacy_medicine(ph, '6110180000074') ->> 'id')::uuid = mhand, false)); details := array_append(details, coalesce(j::text, 'null'));
@@ -206,8 +210,8 @@ begin
     perform set_config('role', 'anon', true);
     perform set_config('request.jwt.claims', '{"role":"anon"}', true);
     select count(*) into n from public.medicines where verified and id = mhand;
-    select m.name into got from public.availability s join public.medicines m on m.id = s.medicine_id where s.pharmacy_id = ph and s.medicine_id = mhand;
-    names := array_append(names, 'citizen: not in the general search, but on the page of the pharmacy'::text); oks := array_append(oks, coalesce(n = 0 and got = 'Manuvex 018', false)); details := array_append(details, coalesce(n || ' / ' || coalesce(got, 'absent'), 'null'));
+    got := public.get_pharmacy_medicine_level(ph, mhand) ->> 'level';  -- 025: one medicine at a time, no table read
+    names := array_append(names, 'citizen: not in the general search, level readable for this pharmacy'::text); oks := array_append(oks, coalesce(n = 0 and got in ('available', 'low'), false)); details := array_append(details, coalesce(n || ' / ' || coalesce(got, 'absent'), 'null'));
     perform set_config('role', 'authenticated', true);
     perform set_config('request.jwt.claims', as_a, true);
 

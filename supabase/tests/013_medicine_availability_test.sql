@@ -58,7 +58,9 @@ begin
     select f.level into lvl from public.get_medicine_availability(m) f where f.pharmacy_id = pa;
     names := array_append(names, 'qty 1 -> low'::text); oks := array_append(oks, lvl = 'low'); details := array_append(details, coalesce(lvl, 'absent')::text);
 
+    perform set_config('role', 'postgres', true);  -- 025: the table is members only
     select a2.level into lvl from public.availability a2 where a2.pharmacy_id = pa and a2.medicine_id = m;
+    perform set_config('role', 'anon', true);
     names := array_append(names, 'availability.level readable = low'::text); oks := array_append(oks, lvl = 'low'); details := array_append(details, coalesce(lvl, 'absent')::text);
 
     perform set_config('role', 'postgres', true);
@@ -67,7 +69,9 @@ begin
     select count(*) into n from public.get_medicine_availability(m) f where f.pharmacy_id = pa;
     names := array_append(names, 'qty 0 -> not listed'::text); oks := array_append(oks, n = 0); details := array_append(details, ('rows = ' || n)::text);
 
+    perform set_config('role', 'postgres', true);  -- 025: the table is members only
     select a2.level || ' / in_stock=' || a2.in_stock into got from public.availability a2 where a2.pharmacy_id = pa and a2.medicine_id = m;
+    perform set_config('role', 'anon', true);
     names := array_append(names, 'availability row: out / in_stock=false'::text); oks := array_append(oks, got = 'out / in_stock=false'); details := array_append(details, coalesce(got, 'absent')::text);
 
     -- B opens (and A has the medicine again)

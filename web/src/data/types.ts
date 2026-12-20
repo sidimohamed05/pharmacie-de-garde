@@ -120,8 +120,14 @@ export type PharmacyWithMedicine = Pharmacy & {
   open_until: string | null
 }
 
-/** A medicine a pharmacy has in stock, with its level. */
-export type PharmacyMedicine = Medicine & { level: StockLevel }
+/**
+ * One medicine in one pharmacy (get_pharmacy_medicine_level, 025): `out` also when the pharmacy
+ * does not carry it. level null = the pharmacy does not show its stock (subscription ended, 023).
+ */
+export type PharmacyMedicineLevel = { level: StockLevel | 'out' | null; stock_online: boolean }
+
+/** An opening slot of today (get_pharmacy_hours, 025), ISO timestamps. */
+export type OpeningHours = { starts_at: string; ends_at: string; is_garde: boolean }
 
 /** Status as everyone sees it: pending or accepted past expires_at = expired (computed, no cron). */
 export type ReservationStatus = 'pending' | 'accepted' | 'rejected' | 'cancelled' | 'collected' | 'expired'

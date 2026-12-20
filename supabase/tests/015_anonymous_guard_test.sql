@@ -100,7 +100,8 @@ begin
     join pg_namespace s on s.oid = p.pronamespace
     where s.nspname = 'public'
       and has_function_privilege('authenticated', p.oid, 'execute')
-      and p.proname not in ('create_reservation', 'cancel_reservation', 'get_medicine_availability', 'search_medicines', 'get_pharmacy_services')
+      and p.proname not in ('create_reservation', 'cancel_reservation', 'get_medicine_availability', 'search_medicines', 'get_pharmacy_services',
+                            'get_pharmacy_medicine_level', 'get_medicine_stock_levels', 'get_pharmacy_hours')
       and not exists (select 1 from pg_depend d where d.objid = p.oid and d.deptype = 'e')
       and p.prosrc not like '%private.assert_not_anonymous%';
     names := array_append(names, 'every other public function is guarded'::text); oks := array_append(oks, got is null); details := array_append(details, coalesce('unguarded: ' || got, 'none unguarded'));
@@ -121,7 +122,7 @@ begin
     select (select count(*) from public.pharmacies where id = ph)
          + (select count(*) from public.pharmacy_status where pharmacy_id = ph and is_open)
          + (select count(*) from public.medicines where id = m)
-         + (select count(*) from public.availability where pharmacy_id = ph and medicine_id = m)
+         + (case when public.get_pharmacy_medicine_level(ph, m) ->> 'level' in ('available', 'low') then 1 else 0 end)  -- 025: no table read
          + (select count(*) from public.get_medicine_availability(m))
       into n;
     names := array_append(names, 'anonymous still reads public data (5 reads)'::text); oks := array_append(oks, n = 5); details := array_append(details, ('found = ' || n || ' / 5')::text);

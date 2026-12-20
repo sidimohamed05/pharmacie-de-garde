@@ -794,6 +794,13 @@ const fr: Messages = {
     info: 'Informations',
     location: 'Emplacement',
     yourMedicine: 'Le médicament que vous cherchez',
+    lookupTitle: 'Chercher un médicament dans cette pharmacie',
+    lookupLabel: 'Nom du médicament',
+    lookupPlaceholder: 'Tapez le nom du médicament (2 lettres min.)',
+    lookupHint: 'Choisissez un médicament pour savoir s’il est disponible ici.',
+    levelHidden: 'Non affiché',
+    hoursToday: 'Horaires du jour',
+    hoursUnknown: 'Non renseignés. Appelez pour vérifier.',
   },
   ui: {
     close: 'Fermer',

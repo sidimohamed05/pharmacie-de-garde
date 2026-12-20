@@ -1,12 +1,12 @@
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import { HolderLine } from '../../citizen/HolderLine'
-import { ChevronLeft, ChevronRight, LoaderCircle, MapPin, MessageCircle, Moon, Navigation, Phone as PhoneIcon, Pill, Search } from 'lucide-react'
+import { ChevronLeft, ChevronRight, LoaderCircle, MapPin, MessageCircle, Moon, Navigation, Phone as PhoneIcon, Pill } from 'lucide-react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { ReserveButton } from '../../citizen/reserve/ReserveButton'
 import { ReserveSheet, type ReserveTarget } from '../../citizen/reserve/ReserveSheet'
+import { HomeSearch } from '../../citizen/home/HomeSearch'
 import { MapPreview } from '../../components/MapPreview'
-import { Phone } from '../../components/Numbers'
-import { Plural } from '../../components/Template'
+import { Ltr, Phone, TimeOfDay } from '../../components/Numbers'
 import { ButtonLink } from '../../components/ui/Button'
 import { Card } from '../../components/ui/Card'
 import { Tag } from '../../components/ui/Chip'
@@ -17,119 +17,139 @@ import { StatusBadge } from '../../components/ui/StatusBadge'
 import {
   getMedicine,
   getPharmacy,
-  getPharmacyMedicines,
+  getPharmacyHours,
+  getPharmacyMedicineLevel,
   getPharmacyStatus,
-  subscribePharmacyMedicines,
+  subscribeMedicineLevel,
   subscribePharmacyStatus,
   type Medicine,
   type Pharmacy,
-  type PharmacyMedicine,
 } from '../../data'
 import { useLiveQuery } from '../../hooks/useLiveQuery'
 import { useI18n } from '../../i18n/context'
 import { directionsUrl, telUrl, whatsappUrl } from '../../lib/links'
 import { isQuartier } from '../../lib/quartiers'
-import { matchesQuery, namesakeIds } from '../../lib/search'
 
 function medicineLabel(m: Pick<Medicine, 'name' | 'form'>): string {
   return m.form ? `${m.name} · ${m.form}` : m.name
 }
 
-function MedicineList({
-  medicines,
-  error,
+/**
+ * "Search for a medicine in this pharmacy": one medicine at a time, chosen from the general search,
+ * then its level here (available / low / out). Never the list of what the pharmacy has (025).
+ */
+function MedicineLookup({
   pharmacy,
+  medicineId,
+  onChoose,
   canReserve,
   onReserve,
 }: {
-  medicines: PharmacyMedicine[] | null
-  error: boolean
   pharmacy: Pharmacy
+  medicineId: string | null
+  onChoose: (medicineId: string) => void
   canReserve: boolean
   onReserve: (target: ReserveTarget) => void
 }) {
   const { t } = useI18n()
-  const [query, setQuery] = useState('')
-  const namesakes = useMemo(() => namesakeIds(medicines ?? []), [medicines])
-  const visible = useMemo(() => (medicines ?? []).filter((m) => matchesQuery(query, [m.name, m.dci, m.form])), [medicines, query])
+  const searched = useLiveQuery(medicineId, () => getMedicine(medicineId ?? ''))
+  const level = useLiveQuery(
+    medicineId,
+    () => getPharmacyMedicineLevel(pharmacy.id, medicineId ?? ''),
+    (cb) => subscribeMedicineLevel(medicineId ?? '', cb),
+    60_000,
+  )
+  const wanted = searched.state === 'ok' ? searched.data : null
+  const answer = level.state === 'ok' ? level.data : null
 
   return (
     <Card className="flex flex-col gap-3">
-      <div className="flex items-baseline justify-between gap-2">
-        <h2 className="font-display text-lg font-extrabold">{t.citizen.availableMedicines}</h2>
-        {medicines && (
-          <span className="text-xs text-slate">
-            <Plural n={medicines.length} forms={t.citizen.medicineCount} />
-          </span>
-        )}
-      </div>
-      {error ? (
+      <h2 className="font-display text-lg font-extrabold">{t.pharmacyPage.lookupTitle}</h2>
+      <HomeSearch label={t.pharmacyPage.lookupLabel} placeholder={t.pharmacyPage.lookupPlaceholder} onSelect={(m) => onChoose(m.id)} />
+      {medicineId === null ? (
+        <p className="text-sm text-slate">{t.pharmacyPage.lookupHint}</p>
+      ) : searched.state === 'error' || level.state === 'error' ? (
         <p role="alert" className="text-sm font-medium text-danger">
           {t.citizen.loadError}
         </p>
-      ) : medicines === null ? (
-        <p role="status" className="inline-flex items-center gap-2 text-sm text-slate">
-          <LoaderCircle size={16} className="animate-spin" aria-hidden="true" />
-          {t.common.loading}
-        </p>
-      ) : medicines.length === 0 ? (
-        <p className="text-sm text-slate">{t.citizen.noAvailable}</p>
+      ) : !wanted || !answer ? (
+        searched.state === 'ok' && !wanted ? (
+          <p className="text-sm text-slate">{t.medicine.notFound}</p>
+        ) : (
+          <p role="status" className="inline-flex items-center gap-2 text-sm text-slate">
+            <LoaderCircle size={16} className="animate-spin" aria-hidden="true" />
+            {t.common.loading}
+          </p>
+        )
       ) : (
-        <>
-          <div className="flex h-11 items-center gap-2 rounded-control bg-mist px-3 focus-within:outline-2 focus-within:outline-teal">
-            <Search size={18} strokeWidth={2.2} className="shrink-0 text-teal-dark" aria-hidden="true" />
-            <input
-              type="search"
-              aria-label={t.citizen.searchInPharmacy}
-              placeholder={t.citizen.searchInPharmacy}
-              className="h-full min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-slate"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-            />
+        <div className="flex items-center gap-3 rounded-2xl bg-mist p-3" aria-live="polite">
+          <Pill size={18} aria-hidden="true" className="shrink-0 text-teal-dark" />
+          <div className="min-w-0 flex-1">
+            <bdi dir="ltr" className="block truncate text-sm font-semibold">
+              {medicineLabel(wanted)}
+            </bdi>
+            {wanted.dci && (
+              <bdi dir="ltr" className="block truncate text-xs text-slate">
+                {wanted.dci}
+              </bdi>
+            )}
+            {wanted.holder && <HolderLine holder={wanted.holder} />}
           </div>
-          {visible.length === 0 ? (
-            <p className="text-sm text-slate">{t.citizen.noAvailableMatch}</p>
+          {answer.level ? (
+            <StatusBadge status={answer.level} />
           ) : (
-            <ul className="flex flex-col divide-y divide-edge">
-              {visible.map((m) => (
-                <li key={m.id} className="flex items-center gap-3 py-2.5">
-                  <Pill size={18} aria-hidden="true" className="shrink-0 text-teal-dark" />
-                  <span className="flex min-w-0 flex-1 flex-col items-start">
-                    <bdi dir="ltr" className="max-w-full truncate text-sm font-semibold">
-                      {medicineLabel(m)}
-                    </bdi>
-                    {m.dci && (
-                      <bdi dir="ltr" className="max-w-full truncate text-xs text-slate">
-                        {m.dci}
-                      </bdi>
-                    )}
-                    {m.holder && namesakes.has(m.id) && <HolderLine holder={m.holder} />}
-                  </span>
-                  <StatusBadge status={m.level} />
-                  {canReserve && (
-                    <ReserveButton medicine={m.name} pharmacy={pharmacy.name} onClick={() => onReserve({ pharmacy: { id: pharmacy.id, name: pharmacy.name }, medicine: m })} />
-                  )}
-                </li>
-              ))}
-            </ul>
+            <span className="text-xs text-slate">{t.pharmacyPage.levelHidden}</span>
           )}
-        </>
+          {canReserve && answer.level && answer.level !== 'out' && (
+            <ReserveButton
+              medicine={wanted.name}
+              pharmacy={pharmacy.name}
+              onClick={() => onReserve({ pharmacy: { id: pharmacy.id, name: pharmacy.name }, medicine: wanted })}
+            />
+          )}
+        </div>
       )}
+      {answer && !answer.stock_online && <p className="text-sm text-slate">{t.citizen.stockOffline}</p>}
     </Card>
   )
 }
 
-function Details({ pharmacy, medicineId }: { pharmacy: Pharmacy; medicineId: string | null }) {
+/** Today's hours (from the schedule). Nothing planned = "not given", never a guess. */
+function TodayHours({ pharmacyId }: { pharmacyId: string }) {
+  const { t } = useI18n()
+  const hours = useLiveQuery(pharmacyId, () => getPharmacyHours(pharmacyId), undefined, 300_000)
+  if (hours.state !== 'ok') return <dd className="text-slate">{hours.state === 'error' ? '—' : t.common.loading}</dd>
+  if (hours.data.length === 0) return <dd className="text-slate">{t.pharmacyPage.hoursUnknown}</dd>
+  return (
+    <dd className="flex flex-col gap-0.5">
+      {hours.data.map((h) => (
+        <span key={`${h.starts_at}-${h.ends_at}`} className="inline-flex flex-wrap items-center gap-1.5 font-semibold">
+          <Ltr className="whitespace-nowrap">
+            <TimeOfDay iso={h.starts_at} /> – <TimeOfDay iso={h.ends_at} />
+          </Ltr>
+          {h.is_garde && <span className="text-xs font-normal text-slate">({t.home.onDuty})</span>}
+        </span>
+      ))}
+    </dd>
+  )
+}
+
+function Details({
+  pharmacy,
+  medicineId,
+  onChooseMedicine,
+}: {
+  pharmacy: Pharmacy
+  medicineId: string | null
+  onChooseMedicine: (medicineId: string) => void
+}) {
   const { t } = useI18n()
   const status = useLiveQuery(pharmacy.id, () => getPharmacyStatus(pharmacy.id), (cb) => subscribePharmacyStatus(pharmacy.id, cb))
-  const medicines = useLiveQuery(pharmacy.id, () => getPharmacyMedicines(pharmacy.id), (cb) => subscribePharmacyMedicines(pharmacy.id, cb))
   const searched = useLiveQuery(medicineId, () => getMedicine(medicineId ?? ''))
 
   const live = status.state === 'ok' ? status.data : null
-  const list = medicines.state === 'ok' ? medicines.data : null
   const wanted = searched.state === 'ok' ? searched.data : null
   const wantedLabel = wanted ? medicineLabel(wanted) : null
-  const wantedLevel = wanted && list && pharmacy.stock_online ? (list.find((m) => m.id === wanted.id)?.level ?? 'out') : null
   const message = wantedLabel ? t.citizen.waMessageMedicine.replace('{medicine}', wantedLabel) : t.citizen.waMessage
   const directions = directionsUrl(pharmacy)
   // Reservations: open pharmacies only, never a demo one (nobody there to answer), subscription running.
@@ -149,24 +169,6 @@ function Details({ pharmacy, medicineId }: { pharmacy: Pharmacy; medicineId: str
           {pharmacy.verified && <VerifiedBadge pill />}
           {pharmacy.is_demo && <Tag>{t.citizen.demoBadge}</Tag>}
         </div>
-        {wanted && wantedLevel && (
-          <div className="flex items-center gap-3 rounded-2xl bg-mist p-3">
-            <div className="min-w-0 flex-1">
-              <p className="text-xs text-slate">{t.pharmacyPage.yourMedicine}</p>
-              <bdi dir="ltr" className="block truncate text-sm font-semibold">
-                {wantedLabel}
-              </bdi>
-            </div>
-            <StatusBadge status={wantedLevel} />
-            {canReserve && wantedLevel !== 'out' && (
-              <ReserveButton
-                medicine={wanted.name}
-                pharmacy={pharmacy.name}
-                onClick={() => setReserveTarget({ pharmacy: { id: pharmacy.id, name: pharmacy.name }, medicine: wanted })}
-              />
-            )}
-          </div>
-        )}
         <div className="grid grid-cols-3 gap-2">
           {pharmacy.whatsapp && (
             <ButtonLink variant="soft" icon={MessageCircle} href={whatsappUrl(pharmacy.whatsapp, message)} target="_blank" rel="noopener noreferrer" className="px-2">
@@ -187,9 +189,18 @@ function Details({ pharmacy, medicineId }: { pharmacy: Pharmacy; medicineId: str
       </Card>
 
       <div className="flex flex-col gap-3 px-4 pt-4">
+        <MedicineLookup
+          pharmacy={pharmacy}
+          medicineId={medicineId}
+          onChoose={onChooseMedicine}
+          canReserve={canReserve}
+          onReserve={setReserveTarget}
+        />
         <Card className="flex flex-col gap-3">
           <h2 className="font-display text-lg font-extrabold">{t.pharmacyPage.info}</h2>
           <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 text-sm">
+            <dt className="text-slate">{t.pharmacyPage.hoursToday}</dt>
+            <TodayHours pharmacyId={pharmacy.id} />
             {isQuartier(pharmacy.quartier) && (
               <>
                 <dt className="text-slate">{t.pro.quartier}</dt>
@@ -225,14 +236,6 @@ function Details({ pharmacy, medicineId }: { pharmacy: Pharmacy; medicineId: str
           )}
         </Card>
 
-        {pharmacy.stock_online ? (
-          <MedicineList medicines={list} error={medicines.state === 'error'} pharmacy={pharmacy} canReserve={canReserve} onReserve={setReserveTarget} />
-        ) : (
-          <Card>
-            <h2 className="font-display text-lg font-extrabold">{t.citizen.availableMedicines}</h2>
-            <p className="mt-1 text-sm text-slate">{t.citizen.stockOffline}</p>
-          </Card>
-        )}
       </div>
 
       <ReserveSheet target={reserveTarget} onClose={() => setReserveTarget(null)} />
@@ -244,7 +247,7 @@ export function PharmacyPage() {
   const { t, dir } = useI18n()
   const navigate = useNavigate()
   const { id = '' } = useParams()
-  const [params] = useSearchParams()
+  const [params, setParams] = useSearchParams()
   const medicineId = params.get('m')
   const pharmacy = useLiveQuery(id, () => getPharmacy(id))
   const BackIcon = dir === 'rtl' ? ChevronRight : ChevronLeft
@@ -277,7 +280,7 @@ export function PharmacyPage() {
             </Link>
           </div>
         )}
-        {p && <Details pharmacy={p} medicineId={medicineId} />}
+        {p && <Details pharmacy={p} medicineId={medicineId} onChooseMedicine={(m) => setParams({ m }, { replace: true })} />}
       </main>
     </div>
   )

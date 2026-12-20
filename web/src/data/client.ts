@@ -62,3 +62,33 @@ export function subscribeTable(base: string, table: string, filter: string | und
     .subscribe()
   return () => void supabase.removeChannel(channel)
 }
+
+type Broadcast = { channel: ReturnType<ReturnType<typeof client>['channel']>; listeners: Set<() => void> }
+const broadcasts = new Map<string, Broadcast>()
+
+/**
+ * Public broadcast topic sent by the database (realtime.send, 025). supabase-js gives back the SAME
+ * channel for the same topic: one channel per topic here, shared by every listener, closed by the last.
+ */
+export function subscribeBroadcast(topic: string, event: string, onMessage: () => void): () => void {
+  const supabase = client()
+  let entry = broadcasts.get(topic)
+  if (!entry) {
+    const listeners = new Set<() => void>()
+    const channel = supabase
+      .channel(topic, { config: { private: false } })
+      .on('broadcast', { event }, () => listeners.forEach((l) => l()))
+      .subscribe()
+    entry = { channel, listeners }
+    broadcasts.set(topic, entry)
+  }
+  const current = entry
+  current.listeners.add(onMessage)
+  return () => {
+    current.listeners.delete(onMessage)
+    if (current.listeners.size === 0 && broadcasts.get(topic) === current) {
+      broadcasts.delete(topic)
+      void supabase.removeChannel(current.channel)
+    }
+  }
+}

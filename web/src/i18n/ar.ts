@@ -792,6 +792,13 @@ const ar = {
     info: 'معلومات',
     location: 'الموقع',
     yourMedicine: 'الدواء الذي تبحث عنه',
+    lookupTitle: 'ابحث عن دواء في هذه الصيدلية',
+    lookupLabel: 'اسم الدواء',
+    lookupPlaceholder: 'اكتب اسم الدواء (حرفان على الأقل)',
+    lookupHint: 'اختر دواءً لترى إن كان متوفراً هنا.',
+    levelHidden: 'غير معروض',
+    hoursToday: 'ساعات اليوم',
+    hoursUnknown: 'غير محددة. اتصل للتأكد.',
   },
   ui: {
     close: 'إغلاق',
