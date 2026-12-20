@@ -126,8 +126,9 @@ begin
     begin select count(*) into n from public.inventory; got := 'no error'; exception when others then got := sqlerrm; end;
     names := array_append(names, 'citizen cannot read quantities'::text); oks := array_append(oks, got like 'permission denied%'); details := array_append(details, got::text);
 
-    select count(*) into n from public.availability where pharmacy_id = ph;
-    names := array_append(names, 'citizen reads availability'::text); oks := array_append(oks, n = 2); details := array_append(details, ('rows = ' || n)::text);
+    -- 025: the table is closed to citizens; one medicine at a time through get_pharmacy_medicine_level.
+    begin select count(*) into n from public.availability where pharmacy_id = ph; got := 'no error'; exception when others then got := sqlerrm; end;
+    names := array_append(names, 'citizen: availability table closed, one level readable (025)'::text); oks := array_append(oks, got like 'permission denied%' and public.get_pharmacy_medicine_level(ph, med) ->> 'level' is not null); details := array_append(details, got::text);
 
     begin perform public.set_stock(ph, med2, 0); got := 'no error'; exception when others then got := sqlerrm; end;
     names := array_append(names, 'citizen cannot call set_stock'::text); oks := array_append(oks, got like 'permission denied%'); details := array_append(details, got::text);

@@ -97,7 +97,12 @@ begin
     begin perform public.sell_medicine(ph, bc); got := 'no error'; exception when others then got := sqlerrm; end;
     names := array_append(names, 'member of another pharmacy cannot sell here'::text); oks := array_append(oks, got = 'not_member'); details := array_append(details, got::text);
     begin perform public.link_barcode(ph2, med, '6118000000031'); got := 'no error'; exception when others then got := sqlerrm; end;
-    names := array_append(names, 'another owner cannot link a medicine only this pharmacy has'::text); oks := array_append(oks, got = 'medicine_not_found'); details := array_append(details, got::text);
+    -- 026: a pharmacy medicine is visible to every pharmacy; the barcode stays in the other pharmacy.
+    if got = 'no error' then
+      select coalesce(barcode, 'none') into got from public.medicines where id = med;
+      got := 'shared barcode: ' || got;
+    end if;
+    names := array_append(names, 'another owner may use a pharmacy medicine, its barcode stays its own (026)'::text); oks := array_append(oks, got not like '%6118000000031%' and got like 'shared barcode:%'); details := array_append(details, got::text);
 
     perform set_config('role', 'postgres', true);
     select quantity into q from public.inventory where pharmacy_id = ph and medicine_id = med;

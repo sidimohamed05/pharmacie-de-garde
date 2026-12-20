@@ -69,7 +69,7 @@ begin
     select count(*) into n from public.search_medicines('test025 many', 1000);
     names := array_append(names, 'search: at most 20 results'::text); oks := array_append(oks, n = 20); details := array_append(details, ('rows = ' || n)::text);
     select count(*) into n from public.search_medicines('test025 hidden', 20) f where f.id = mu;
-    names := array_append(names, 'search: unreviewed medicine not found'::text); oks := array_append(oks, n = 0); details := array_append(details, ('rows = ' || n)::text);
+    names := array_append(names, 'search: pharmacy medicine found at once (026)'::text); oks := array_append(oks, n = 1); details := array_append(details, ('rows = ' || n)::text);
 
     select count(*) || ' ' || bool_and(h.is_garde) into got from public.get_pharmacy_hours(ph) h;
     names := array_append(names, 'hours of today, readable'::text); oks := array_append(oks, got = '1 true'); details := array_append(details, coalesce(got, 'null'));

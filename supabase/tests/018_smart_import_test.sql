@@ -106,16 +106,16 @@ begin
     select quantity into q from public.inventory where pharmacy_id = ph and medicine_id = mnew;
     names := array_append(names, 'same batch sent twice: changes nothing'::text); oks := array_append(oks, coalesce((j ->> 'already_applied')::boolean and q = 4, false)); details := array_append(details, coalesce(j::text || ' quantity = ' || q, 'null'));
 
-    -- ------------------------------------------------------------------ hidden from the other pharmacies
+    -- ------------------------------------------------------------------ the other pharmacies (026: visible to all)
     perform set_config('request.jwt.claims', as_b, true);
     j := public.match_import_rows(ph2, '[{"name":"NOUVOZIN 018 SIROP 5%","barcode":"6110180000036"},{"name":"ZORBALINE 1000MG CP","barcode":"6110180000029"}]');
-    names := array_append(names, 'other pharmacy: unverified medicine not suggested'::text); oks := array_append(oks, coalesce(j -> 0 ->> 'status' = 'new', false)); details := array_append(details, coalesce((j -> 0)::text, 'null'));
+    names := array_append(names, 'other pharmacy: pharmacy medicine found by name (026)'::text); oks := array_append(oks, coalesce(j -> 0 ->> 'by' = 'name' and (j -> 0 -> 'candidates' -> 0 ->> 'id')::uuid = mnew, false)); details := array_append(details, coalesce((j -> 0)::text, 'null'));
     names := array_append(names, 'other pharmacy: barcode of the file ignored, matched by name'::text); oks := array_append(oks, coalesce(j -> 1 ->> 'by' = 'name', false)); details := array_append(details, coalesce((j -> 1)::text, 'null'));
     select count(*) into n from public.pharmacy_catalog(ph2) x where x.id = mnew;
     j := public.find_pharmacy_medicine(ph2, '6110180000036');
-    names := array_append(names, 'other pharmacy: absent from its catalog and from its scans'::text); oks := array_append(oks, coalesce(n = 0 and j is null, false)); details := array_append(details, coalesce(n || ' / ' || coalesce(j::text, 'not found'), 'null'));
-    begin perform public.link_barcode(ph2, mnew, '6110180000043'); got := 'no error'; exception when others then got := sqlerrm; end;
-    names := array_append(names, 'other pharmacy: cannot give it a barcode'::text); oks := array_append(oks, coalesce(got = 'medicine_not_found', false)); details := array_append(details, coalesce(got, 'null'));
+    names := array_append(names, 'other pharmacy: in its catalog (026), not the barcode of the first one'::text); oks := array_append(oks, coalesce(n = 1 and j is null, false)); details := array_append(details, coalesce(n || ' / ' || coalesce(j::text, 'not found'), 'null'));
+    select string_agg(x.source, ',') into got from public.similar_medicines(ph2, 'Nouvozin', 'sirop') x where x.id = mnew;
+    names := array_append(names, 'other pharmacy: « did you mean » proposes it (026)'::text); oks := array_append(oks, coalesce(got = 'pharmacy', false)); details := array_append(details, coalesce(got, 'not proposed'));
     perform set_config('request.jwt.claims', as_a, true);
     j := public.match_import_rows(ph, '[{"name":"NOUVOZIN 018 SIROP 5%"},{"name":"whatever","barcode":"6110180000036"}]');
     names := array_append(names, 'its own pharmacy: recognised next time, by name and by barcode'::text); oks := array_append(oks, coalesce(j -> 0 ->> 'by' = 'name' and j -> 1 ->> 'by' = 'barcode' and (j -> 1 -> 'candidates' -> 0 ->> 'id')::uuid = mnew, false)); details := array_append(details, coalesce(j::text, 'null'));
@@ -153,8 +153,10 @@ begin
     names := array_append(names, 'add: 8 + 5 = 13'::text); oks := array_append(oks, coalesce(q = 13, false)); details := array_append(details, coalesce(q::text, 'null'));
     select id into mnew from public.medicines where name = 'Nouvozin 018';
     perform set_config('request.jwt.claims', as_b, true);
-    j := public.add_medicine(ph2, 'nouvozin 018', null, 'sirop 5 %', '6110180000067', 9);   -- another pharmacy adds the same one by hand
-    names := array_append(names, 'other pharmacy adds the same by hand: hidden entry reused, no error'::text); oks := array_append(oks, coalesce((j ->> 'id')::uuid = mnew and (public.find_pharmacy_medicine(ph2, '6110180000067') ->> 'id')::uuid = mnew, false)); details := array_append(details, coalesce(j::text, 'null'));
+    begin perform public.add_medicine(ph2, 'nouvozin 018', null, 'sirop 5 %', null, 9); got := 'no error'; exception when others then got := sqlerrm; end;
+    perform public.set_stock(ph2, mnew, 9);   -- 026: another pharmacy chooses the existing one
+    perform public.link_barcode(ph2, mnew, '6110180000067');
+    names := array_append(names, 'other pharmacy: same name by hand refused, uses the existing one (026)'::text); oks := array_append(oks, coalesce(got = 'medicine_exists' and (public.find_pharmacy_medicine(ph2, '6110180000067') ->> 'id')::uuid = mnew, false)); details := array_append(details, coalesce(got, 'null'));
     perform set_config('request.jwt.claims', as_a, true);
     imp2 := public.start_stock_import(ph, 'replace', null, 1);
     perform public.import_stock_batch(imp2, 1, jsonb_build_array(jsonb_build_object('medicine_id', m1000, 'quantity', 1)));
@@ -206,12 +208,12 @@ begin
     j := public.match_import_rows(ph2, '[{"name":"MANUVEX 018 GEL 7MG","barcode":"6110180000074"}]');
     select count(*) into n from public.pharmacy_catalog(ph2) x where x.id = mhand;
     begin perform public.sell_medicine(p_pharmacy_id => ph2, p_barcode => '6110180000074'); got := 'no error'; exception when others then got := sqlerrm; end;
-    names := array_append(names, 'added by hand: hidden from the other pharmacy (suggestions, catalog, scan)'::text); oks := array_append(oks, coalesce(j -> 0 ->> 'status' = 'new' and n = 0 and got = 'barcode_unknown', false)); details := array_append(details, coalesce((j -> 0)::text || ' ' || n || ' ' || got, 'null'));
+    names := array_append(names, 'added by hand: the other pharmacy finds it (suggestions, catalog), not by the first one''s barcode (026)'::text); oks := array_append(oks, coalesce((j -> 0 -> 'candidates' -> 0 ->> 'id')::uuid = mhand and n = 1 and got = 'barcode_unknown', false)); details := array_append(details, coalesce((j -> 0)::text || ' ' || n || ' ' || got, 'null'));
     perform set_config('role', 'anon', true);
     perform set_config('request.jwt.claims', '{"role":"anon"}', true);
-    select count(*) into n from public.medicines where verified and id = mhand;
+    select count(*) into n from public.search_medicines('manuvex 018') x where x.id = mhand and x.source = 'pharmacy';
     got := public.get_pharmacy_medicine_level(ph, mhand) ->> 'level';  -- 025: one medicine at a time, no table read
-    names := array_append(names, 'citizen: not in the general search, level readable for this pharmacy'::text); oks := array_append(oks, coalesce(n = 0 and got in ('available', 'low'), false)); details := array_append(details, coalesce(n || ' / ' || coalesce(got, 'absent'), 'null'));
+    names := array_append(names, 'citizen: found at once in the search (026), level readable for this pharmacy'::text); oks := array_append(oks, coalesce(n = 1 and got in ('available', 'low'), false)); details := array_append(details, coalesce(n || ' / ' || coalesce(got, 'absent'), 'null'));
     perform set_config('role', 'authenticated', true);
     perform set_config('request.jwt.claims', as_a, true);
 
