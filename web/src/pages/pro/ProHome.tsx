@@ -16,6 +16,7 @@ import {
   TriangleAlert,
   type LucideIcon,
 } from 'lucide-react'
+import { HolderLine } from '../../citizen/HolderLine'
 import { Link, Navigate, useSearchParams } from 'react-router'
 import { useAuth } from '../../auth/context'
 import { Alert } from '../../components/Form'
@@ -252,6 +253,7 @@ function NewRequestCard({ r, waiting, onFeedback }: { r: Reservation; waiting: n
           {r.medicine.name} × <Num value={r.quantity} />
         </bdi>
       </p>
+      {r.medicine.holder && <HolderLine holder={r.medicine.holder} />}
       <p className="mt-0.5 text-[13px]">
         <bdi>{r.customer_name}</bdi>
       </p>

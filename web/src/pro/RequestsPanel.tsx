@@ -1,5 +1,6 @@
 import { useId, useState, type FormEvent } from 'react'
 import { Check, CircleX, Clock, PackageCheck, Phone as PhoneIcon, Search, StickyNote, type LucideIcon } from 'lucide-react'
+import { HolderLine } from '../citizen/HolderLine'
 import { Alert, Button } from '../components/Form'
 import { Ltr, Phone, TimeOfDay } from '../components/Numbers'
 import { Plural, Template } from '../components/Template'
@@ -134,6 +135,7 @@ function CollectConfirm({ r, onDone, onCancel }: { r: Reservation; onDone: (f: F
           }}
         />
       </p>
+      {r.medicine.holder && <HolderLine holder={r.medicine.holder} />}
       <p className="text-sm text-slate">{t.requests.stockNote}</p>
       {error && <Alert kind="error">{error}</Alert>}
       <div className="flex gap-2">
@@ -178,6 +180,7 @@ function RequestCard({ r, status, onFeedback }: { r: Reservation; status: Reserv
           <h4 className="font-semibold">
             <bdi dir="ltr">{medicineLabel(r)}</bdi>
           </h4>
+          {r.medicine.holder && <HolderLine holder={r.medicine.holder} className="my-0.5 text-navy" />}
           <p className="text-sm">
             <Plural n={r.quantity} forms={t.tracking.boxes} />
           </p>

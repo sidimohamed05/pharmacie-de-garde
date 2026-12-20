@@ -121,14 +121,15 @@ export type PharmacyMedicine = Medicine & { level: StockLevel }
 /** Status as everyone sees it: pending or accepted past expires_at = expired (computed, no cron). */
 export type ReservationStatus = 'pending' | 'accepted' | 'rejected' | 'cancelled' | 'collected' | 'expired'
 
-/** A reservation, with its pharmacy and medicine (view reservation_details, 014/015). */
+/** A reservation, with its pharmacy and medicine (view reservation_details, 014/015/022). */
 export type Reservation = {
   id: string
   code: string
   /** Status as read from the server (already "expired" when past expires_at). */
   status: ReservationStatus
   pharmacy: { id: string; name: string; phone: string | null; quartier: string | null; lat: number | null; lng: number | null; maps_url: string | null }
-  medicine: { id: string; name: string; dci: string | null; form: string | null }
+  /** holder: the manufacturer, when known. The same name and form may exist from several. */
+  medicine: { id: string; name: string; dci: string | null; form: string | null; holder: string | null }
   quantity: number
   customer_name: string
   customer_phone: string

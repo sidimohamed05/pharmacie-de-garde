@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Check, ChevronLeft, ChevronRight, CircleX, ListChecks, LoaderCircle, Navigation, Phone as PhoneIcon, Pill, Search, Store } from 'lucide-react'
 import { Link, useNavigate, useParams } from 'react-router'
+import { HolderLine } from '../../citizen/HolderLine'
 import { MinutesLeft } from '../../citizen/reserve/MinutesLeft'
 import { Ltr, TimeOfDay } from '../../components/Numbers'
 import { Plural, Template } from '../../components/Template'
@@ -172,11 +173,14 @@ function Tracking({ r }: { r: Reservation }) {
         <span className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-teal-soft text-teal-dark">
           <Pill size={22} aria-hidden="true" />
         </span>
-        <p className="min-w-0 flex-1 text-[15px] font-semibold">
-          <bdi dir="ltr">{medicineLabel}</bdi>
-          <span className="text-slate"> · </span>
-          <Plural n={r.quantity} forms={t.tracking.boxes} />
-        </p>
+        <div className="min-w-0 flex-1">
+          <p className="text-[15px] font-semibold">
+            <bdi dir="ltr">{medicineLabel}</bdi>
+            <span className="text-slate"> · </span>
+            <Plural n={r.quantity} forms={t.tracking.boxes} />
+          </p>
+          {r.medicine.holder && <HolderLine holder={r.medicine.holder} className="mt-1 text-slate" />}
+        </div>
       </Card>
 
       {(active || status === 'collected') && <Timeline r={r} status={status} />}

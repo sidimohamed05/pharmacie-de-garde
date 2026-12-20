@@ -9,7 +9,7 @@ import {
 } from './types'
 
 /*
- * Reservations (014, 015).
+ * Reservations (014, 015, manufacturer: 022).
  * A citizen has no account: the first reservation creates an anonymous Supabase user, kept
  * on this device (same storage as the Supabase session). Pharmacists use their own account.
  * The server decides everything (limits, expiry, stock); the client only shows it.
@@ -17,7 +17,7 @@ import {
 
 const COLUMNS =
   'id, code, effective_status, pharmacy_id, pharmacy_name, pharmacy_phone, pharmacy_quartier, pharmacy_lat, pharmacy_lng, pharmacy_maps_url, ' +
-  'medicine_id, medicine_name, medicine_dci, medicine_form, quantity, customer_name, customer_phone, note, reject_reason, ' +
+  'medicine_id, medicine_name, medicine_dci, medicine_form, medicine_holder, quantity, customer_name, customer_phone, note, reject_reason, ' +
   'created_at, accepted_at, expires_at, rejected_at, cancelled_at, collected_at'
 
 type Row = {
@@ -35,6 +35,7 @@ type Row = {
   medicine_name: string
   medicine_dci: string | null
   medicine_form: string | null
+  medicine_holder: string | null
   quantity: number
   customer_name: string
   customer_phone: string
@@ -62,7 +63,7 @@ function toReservation(r: Row): Reservation {
       lng: r.pharmacy_lng,
       maps_url: r.pharmacy_maps_url,
     },
-    medicine: { id: r.medicine_id, name: r.medicine_name, dci: r.medicine_dci, form: r.medicine_form },
+    medicine: { id: r.medicine_id, name: r.medicine_name, dci: r.medicine_dci, form: r.medicine_form, holder: r.medicine_holder },
     quantity: r.quantity,
     customer_name: r.customer_name,
     customer_phone: r.customer_phone,
