@@ -324,7 +324,7 @@ export function MapPage() {
   const top = (
     <div className={`flex flex-col gap-2.5 ${isDesktop ? '' : 'absolute inset-x-4 top-4 z-30'}`}>
       <div className="relative z-10 flex gap-2">
-        <button type="button" onClick={() => navigate(medicineId ? `/m/${medicineId}` : '/citizen')} aria-label={t.map.back} title={t.map.back} className={ROUND}>
+        <button type="button" onClick={() => navigate(medicineId ? `/m/${medicineId}` : '/')} aria-label={t.map.back} title={t.map.back} className={ROUND}>
           <Back size={20} strokeWidth={2.2} aria-hidden="true" />
         </button>
         <MapSearch pharmacies={pharmacies ?? []} catalog={catalog} onPharmacy={choose} onMedicine={(id) => setParam('m', id)} />

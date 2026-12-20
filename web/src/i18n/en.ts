@@ -18,9 +18,6 @@ const en: Messages = {
     kilometer: 'km',
     currency: 'MRU',
   },
-  nav: {
-    changeRole: 'Change role',
-  },
   common: {
     loading: 'Loading…',
     backHome: 'Back to start',
@@ -30,22 +27,6 @@ const en: Messages = {
       few: 'At least {n} characters',
       many: 'At least {n} characters',
       other: 'At least {n} characters',
-    },
-  },
-  role: {
-    tagline: 'Find your medicine in a pharmacy that is open now',
-    citizenTitle: 'Citizen',
-    citizenText: "I'm looking for a medicine or an open pharmacy",
-    citizenNote: 'No account needed',
-    pharmacistTitle: 'Pharmacist',
-    pharmacistText: 'I manage my pharmacy or clock in',
-    pharmacistNote: 'With a pharmacist account',
-    openNow: {
-      one: '{n} pharmacy open now',
-      two: '{n} pharmacies open now',
-      few: '{n} pharmacies open now',
-      many: '{n} pharmacies open now',
-      other: '{n} pharmacies open now',
     },
   },
   citizen: {
@@ -546,6 +527,12 @@ const en: Messages = {
   },
   notFound: {
     title: 'Page not found',
+    text: 'This page does not exist, or its address has changed.',
+  },
+  crash: {
+    title: 'Something went wrong',
+    text: 'Reload the page. If it happens again, go back to the home page.',
+    reload: 'Reload',
   },
   config: {
     title: 'Supabase configuration missing',
@@ -612,6 +599,8 @@ const en: Messages = {
     ms: 'ms',
   },
   home: {
+    pharmacist: "I'm a pharmacist",
+    myPharmacy: 'My pharmacy',
     place: 'Nouakchott',
     heroTitle: 'Search for your medicine,',
     heroAccent: 'we find it now.',
@@ -988,6 +977,7 @@ const en: Messages = {
     sell: 'Scan to sell',
   },
   proSettings: {
+    citizenView: 'View the citizen side',
     account: 'My account',
     language: 'Language',
   },

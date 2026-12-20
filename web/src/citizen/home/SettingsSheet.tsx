@@ -1,9 +1,9 @@
 import { Check } from 'lucide-react'
-import { Link } from 'react-router'
+import { PharmacistLink } from '../../components/PharmacistLink'
 import { BottomSheet } from '../../components/ui/BottomSheet'
 import { LANGS, useI18n } from '../../i18n/context'
 
-/** Language choice (and change of role), opened from the small button in the header. */
+/** Language choice (and the way to the pharmacist side), opened from the small button in the header. */
 export function SettingsSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { t, lang, setLang } = useI18n()
   return (
@@ -27,9 +27,7 @@ export function SettingsSheet({ open, onClose }: { open: boolean; onClose: () =>
           )
         })}
       </fieldset>
-      <Link to="/welcome" className="mt-4 flex min-h-11 items-center text-sm font-semibold text-teal-dark underline underline-offset-2">
-        {t.nav.changeRole}
-      </Link>
+      <PharmacistLink className="mt-4" />
     </BottomSheet>
   )
 }

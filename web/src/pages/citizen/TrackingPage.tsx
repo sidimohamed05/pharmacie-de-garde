@@ -270,7 +270,7 @@ export function TrackingPage() {
         {reservation.state === 'ok' && reservation.data === null && (
           <div className="m-4 flex flex-col items-start gap-2 rounded-card bg-white p-4">
             <p>{t.tracking.notFound}</p>
-            <Link to="/citizen" className="text-sm font-semibold text-teal-dark underline underline-offset-2">
+            <Link to="/" className="text-sm font-semibold text-teal-dark underline underline-offset-2">
               {t.common.backHome}
             </Link>
           </div>

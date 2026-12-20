@@ -79,7 +79,7 @@ export function BookingsPage() {
     <div className="min-h-dvh bg-mist font-ui text-navy">
       <main className="mx-auto w-full max-w-[480px] px-4 pb-12 md:pt-6">
         <header className="flex items-center gap-3 pt-4.5">
-          <IconButton variant="surface" icon={BackIcon} label={t.bookings.back} onClick={() => navigate('/citizen')} />
+          <IconButton variant="surface" icon={BackIcon} label={t.bookings.back} onClick={() => navigate('/')} />
           <h1 className="font-display text-xl font-extrabold">{t.bookings.title}</h1>
         </header>
 
@@ -99,7 +99,7 @@ export function BookingsPage() {
             <h2 className="font-display text-lg font-extrabold">{t.bookings.emptyTitle}</h2>
             <p className="text-sm text-slate">{t.bookings.emptyText}</p>
             <Link
-              to="/citizen"
+              to="/"
               className="mt-2 inline-flex h-11 items-center gap-1.5 rounded-control bg-lime px-4 text-sm font-bold text-navy focus-visible:outline-2 focus-visible:outline-teal"
             >
               <Search size={18} aria-hidden="true" />

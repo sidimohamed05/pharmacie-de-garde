@@ -20,7 +20,6 @@ import { PharmacyCreated } from './pages/pro/PharmacyCreated'
 import { ProHome } from './pages/pro/ProHome'
 import { AttendancePage, RequestsPage, SettingsPage, StockPage, TeamPage } from './pages/pro/ProSections'
 import { ProShell } from './pro/ProShell'
-import { RoleChoice } from './pages/RoleChoice'
 import { RouteError } from './pages/RouteError'
 
 // Dev pages are code-split (Human/TensorFlow stays out of the main bundle).
@@ -44,9 +43,10 @@ export const router = createBrowserRouter([
     Component: AppLayout,
     errorElement: <RouteError />,
     children: [
-      { path: '/', Component: RoleChoice },
-      { path: '/welcome', Component: RoleChoice },
-      { path: '/citizen', Component: CitizenHomeV2 },
+      { path: '/', Component: CitizenHomeV2 },
+      // Old addresses: the app opens on the citizen home, without a role choice.
+      { path: '/welcome', loader: () => redirect('/') },
+      { path: '/citizen', loader: () => redirect('/') },
       { path: '/map', Component: MapPage },
       // Old address of the map (links already shared): same medicine, new page.
       { path: '/citizen-old', loader: ({ request }) => redirect(`/map${new URL(request.url).search}`) },

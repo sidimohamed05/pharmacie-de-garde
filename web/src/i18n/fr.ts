@@ -18,9 +18,6 @@ const fr: Messages = {
     kilometer: 'km',
     currency: 'MRU',
   },
-  nav: {
-    changeRole: 'Changer de rôle',
-  },
   common: {
     loading: 'Chargement…',
     backHome: "Retour à l'accueil",
@@ -30,22 +27,6 @@ const fr: Messages = {
       few: '{n} caractères minimum',
       many: '{n} caractères minimum',
       other: '{n} caractères minimum',
-    },
-  },
-  role: {
-    tagline: 'Trouvez votre médicament dans une pharmacie ouverte maintenant',
-    citizenTitle: 'Citoyen',
-    citizenText: 'Je cherche un médicament ou une pharmacie ouverte',
-    citizenNote: 'Sans compte',
-    pharmacistTitle: 'Pharmacien',
-    pharmacistText: 'Je gère ma pharmacie ou je pointe ma présence',
-    pharmacistNote: 'Avec un compte pharmacien',
-    openNow: {
-      one: '{n} pharmacie ouverte maintenant',
-      two: '{n} pharmacies ouvertes maintenant',
-      few: '{n} pharmacies ouvertes maintenant',
-      many: '{n} pharmacies ouvertes maintenant',
-      other: '{n} pharmacies ouvertes maintenant',
     },
   },
   citizen: {
@@ -546,6 +527,12 @@ const fr: Messages = {
   },
   notFound: {
     title: 'Page introuvable',
+    text: 'Cette page n’existe pas, ou son adresse a changé.',
+  },
+  crash: {
+    title: 'Une erreur est survenue',
+    text: 'Rechargez la page. Si l’erreur revient, retournez à l’accueil.',
+    reload: 'Recharger',
   },
   config: {
     title: 'Configuration Supabase incomplète',
@@ -612,6 +599,8 @@ const fr: Messages = {
     ms: 'ms',
   },
   home: {
+    pharmacist: 'Je suis pharmacien',
+    myPharmacy: 'Ma pharmacie',
     place: 'Nouakchott',
     heroTitle: 'Cherchez votre médicament,',
     heroAccent: 'on le trouve maintenant.',
@@ -988,6 +977,7 @@ const fr: Messages = {
     sell: 'Vendre (scan)',
   },
   proSettings: {
+    citizenView: 'Voir la page des citoyens',
     account: 'Mon compte',
     language: 'Langue',
   },

@@ -2,7 +2,6 @@ import { Link, Outlet, useLocation } from 'react-router'
 import { LanguageSwitcher } from '../components/LanguageSwitcher'
 import { Logo } from '../components/Logo'
 import { useI18n } from '../i18n/context'
-import { getRole } from '../lib/role'
 import { supabaseConfigError } from '../lib/supabase'
 import { ConfigError } from '../pages/ConfigError'
 
@@ -12,7 +11,7 @@ export function AppLayout() {
   const isDev = pathname.startsWith('/dev/')
   // v2 screens draw their own header.
   const v2Screen =
-    pathname === '/citizen' ||
+    pathname === '/' ||
     pathname === '/map' ||
     pathname.startsWith('/m/') ||
     pathname.startsWith('/p/') ||
@@ -21,7 +20,6 @@ export function AppLayout() {
     pathname === '/pro' ||
     pathname.startsWith('/pro/') ||
     ['/login', '/signup', '/check-email', '/forgot-password', '/reset-password'].includes(pathname)
-  const showChangeRole = getRole() !== null && pathname !== '/' && pathname !== '/welcome' && !isDev
 
   return (
     <div className="flex min-h-dvh flex-col">
@@ -33,11 +31,6 @@ export function AppLayout() {
               {t.appName}
             </Link>
             <div className="flex items-center gap-4">
-              {showChangeRole && (
-                <Link to="/welcome" className="text-sm text-primary underline underline-offset-2">
-                  {t.nav.changeRole}
-                </Link>
-              )}
               <LanguageSwitcher />
             </div>
           </div>

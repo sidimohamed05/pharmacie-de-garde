@@ -9,6 +9,7 @@ import { SettingsSheet } from '../../citizen/home/SettingsSheet'
 import { BottomNav } from '../../components/ui/BottomNav'
 import { BottomSheet } from '../../components/ui/BottomSheet'
 import { Button } from '../../components/ui/Button'
+import { PharmacistLink } from '../../components/PharmacistLink'
 import { Card } from '../../components/ui/Card'
 import { HeroAccent, HeroBrand, HeroHeader } from '../../components/ui/HeroHeader'
 import { IconButton } from '../../components/ui/IconButton'
@@ -158,6 +159,10 @@ export function CitizenHomeV2() {
             mapHref={`${MAP_PATH}?all=1`}
           />
         </div>
+
+        <p className="flex justify-center px-4 pt-6">
+          <PharmacistLink />
+        </p>
       </div>
 
       <BottomNav
@@ -165,7 +170,7 @@ export function CitizenHomeV2() {
         soonLabel={t.home.soon}
         current="home"
         items={[
-          { key: 'home', label: t.home.navHome, icon: HomeIcon, to: '/citizen' },
+          { key: 'home', label: t.home.navHome, icon: HomeIcon, to: '/' },
           { key: 'map', label: t.home.navMap, icon: MapIcon, to: MAP_PATH },
           { key: 'bookings', label: t.home.navBookings, icon: CalendarCheck, to: '/r' },
           { key: 'account', label: t.home.navAccount, icon: User, soon: true },

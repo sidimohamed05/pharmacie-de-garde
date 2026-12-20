@@ -250,7 +250,7 @@ export function PharmacyPage() {
               variant="onDark"
               icon={BackIcon}
               label={t.pharmacyPage.back}
-              onClick={() => navigate(medicineId ? `/m/${medicineId}` : '/citizen')}
+              onClick={() => navigate(medicineId ? `/m/${medicineId}` : '/')}
             />
           }
           title={p ? <bdi>{p.name}</bdi> : pharmacy.state === 'loading' ? <span className="block h-9 w-48 animate-pulse rounded-control bg-white/15" /> : undefined}
@@ -260,7 +260,7 @@ export function PharmacyPage() {
         {pharmacy.state === 'ok' && p === null && (
           <div className="m-4 flex flex-col items-start gap-2 rounded-card bg-white p-4">
             <p>{t.citizen.pharmacyNotFound}</p>
-            <Link to="/citizen" className="text-sm font-semibold text-teal-dark underline underline-offset-2">
+            <Link to="/" className="text-sm font-semibold text-teal-dark underline underline-offset-2">
               {t.common.backHome}
             </Link>
           </div>

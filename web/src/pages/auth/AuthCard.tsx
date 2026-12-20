@@ -3,7 +3,6 @@ import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { Link } from 'react-router'
 import logoMark from '../../assets/logo-mark.svg'
 import { LANGS, useI18n, type Lang } from '../../i18n/context'
-import { setRole } from '../../lib/role'
 
 const SHORT_LABEL: Record<Lang, string> = { ar: 'ع', fr: 'FR', en: 'EN' }
 
@@ -47,8 +46,7 @@ export function AuthCard({ title, accent, children, footer }: { title: string; a
           <span aria-hidden="true" className="absolute -right-12.5 -bottom-10 size-40 rounded-full bg-leaf opacity-20" />
           <div className="relative flex items-center justify-between gap-3">
             <Link
-              to="/citizen"
-              onClick={() => setRole('citizen')}
+              to="/"
               className="inline-flex h-11 items-center gap-1.5 rounded-[12px] border border-white/20 px-3 text-[13px] font-semibold text-white hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-lime"
             >
               <Back size={16} strokeWidth={2.2} aria-hidden="true" />

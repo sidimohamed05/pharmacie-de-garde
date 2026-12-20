@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { CalendarCheck, ChevronLeft, ChevronRight, ClipboardList, LogOut, Package, Repeat, ScanFace, Settings, Users } from 'lucide-react'
+import { CalendarCheck, ChevronLeft, ChevronRight, ClipboardList, LogOut, Package, House, ScanFace, Settings, Users } from 'lucide-react'
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router'
 import { LanguageSwitcher } from '../../components/LanguageSwitcher'
 import { Button } from '../../components/ui/Button'
@@ -128,9 +128,9 @@ function AccountSection() {
         <span className="flex-1 font-semibold">{t.proSettings.language}</span>
         <LanguageSwitcher />
       </div>
-      <Link to="/welcome" className={row}>
-        <Repeat size={20} aria-hidden="true" className="text-teal-dark" />
-        <span className="flex-1 font-semibold">{t.nav.changeRole}</span>
+      <Link to="/" className={row}>
+        <House size={20} aria-hidden="true" className="text-teal-dark" />
+        <span className="flex-1 font-semibold">{t.proSettings.citizenView}</span>
         <Chevron size={18} aria-hidden="true" className="text-slate" />
       </Link>
       <Button

@@ -16,9 +16,6 @@ const ar = {
     kilometer: 'كم',
     currency: 'أوقية',
   },
-  nav: {
-    changeRole: 'تغيير الدور',
-  },
   common: {
     loading: 'جارٍ التحميل…',
     backHome: 'العودة إلى البداية',
@@ -28,22 +25,6 @@ const ar = {
       few: '{n} أحرف على الأقل',
       many: '{n} حرفاً على الأقل',
       other: '{n} حرف على الأقل',
-    },
-  },
-  role: {
-    tagline: 'اعثر على دوائك في صيدلية مفتوحة الآن',
-    citizenTitle: 'مواطن',
-    citizenText: 'أبحث عن دواء أو صيدلية مفتوحة',
-    citizenNote: 'بدون حساب',
-    pharmacistTitle: 'صيدلي',
-    pharmacistText: 'أدير صيدليتي أو أسجّل حضوري',
-    pharmacistNote: 'بحساب صيدلي',
-    openNow: {
-      one: 'صيدلية واحدة مفتوحة الآن',
-      two: 'صيدليتان مفتوحتان الآن',
-      few: '{n} صيدليات مفتوحة الآن',
-      many: '{n} صيدلية مفتوحة الآن',
-      other: '{n} صيدلية مفتوحة الآن',
     },
   },
   citizen: {
@@ -544,6 +525,12 @@ const ar = {
   },
   notFound: {
     title: 'الصفحة غير موجودة',
+    text: 'الصفحة التي تبحث عنها غير موجودة أو تغيّر عنوانها.',
+  },
+  crash: {
+    title: 'حدث خطأ في التطبيق',
+    text: 'أعد تحميل الصفحة. إن تكرر الخطأ، عُد إلى الرئيسية.',
+    reload: 'إعادة التحميل',
   },
   config: {
     title: 'إعداد Supabase ناقص',
@@ -610,6 +597,8 @@ const ar = {
     ms: 'مللي ثانية',
   },
   home: {
+    pharmacist: 'أنا صيدلي',
+    myPharmacy: 'صيدليتي',
     place: 'نواكشوط',
     heroTitle: 'ابحث عن دوائك،',
     heroAccent: 'نجده لك الآن.',
@@ -986,6 +975,7 @@ const ar = {
     sell: 'بيع بالمسح',
   },
   proSettings: {
+    citizenView: 'عرض واجهة المواطن',
     account: 'حسابي',
     language: 'اللغة',
   },

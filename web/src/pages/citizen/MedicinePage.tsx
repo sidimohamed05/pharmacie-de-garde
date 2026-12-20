@@ -96,7 +96,7 @@ function EmptyState() {
       <div className="mt-2 flex flex-wrap justify-center gap-3">
         <ComingSoon icon={Bell} label={t.medicine.alertWhenAvailable} />
         <Link
-          to="/citizen"
+          to="/"
           className="inline-flex h-11 items-center gap-1.5 rounded-control px-3.5 text-[13px] font-semibold text-navy hover:bg-mist focus-visible:outline-2 focus-visible:outline-teal"
         >
           <Search size={18} strokeWidth={2} aria-hidden="true" />
@@ -144,7 +144,7 @@ export function MedicinePage() {
     return (
       <main className="mx-auto flex min-h-dvh max-w-[480px] flex-col items-start gap-4 bg-mist p-6 font-ui text-navy">
         <p className="text-base">{t.medicine.notFound}</p>
-        <Link to="/citizen" className="font-semibold text-teal-dark underline underline-offset-2">
+        <Link to="/" className="font-semibold text-teal-dark underline underline-offset-2">
           {t.medicine.searchAnother}
         </Link>
       </main>
@@ -157,7 +157,7 @@ export function MedicinePage() {
         <HeroHeader
           overlap
           className="md:rounded-hero"
-          start={<IconButton variant="onDark" icon={BackIcon} label={t.medicine.back} onClick={() => navigate('/citizen')} />}
+          start={<IconButton variant="onDark" icon={BackIcon} label={t.medicine.back} onClick={() => navigate('/')} />}
           end={<ComingSoon icon={Bell} label={t.medicine.alertMe} onDark />}
         >
           <div className="mt-5 flex items-center gap-3.5">
