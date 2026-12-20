@@ -12,8 +12,8 @@ checks(i, test, ok, detail) as (
   from f where nspname = 'public' and has_function_privilege('authenticated', oid, 'execute')
     and proname in ('match_import_rows', 'start_stock_import', 'import_stock_batch', 'last_stock_import', 'undo_stock_import')
   union all
-  select 3, 'no client function writes on the shared catalog', count(*) = 0, coalesce(string_agg(nspname || '.' || proname, ', '), 'none')
-  from f where proname not in ('approve_medicine')
+  select 3, 'only the supervisor writes on the shared catalog (apply_registry_release, 020)', count(*) = 0, coalesce(string_agg(nspname || '.' || proname, ', '), 'none')
+  from f where proname not in ('approve_medicine', 'apply_registry_release')
     and prosrc ~* 'update\s+public\.medicines'
 )
 select test, case when ok then 'نجح' else 'فشل' end as result, detail from checks order by i;

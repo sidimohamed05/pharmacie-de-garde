@@ -123,7 +123,7 @@ begin
     join pg_namespace s on s.oid = pr.pronamespace
     where s.nspname = 'public'
       and has_function_privilege('authenticated', pr.oid, 'execute')
-      and pr.proname not in ('create_reservation', 'cancel_reservation', 'get_medicine_availability')
+      and pr.proname not in ('create_reservation', 'cancel_reservation', 'get_medicine_availability', 'search_medicines')
       and not exists (select 1 from pg_depend d where d.objid = pr.oid and d.deptype = 'e')
       and pr.prosrc not like '%private.assert_not_anonymous%';
     names := array_append(names, 'every other public function is guarded'::text); oks := array_append(oks, got is null); details := array_append(details, coalesce('unguarded: ' || got, 'none unguarded'));

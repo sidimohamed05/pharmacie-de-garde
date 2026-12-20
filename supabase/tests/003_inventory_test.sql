@@ -29,15 +29,16 @@ begin
     select count(*) into n from public.medicines;
     names := array_append(names, 'catalog has at least 30 medicines'::text); oks := array_append(oks, n >= 30); details := array_append(details, ('count = ' || n)::text);
 
-    select id into med from public.medicines where name = 'Doliprane' and form = 'Comprimé 500 mg';
-    select id into med2 from public.medicines where name = 'Spasfon';
-    names := array_append(names, 'seed medicines found'::text); oks := array_append(oks, med is not null and med2 is not null); details := array_append(details, ''::text);
+    -- Own medicines: the names of the catalog change with the national registry (020).
+    insert into public.medicines (name, form) values ('Test003 A', 'Comprimé 500 mg') returning id into med;
+    insert into public.medicines (name, form) values ('Test003 B', 'Comprimé 80 mg') returning id into med2;
+    names := array_append(names, 'medicines added by the database owner'::text); oks := array_append(oks, med is not null and med2 is not null); details := array_append(details, ''::text);
 
     select count(*) into n from pg_publication_tables where pubname = 'supabase_realtime' and tablename = 'inventory';
     names := array_append(names, 'inventory is in Realtime'::text); oks := array_append(oks, n = 1); details := array_append(details, ''::text);
 
     begin
-      insert into public.medicines (name, form) values ('DOLIPRANE', 'comprimé 500 mg');
+      insert into public.medicines (name, form) values ('TEST003 A', 'comprimé 500 mg');
       got := 'no error';
     exception when unique_violation then got := 'unique_violation'; end;
     names := array_append(names, 'duplicate name+form refused'::text); oks := array_append(oks, got = 'unique_violation'); details := array_append(details, got::text);
