@@ -1,6 +1,7 @@
 import { useId, useState, type FormEvent } from 'react'
 import { CalendarCheck, CircleAlert, Minus, Plus } from 'lucide-react'
 import { useNavigate } from 'react-router'
+import { PhoneField } from '../../components/Form'
 import { Num } from '../../components/Numbers'
 import { Template } from '../../components/Template'
 import { BottomSheet } from '../../components/ui/BottomSheet'
@@ -9,6 +10,7 @@ import { IconButton } from '../../components/ui/IconButton'
 import { createReservation, RESERVATION_ANSWER_MINUTES, RESERVATION_HOLD_MINUTES, RESERVATION_MAX_QUANTITY } from '../../data'
 import { useI18n } from '../../i18n/context'
 import { reservationErrorMessage } from '../../lib/reservationErrors'
+import { isMrPhone, localDigits, toE164 } from '../../lib/phone'
 import { readStorage, writeStorage } from '../../lib/storage'
 
 // Name and phone are remembered on this device for the next reservation.
@@ -26,9 +28,9 @@ const fieldClass =
 function ReserveForm({ target }: { target: ReserveTarget }) {
   const { t } = useI18n()
   const navigate = useNavigate()
-  const ids = { name: useId(), phone: useId(), note: useId(), hint: useId() }
+  const ids = { name: useId(), note: useId() }
   const [name, setName] = useState(() => readStorage(NAME_KEY) ?? '')
-  const [phone, setPhone] = useState(() => readStorage(PHONE_KEY) ?? '')
+  const [phone, setPhone] = useState(() => localDigits(readStorage(PHONE_KEY)))
   const [quantity, setQuantity] = useState(1)
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
@@ -44,7 +46,7 @@ function ReserveForm({ target }: { target: ReserveTarget }) {
         medicineId: target.medicine.id,
         quantity,
         name: name.trim(),
-        phone,
+        phone: toE164(phone),
         note,
       })
       writeStorage(NAME_KEY, name.trim())
@@ -93,31 +95,7 @@ function ReserveForm({ target }: { target: ReserveTarget }) {
         />
       </div>
 
-      <div className="flex flex-col gap-1.5">
-        <label htmlFor={ids.phone} className="text-sm font-semibold">
-          {t.reserve.phone}
-        </label>
-        {/* Phone numbers are always LTR: +222 then the 8 digits. */}
-        <div dir="ltr" className="flex">
-          <span className="flex h-12 items-center rounded-s-control border border-e-0 border-edge bg-white px-3 font-semibold text-slate">+222</span>
-          <input
-            id={ids.phone}
-            type="tel"
-            inputMode="numeric"
-            autoComplete="tel-national"
-            pattern="[0-9]{8}"
-            maxLength={8}
-            required
-            aria-describedby={ids.hint}
-            className={`${fieldClass} h-12 rounded-s-none tracking-wider`}
-            value={phone}
-            onChange={(e) => setPhone(e.target.value.replace(/\D/g, '').slice(0, 8))}
-          />
-        </div>
-        <p id={ids.hint} className="text-xs text-slate">
-          {t.reserve.phoneHint}
-        </p>
-      </div>
+      <PhoneField look="sheet" label={t.reserve.phone} required hint={t.reserve.phoneHint} value={phone} onChange={setPhone} />
 
       <div className="flex items-center justify-between gap-3">
         <span className="text-sm font-semibold" id={`${ids.name}-qty`}>
@@ -162,7 +140,7 @@ function ReserveForm({ target }: { target: ReserveTarget }) {
         </p>
       )}
 
-      <Button type="submit" size="lg" fullWidth icon={CalendarCheck} loading={busy} disabled={phone.length !== 8 || name.trim().length < 2}>
+      <Button type="submit" size="lg" fullWidth icon={CalendarCheck} loading={busy} disabled={!isMrPhone(phone) || name.trim().length < 2}>
         {busy ? t.reserve.sending : t.reserve.submit}
       </Button>
     </form>

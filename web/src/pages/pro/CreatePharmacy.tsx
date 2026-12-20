@@ -4,6 +4,7 @@ import { Alert, Button, PhoneField, SelectField, TextField } from '../../compone
 import { Ltr } from '../../components/Numbers'
 import { Template } from '../../components/Template'
 import { useI18n } from '../../i18n/context'
+import { toE164 } from '../../lib/phone'
 import { QUARTIERS } from '../../lib/quartiers'
 import { createPharmacy } from '../../data'
 import { proErrorMessage } from '../../pro/errors'
@@ -45,8 +46,8 @@ export function CreatePharmacy() {
         name: name.trim(),
         quartier,
         address: address.trim() || null,
-        phone: `+222${phone}`,
-        whatsapp: sameWhatsapp ? `+222${phone}` : whatsapp ? `+222${whatsapp}` : null,
+        phone: toE164(phone),
+        whatsapp: sameWhatsapp ? toE164(phone) : whatsapp ? toE164(whatsapp) : null,
         lat: location.lat,
         lng: location.lng,
         mapsUrl: location.mapsUrl,

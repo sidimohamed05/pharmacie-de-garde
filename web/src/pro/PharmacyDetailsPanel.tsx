@@ -4,14 +4,12 @@ import { Alert, Button, PhoneField, SelectField, TextField } from '../components
 import { Ltr } from '../components/Numbers'
 import { Template } from '../components/Template'
 import { useI18n } from '../i18n/context'
+import { localDigits, toE164 } from '../lib/phone'
 import { QUARTIERS } from '../lib/quartiers'
 import { updatePharmacy } from '../data'
 import { proErrorMessage } from './errors'
 import { LocationPicker, type PickedLocation } from './LocationPicker'
 import type { Membership } from './membership'
-
-/** "+22222456789" → "22456789" (the 8 digits typed in PhoneField). */
-const localDigits = (value: string | null) => (value ?? '').replace(/^\+222/, '').replace(/\D/g, '').slice(0, 8)
 
 /** Owner: edit name, quartier, address, phone, WhatsApp and location (update_pharmacy, 012). */
 export function PharmacyDetailsPanel({ membership, onSaved }: { membership: Membership; onSaved: () => void }) {
@@ -49,8 +47,8 @@ export function PharmacyDetailsPanel({ membership, onSaved }: { membership: Memb
         name: name.trim(),
         quartier,
         address: address.trim() || null,
-        phone: `+222${phone}`,
-        whatsapp: sameWhatsapp ? `+222${phone}` : whatsapp ? `+222${whatsapp}` : null,
+        phone: toE164(phone),
+        whatsapp: sameWhatsapp ? toE164(phone) : whatsapp ? toE164(whatsapp) : null,
         lat: location.lat,
         lng: location.lng,
         mapsUrl: location.mapsUrl || null,

@@ -1,6 +1,7 @@
 import { ChevronDown, CircleAlert, CircleCheck, Eye, EyeOff, Info, LoaderCircle } from 'lucide-react'
 import { useId, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode } from 'react'
 import { useI18n } from '../i18n/context'
+import { localDigits, phoneProblem } from '../lib/phone'
 
 const inputClass =
   'h-11 w-full rounded-control border border-edge bg-white px-3 text-navy placeholder:text-slate focus-visible:border-navy focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-navy'
@@ -81,38 +82,74 @@ export function SelectField({ label, placeholder, options, id, ...select }: Sele
   )
 }
 
-/** Mauritanian number: fixed +222 prefix, the user types the 8 digits. Always LTR. */
+/**
+ * Mauritanian number: fixed +222 prefix, the user types (or pastes) the number. +222, 00222, spaces and
+ * Arabic-Indic digits are accepted and cleaned; `value` is always the local digits (8 when valid).
+ * A clear message appears while typing (wrong first digit, too long) or on leaving the field (too short);
+ * the browser refuses to submit the form until the number is right.
+ */
 export function PhoneField({
   label,
   hint,
   value,
   onChange,
   id,
+  look = 'form',
+  required,
   ...input
-}: Omit<FieldProps, 'value' | 'onChange'> & { value: string; onChange: (digits: string) => void }) {
+}: Omit<FieldProps, 'value' | 'onChange'> & { value: string; onChange: (digits: string) => void; look?: 'form' | 'sheet' }) {
+  const { t } = useI18n()
   const autoId = useId()
   const inputId = id ?? autoId
+  const messageId = `${inputId}-message`
+  const [touched, setTouched] = useState(false)
+  const problem = phoneProblem(value) ?? (required && touched && value === '' ? 'short' : null)
+  const shown = problem === 'short' && !touched ? null : problem
+  const message = problem ? t.phone[problem] : ''
+  const sheet = look === 'sheet'
   return (
     <div className="flex flex-col gap-1.5">
-      <label htmlFor={inputId} className="text-sm font-medium">
+      <label htmlFor={inputId} className={sheet ? 'text-sm font-semibold' : 'text-sm font-medium'}>
         {label}
       </label>
       <div dir="ltr" className="flex">
-        <span className="flex h-11 items-center rounded-s-control border border-e-0 border-edge bg-mist px-3 text-slate">+222</span>
+        <span
+          className={`flex items-center rounded-s-control border border-e-0 border-edge px-3 ${sheet ? 'h-12 bg-white font-semibold text-slate' : 'h-11 bg-mist text-slate'}`}
+        >
+          +222
+        </span>
         <input
           id={inputId}
           type="tel"
-          inputMode="numeric"
+          inputMode="tel"
           autoComplete="tel-national"
-          pattern="[0-9]{8}"
-          maxLength={8}
-          className={`${inputClass} rounded-s-none`}
+          required={required}
+          aria-invalid={shown ? true : undefined}
+          aria-describedby={messageId}
+          className={
+            sheet
+              ? 'h-12 w-full rounded-control rounded-s-none border border-edge bg-mist px-3.5 text-[15px] tracking-wider text-navy placeholder:text-slate focus-visible:border-teal focus-visible:outline-2 focus-visible:outline-teal aria-invalid:border-danger'
+              : `${inputClass} rounded-s-none aria-invalid:border-danger`
+          }
+          placeholder="22 45 67 89"
           value={value}
-          onChange={(e) => onChange(e.target.value.replace(/\D/g, '').slice(0, 8))}
+          ref={(el) => el?.setCustomValidity(message)}
+          onChange={(e) => onChange(localDigits(e.target.value).slice(0, 12))}
+          onBlur={() => setTouched(true)}
+          onInvalid={() => setTouched(true)}
           {...input}
         />
       </div>
-      {hint && <p className="text-xs text-slate">{hint}</p>}
+      <p id={messageId} aria-live="polite" className={`text-xs ${shown ? 'inline-flex items-center gap-1 font-medium text-danger' : 'text-slate'}`}>
+        {shown ? (
+          <>
+            <CircleAlert size={14} aria-hidden="true" className="shrink-0" />
+            {t.phone[shown]}
+          </>
+        ) : (
+          hint
+        )}
+      </p>
     </div>
   )
 }
