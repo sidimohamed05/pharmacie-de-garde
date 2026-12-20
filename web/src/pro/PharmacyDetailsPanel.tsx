@@ -68,7 +68,7 @@ export function PharmacyDetailsPanel({ membership, onSaved }: { membership: Memb
   const prefix = <Ltr>+222</Ltr>
 
   return (
-    <form onSubmit={submit} className="flex flex-col gap-4 rounded-lg border border-line bg-surface p-4">
+    <form onSubmit={submit} className="flex flex-col gap-4 rounded-card border border-edge bg-white p-4">
       <h2 className="font-semibold">{t.pro.details.title}</h2>
       <TextField
         label={t.pro.name}
@@ -99,7 +99,7 @@ export function PharmacyDetailsPanel({ membership, onSaved }: { membership: Memb
           type="checkbox"
           checked={sameWhatsapp}
           onChange={(e) => edited(setSameWhatsapp)(e.target.checked)}
-          className="size-4 accent-primary"
+          className="size-4 accent-navy"
         />
         {t.pro.sameAsPhone}
       </label>
@@ -112,7 +112,7 @@ export function PharmacyDetailsPanel({ membership, onSaved }: { membership: Memb
         />
       )}
       <LocationPicker value={location} onChange={edited(setLocation)} />
-      <p className="text-sm text-fg-muted">{t.pro.details.locationNote}</p>
+      <p className="text-sm text-slate">{t.pro.details.locationNote}</p>
       {error && <Alert kind="error">{error}</Alert>}
       {saved && <Alert kind="success">{t.pro.details.saved}</Alert>}
       <div>

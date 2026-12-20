@@ -62,12 +62,12 @@ export function BarcodeScanner({ onScan }: { onScan: (text: string) => void }) {
 
   return (
     <div className="flex flex-col gap-2">
-      <div className="relative aspect-[4/3] overflow-hidden rounded-lg border border-line bg-fg">
+      <div className="relative aspect-[4/3] overflow-hidden rounded-card border border-edge bg-navy">
         <video ref={videoRef} playsInline muted className="absolute inset-0 h-full w-full object-cover" />
         {/* Aiming frame: thin lines, no shadow. */}
-        <div aria-hidden="true" className="pointer-events-none absolute inset-x-[12%] top-1/2 h-1/3 -translate-y-1/2 rounded-md border-2 border-accent" />
+        <div aria-hidden="true" className="pointer-events-none absolute inset-x-[12%] top-1/2 h-1/3 -translate-y-1/2 rounded-control border-2 border-teal" />
       </div>
-      <p className="text-sm text-fg-muted" role="status">
+      <p className="text-sm text-slate" role="status">
         {error ? t.sell.cameraError : t.sell.aimHint}
       </p>
     </div>

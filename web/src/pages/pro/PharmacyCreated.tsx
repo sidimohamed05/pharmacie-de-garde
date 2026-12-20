@@ -16,7 +16,7 @@ export function PharmacyCreated() {
         <Template text={t.pro.createdText} values={{ name: <bdi className="font-medium">{created.name}</bdi> }} />
       </p>
       <JoinCodeCard code={created.join_code} pharmacyName={created.name} large />
-      <Link to="/pro" replace className="inline-flex h-11 items-center justify-center rounded-md bg-primary px-4 font-medium text-white hover:bg-primary/90">
+      <Link to="/pro" replace className="inline-flex h-11 items-center justify-center rounded-control bg-navy px-4 font-medium text-white hover:bg-navy/90">
         {t.pro.continue}
       </Link>
     </ProPage>

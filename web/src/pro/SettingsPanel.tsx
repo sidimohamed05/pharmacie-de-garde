@@ -42,7 +42,7 @@ export function SettingsPanel({ membership, onSaved }: { membership: Membership;
   }
 
   return (
-    <form onSubmit={submit} className="flex flex-col gap-5 rounded-lg border border-line bg-surface p-4">
+    <form onSubmit={submit} className="flex flex-col gap-5 rounded-card border border-edge bg-white p-4">
       <h2 className="font-semibold">{t.presence.settingsTitle}</h2>
 
       <TextField
@@ -77,22 +77,22 @@ export function SettingsPanel({ membership, onSaved }: { membership: Membership;
               setDemo((d) => !d)
               setSaved(false)
             }}
-            className={`relative h-7 w-12 shrink-0 rounded-md border transition-colors ${
-              demo ? 'border-primary bg-primary' : 'border-line bg-bg'
+            className={`relative h-7 w-12 shrink-0 rounded-control border transition-colors ${
+              demo ? 'border-navy bg-navy' : 'border-edge bg-mist'
             }`}
           >
             <span
-              className={`absolute top-0.5 size-5 rounded-sm border border-line bg-surface transition-[inset-inline-start] ${
+              className={`absolute top-0.5 size-5 rounded-[10px] border border-edge bg-white transition-[inset-inline-start] ${
                 demo ? 'start-[calc(100%-1.5rem)]' : 'start-0.5'
               }`}
             />
           </button>
         </div>
-        <p className="text-sm text-fg-muted">{t.presence.demoHint}</p>
+        <p className="text-sm text-slate">{t.presence.demoHint}</p>
         {demo && (
-          <p className="inline-flex items-start gap-2 text-sm text-warning">
+          <p className="inline-flex items-start gap-2 text-sm text-warn-ink">
             <TriangleAlert size={16} aria-hidden="true" className="mt-0.5 shrink-0" />
-            <span className="text-fg">{t.presence.demoWarning}</span>
+            <span className="text-navy">{t.presence.demoWarning}</span>
           </p>
         )}
       </div>

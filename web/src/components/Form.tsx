@@ -3,7 +3,7 @@ import { useId, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, t
 import { useI18n } from '../i18n/context'
 
 const inputClass =
-  'h-11 w-full rounded-md border border-line bg-surface px-3 text-fg placeholder:text-fg-muted focus-visible:border-primary focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-primary'
+  'h-11 w-full rounded-control border border-edge bg-white px-3 text-navy placeholder:text-slate focus-visible:border-navy focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-navy'
 
 type FieldProps = InputHTMLAttributes<HTMLInputElement> & { label: string; hint?: ReactNode }
 
@@ -16,7 +16,7 @@ export function TextField({ label, hint, id, ...input }: FieldProps) {
         {label}
       </label>
       <input id={inputId} className={inputClass} {...input} />
-      {hint && <p className="text-xs text-fg-muted">{hint}</p>}
+      {hint && <p className="text-xs text-slate">{hint}</p>}
     </div>
   )
 }
@@ -40,12 +40,12 @@ export function PasswordField({ label, hint, id, ...input }: FieldProps) {
           onClick={() => setVisible((v) => !v)}
           aria-label={visible ? t.auth.hidePassword : t.auth.showPassword}
           aria-pressed={visible}
-          className="absolute inset-y-0 end-0 flex w-11 items-center justify-center rounded-e-md text-fg-muted hover:text-fg"
+          className="absolute inset-y-0 end-0 flex w-11 items-center justify-center rounded-e-control text-slate hover:text-navy"
         >
           {visible ? <EyeOff size={18} aria-hidden="true" /> : <Eye size={18} aria-hidden="true" />}
         </button>
       </div>
-      {hint && <p className="text-xs text-fg-muted">{hint}</p>}
+      {hint && <p className="text-xs text-slate">{hint}</p>}
     </div>
   )
 }
@@ -75,7 +75,7 @@ export function SelectField({ label, placeholder, options, id, ...select }: Sele
             </option>
           ))}
         </select>
-        <ChevronDown size={18} aria-hidden="true" className="pointer-events-none absolute inset-y-0 end-3 my-auto text-fg-muted" />
+        <ChevronDown size={18} aria-hidden="true" className="pointer-events-none absolute inset-y-0 end-3 my-auto text-slate" />
       </div>
     </div>
   )
@@ -98,7 +98,7 @@ export function PhoneField({
         {label}
       </label>
       <div dir="ltr" className="flex">
-        <span className="flex h-11 items-center rounded-s-md border border-e-0 border-line bg-bg px-3 text-fg-muted">+222</span>
+        <span className="flex h-11 items-center rounded-s-control border border-e-0 border-edge bg-mist px-3 text-slate">+222</span>
         <input
           id={inputId}
           type="tel"
@@ -112,7 +112,7 @@ export function PhoneField({
           {...input}
         />
       </div>
-      {hint && <p className="text-xs text-fg-muted">{hint}</p>}
+      {hint && <p className="text-xs text-slate">{hint}</p>}
     </div>
   )
 }
@@ -126,14 +126,14 @@ type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
 export function Button({ loading, loadingLabel, variant = 'primary', children, disabled, className = '', ...rest }: ButtonProps) {
   const look =
     variant === 'primary'
-      ? 'bg-primary text-white hover:bg-primary/90'
-      : 'border border-line bg-surface text-fg hover:border-accent hover:bg-accent-soft'
+      ? 'bg-navy text-white hover:bg-navy/90'
+      : 'border border-edge bg-white text-navy hover:border-teal hover:bg-teal-soft'
   return (
     <button
       {...rest}
       disabled={disabled || loading}
       aria-busy={loading || undefined}
-      className={`inline-flex h-11 items-center justify-center gap-2 rounded-md px-4 font-medium disabled:cursor-not-allowed disabled:opacity-60 ${look} ${className}`}
+      className={`inline-flex h-11 items-center justify-center gap-2 rounded-control px-4 font-medium disabled:cursor-not-allowed disabled:opacity-60 ${look} ${className}`}
     >
       {loading && <LoaderCircle size={18} aria-hidden="true" className="motion-safe:animate-spin" />}
       {loading && loadingLabel ? loadingLabel : children}
@@ -142,17 +142,17 @@ export function Button({ loading, loadingLabel, variant = 'primary', children, d
 }
 
 const ALERT = {
-  error: { icon: CircleAlert, className: 'border-closed text-closed' },
-  success: { icon: CircleCheck, className: 'border-open text-open' },
-  info: { icon: Info, className: 'border-line text-fg' },
+  error: { icon: CircleAlert, className: 'border-danger text-danger' },
+  success: { icon: CircleCheck, className: 'border-teal-dark text-teal-dark' },
+  info: { icon: Info, className: 'border-edge text-navy' },
 }
 
 export function Alert({ kind, children }: { kind: keyof typeof ALERT; children: ReactNode }) {
   const { icon: Icon, className } = ALERT[kind]
   return (
-    <div role={kind === 'error' ? 'alert' : 'status'} className={`flex items-start gap-2 rounded-md border bg-surface p-3 text-sm ${className}`}>
+    <div role={kind === 'error' ? 'alert' : 'status'} className={`flex items-start gap-2 rounded-control border bg-white p-3 text-sm ${className}`}>
       <Icon size={18} aria-hidden="true" className="mt-px shrink-0" />
-      <div className="text-fg">{children}</div>
+      <div className="text-navy">{children}</div>
     </div>
   )
 }

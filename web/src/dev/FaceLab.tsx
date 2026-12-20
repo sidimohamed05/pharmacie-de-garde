@@ -91,15 +91,15 @@ const CHALLENGE_ICON: Record<Challenge, { icon: LucideIcon; animation: string }>
 
 function Stat({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className="flex items-baseline justify-between gap-4 border-b border-line py-1.5 last:border-b-0">
-      <dt className="text-sm text-fg-muted">{label}</dt>
+    <div className="flex items-baseline justify-between gap-4 border-b border-edge py-1.5 last:border-b-0">
+      <dt className="text-sm text-slate">{label}</dt>
       <dd className="text-sm font-medium">{children}</dd>
     </div>
   )
 }
 
 const buttonClass =
-  'inline-flex items-center gap-2 rounded-md border border-line bg-surface px-3 py-2 text-sm font-medium text-fg hover:border-accent hover:bg-accent-soft disabled:cursor-not-allowed disabled:opacity-50'
+  'inline-flex items-center gap-2 rounded-control border border-edge bg-white px-3 py-2 text-sm font-medium text-navy hover:border-teal hover:bg-teal-soft disabled:cursor-not-allowed disabled:opacity-50'
 
 export default function FaceLab() {
   const { t, lang } = useI18n()
@@ -164,7 +164,7 @@ export default function FaceLab() {
     if (!boxRaw) return
     // boxRaw is normalized (0..1), so it is independent of the downscaled tracking input.
     const [x, y, w, h] = boxRaw
-    ctx.strokeStyle = getComputedStyle(document.documentElement).getPropertyValue('--color-accent')
+    ctx.strokeStyle = getComputedStyle(document.documentElement).getPropertyValue('--color-teal')
     ctx.lineWidth = 3
     ctx.strokeRect(x * canvas.width, y * canvas.height, w * canvas.width, h * canvas.height)
   }, [])
@@ -452,31 +452,31 @@ export default function FaceLab() {
         </button>
       </div>
 
-      {cameraError && <p className="text-sm text-closed">{t.face.cameraError}</p>}
+      {cameraError && <p className="text-sm text-danger">{t.face.cameraError}</p>}
 
       <div className="grid gap-4 md:grid-cols-[3fr_2fr]">
-        <div className="relative aspect-[4/3] overflow-hidden rounded-lg border border-line bg-fg">
+        <div className="relative aspect-[4/3] overflow-hidden rounded-card border border-edge bg-navy">
           {/* Mirrored like a selfie; video and canvas share the same transform. */}
           <video ref={videoRef} playsInline muted className="absolute inset-0 h-full w-full -scale-x-100 object-cover" />
           <canvas ref={canvasRef} className="absolute inset-0 h-full w-full -scale-x-100 object-cover" />
 
           {challenge.status !== 'idle' && (
-            <div className="absolute inset-x-0 bottom-0 flex items-center gap-3 border-t border-line bg-surface px-4 py-3">
+            <div className="absolute inset-x-0 bottom-0 flex items-center gap-3 border-t border-edge bg-white px-4 py-3">
               {currentChallenge && (() => {
                 const { icon: Icon, animation } = CHALLENGE_ICON[currentChallenge]
-                return <Icon size={32} strokeWidth={2} aria-hidden="true" className={`shrink-0 text-accent ${animation}`} />
+                return <Icon size={32} strokeWidth={2} aria-hidden="true" className={`shrink-0 text-teal ${animation}`} />
               })()}
-              {challenge.status === 'passed' && <CircleCheck size={32} aria-hidden="true" className="shrink-0 text-open" />}
-              {challenge.status === 'failed' && <RotateCcw size={32} aria-hidden="true" className="shrink-0 text-warning" />}
+              {challenge.status === 'passed' && <CircleCheck size={32} aria-hidden="true" className="shrink-0 text-teal-dark" />}
+              {challenge.status === 'failed' && <RotateCcw size={32} aria-hidden="true" className="shrink-0 text-warn-ink" />}
 
               <div className="min-w-0 flex-1">
                 <p className="font-semibold">
                   {currentChallenge && t.face.challenges[currentChallenge]}
-                  {challenge.status === 'passed' && <span className="text-open">{t.face.challengePassed}</span>}
-                  {challenge.status === 'failed' && <span className="text-warning">{t.face.challengeFailed}</span>}
+                  {challenge.status === 'passed' && <span className="text-teal-dark">{t.face.challengePassed}</span>}
+                  {challenge.status === 'failed' && <span className="text-warn-ink">{t.face.challengeFailed}</span>}
                 </p>
                 {currentChallenge && (
-                  <p className="text-sm text-fg-muted">
+                  <p className="text-sm text-slate">
                     {t.face.challengeStep} <Num value={challenge.index + 1} /> / <Num value={challenge.sequence.length} /> ·{' '}
                     <Num value={challenge.secondsLeft} options={oneDecimal} /> {t.face.secondsLeft}
                   </p>
@@ -486,7 +486,7 @@ export default function FaceLab() {
           )}
         </div>
 
-        <section className="rounded-lg border border-line bg-surface p-4">
+        <section className="rounded-card border border-edge bg-white p-4">
           <dl>
             <Stat label={t.face.modelsLoaded}>
               {loaded ? (
@@ -506,7 +506,7 @@ export default function FaceLab() {
             </Stat>
             <Stat label={t.face.embeddingSize}>{embeddingSize !== null ? <Num value={embeddingSize} /> : '—'}</Stat>
             <Stat label={cameraOn && stats.faceFound ? t.face.faceFound : t.face.noFace}>
-              <ScanFace size={16} aria-hidden="true" className={stats.faceFound ? 'text-accent' : 'text-fg-muted'} />
+              <ScanFace size={16} aria-hidden="true" className={stats.faceFound ? 'text-teal' : 'text-slate'} />
             </Stat>
             <Stat label={t.face.yaw}>
               {stats.yaw !== null ? (
@@ -528,11 +528,11 @@ export default function FaceLab() {
             </Stat>
             <Stat label={t.face.blinks}>
               <span className="inline-flex items-center gap-2">
-                <Eye size={16} aria-hidden="true" className="text-accent" />
+                <Eye size={16} aria-hidden="true" className="text-teal" />
                 <span className="text-lg font-semibold">
                   <Num value={blinks} />
                 </span>
-                <button type="button" className="text-xs text-primary underline" onClick={resetBlinks}>
+                <button type="button" className="text-xs text-navy underline" onClick={resetBlinks}>
                   {t.face.resetBlinks}
                 </button>
               </span>
@@ -541,14 +541,14 @@ export default function FaceLab() {
         </section>
       </div>
 
-      <section className="rounded-lg border border-line bg-surface p-4">
+      <section className="rounded-card border border-edge bg-white p-4">
         <div className="mb-2 flex items-center justify-between gap-3">
-          <h2 className="text-sm font-semibold text-fg-muted">
+          <h2 className="text-sm font-semibold text-slate">
             {t.face.references} (<Num value={references.length} />)
           </h2>
           <button
             type="button"
-            className="inline-flex items-center gap-1 text-xs text-primary underline disabled:opacity-50"
+            className="inline-flex items-center gap-1 text-xs text-navy underline disabled:opacity-50"
             onClick={clearReferences}
             disabled={references.length === 0}
           >
@@ -559,24 +559,24 @@ export default function FaceLab() {
         {references.length > 0 ? (
           <ul className="flex flex-wrap gap-2">
             {references.map((label, i) => (
-              <li key={i} className="rounded-md border border-accent bg-accent-soft px-2 py-0.5 text-xs text-fg">
+              <li key={i} className="rounded-control border border-teal bg-teal-soft px-2 py-0.5 text-xs text-navy">
                 <Num value={i + 1} /> · {labelOf(label)}
               </li>
             ))}
           </ul>
         ) : (
-          <p className="text-sm text-fg-muted">{t.face.noReference}</p>
+          <p className="text-sm text-slate">{t.face.noReference}</p>
         )}
       </section>
 
-      <section className="rounded-lg border border-line bg-surface p-4">
-        <h2 className="mb-2 text-sm font-semibold text-fg-muted">
+      <section className="rounded-card border border-edge bg-white p-4">
+        <h2 className="mb-2 text-sm font-semibold text-slate">
           {t.face.history} · {t.face.threshold} <Num value={FACE_MATCH_THRESHOLD} options={{ minimumFractionDigits: 2 }} />
         </h2>
         {comparisons.length > 0 && (
           <table className="w-full text-sm">
             <thead>
-              <tr className="text-fg-muted">
+              <tr className="text-slate">
                 <th className="py-1 text-start font-normal">#</th>
                 <th className="py-1 text-start font-normal">{t.face.bestReference}</th>
                 <th className="py-1 text-end font-normal">{t.face.cosine}</th>
@@ -586,7 +586,7 @@ export default function FaceLab() {
             </thead>
             <tbody>
               {comparisons.map((c, i) => (
-                <tr key={comparisons.length - i} className="border-t border-line">
+                <tr key={comparisons.length - i} className="border-t border-edge">
                   <td className="py-1">
                     <Num value={comparisons.length - i} />
                   </td>
@@ -598,7 +598,7 @@ export default function FaceLab() {
                     <Num value={c.similarity} options={percent} />
                   </td>
                   <td className="py-1 text-end">
-                    <span className={`inline-flex items-center gap-1 font-medium ${c.accepted ? 'text-open' : 'text-closed'}`}>
+                    <span className={`inline-flex items-center gap-1 font-medium ${c.accepted ? 'text-teal-dark' : 'text-danger'}`}>
                       {c.accepted ? <CircleCheck size={14} aria-hidden="true" /> : <CircleX size={14} aria-hidden="true" />}
                       {c.accepted ? t.face.accepted : t.face.rejected}
                     </span>

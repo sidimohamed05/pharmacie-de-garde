@@ -79,22 +79,22 @@ export function MembersPanel({ pharmacyId }: { pharmacyId: string }) {
     <div className="flex flex-col gap-4">
       {error && <Alert kind="error">{error}</Alert>}
 
-      <section className="flex flex-col gap-3 rounded-lg border border-line bg-surface p-4">
-        <h2 className="text-sm font-semibold text-fg-muted">{t.pro.pendingRequests}</h2>
+      <section className="flex flex-col gap-3 rounded-card border border-edge bg-white p-4">
+        <h2 className="text-sm font-semibold text-slate">{t.pro.pendingRequests}</h2>
         {pending.length === 0 ? (
-          <p className="text-sm text-fg-muted">{t.pro.noPending}</p>
+          <p className="text-sm text-slate">{t.pro.noPending}</p>
         ) : (
-          <ul className="flex flex-col divide-y divide-line">
+          <ul className="flex flex-col divide-y divide-edge">
             {pending.map((m) => (
               <li key={m.user_id} className="flex flex-wrap items-center justify-between gap-3 py-3">
                 <div className="flex flex-col">
                   <bdi className="font-medium">{displayName(m)}</bdi>
                   {m.profile?.email && (
-                    <bdi dir="ltr" className="text-sm text-fg-muted">
+                    <bdi dir="ltr" className="text-sm text-slate">
                       {m.profile.email}
                     </bdi>
                   )}
-                  <span className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-warning">
+                  <span className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-warn-ink">
                     <Clock size={14} aria-hidden="true" />
                     {t.pro.statusPending}
                   </span>
@@ -122,21 +122,21 @@ export function MembersPanel({ pharmacyId }: { pharmacyId: string }) {
         )}
       </section>
 
-      <section className="flex flex-col gap-3 rounded-lg border border-line bg-surface p-4">
-        <h2 className="text-sm font-semibold text-fg-muted">{t.pro.team}</h2>
-        <ul className="flex flex-col divide-y divide-line">
+      <section className="flex flex-col gap-3 rounded-card border border-edge bg-white p-4">
+        <h2 className="text-sm font-semibold text-slate">{t.pro.team}</h2>
+        <ul className="flex flex-col divide-y divide-edge">
           {active.map((m) => (
             <li key={m.user_id} className="flex items-center justify-between gap-3 py-2">
               <bdi className="font-medium">{displayName(m)}</bdi>
-              <span className="inline-flex items-center gap-1 text-sm text-fg-muted">
-                <CircleCheck size={14} aria-hidden="true" className="text-open" />
+              <span className="inline-flex items-center gap-1 text-sm text-slate">
+                <CircleCheck size={14} aria-hidden="true" className="text-teal-dark" />
                 {m.role === 'owner' ? t.pro.roleOwner : t.pro.roleWorker}
               </span>
             </li>
           ))}
         </ul>
 
-        <form onSubmit={addWorker} className="flex flex-col gap-3 border-t border-line pt-4">
+        <form onSubmit={addWorker} className="flex flex-col gap-3 border-t border-edge pt-4">
           <TextField
             label={t.pro.addByEmail}
             type="email"

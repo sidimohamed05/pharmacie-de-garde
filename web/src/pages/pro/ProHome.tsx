@@ -313,7 +313,7 @@ function Stat({ value, label, tone = 'plain', to }: { value: number | null | und
   const body = (
     <>
       <span className={`block font-display text-[26px] leading-tight font-extrabold ${tone === 'warn' ? 'text-warn-ink' : ''}`}>
-        {value === undefined ? <span className="inline-block h-7 w-8 animate-pulse rounded-md bg-mist" aria-hidden="true" /> : value === null ? '—' : <Num value={value} />}
+        {value === undefined ? <span className="inline-block h-7 w-8 animate-pulse rounded-control bg-mist" aria-hidden="true" /> : value === null ? '—' : <Num value={value} />}
       </span>
       <span className={`text-xs ${tone === 'warn' ? 'font-semibold text-warn-ink' : 'text-slate'}`}>{label}</span>
     </>

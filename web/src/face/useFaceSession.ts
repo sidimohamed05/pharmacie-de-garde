@@ -104,7 +104,7 @@ function drawBox(canvas: HTMLCanvasElement | null, video: HTMLVideoElement | nul
   if (!boxRaw) return
   // boxRaw is normalized (0..1), so it is independent of the downscaled tracking input.
   const [x, y, w, h] = boxRaw
-  ctx.strokeStyle = getComputedStyle(document.documentElement).getPropertyValue('--color-accent')
+  ctx.strokeStyle = getComputedStyle(document.documentElement).getPropertyValue('--color-teal')
   ctx.lineWidth = 3
   ctx.strokeRect(x * canvas.width, y * canvas.height, w * canvas.width, h * canvas.height)
 }

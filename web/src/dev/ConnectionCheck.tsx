@@ -24,27 +24,27 @@ export default function ConnectionCheck() {
     <main className="mx-auto flex max-w-xl flex-col gap-4 p-4">
       <h1 className="text-lg font-semibold">{t.connection.title}</h1>
 
-      <section className="rounded-lg border border-line bg-surface p-4 text-sm">
+      <section className="rounded-card border border-edge bg-white p-4 text-sm">
         <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2">
-          <dt className="text-fg-muted">{t.connection.project}</dt>
+          <dt className="text-slate">{t.connection.project}</dt>
           <dd>
             <Ltr>{SUPABASE_URL.replace(/^https:\/\//, '')}</Ltr>
           </dd>
 
-          <dt className="text-fg-muted">{t.connection.status}</dt>
+          <dt className="text-slate">{t.connection.status}</dt>
           <dd>
             {!result ? (
-              <span className="inline-flex items-center gap-1.5 text-fg-muted">
+              <span className="inline-flex items-center gap-1.5 text-slate">
                 <LoaderCircle size={16} aria-hidden="true" className="motion-safe:animate-spin" />
                 {t.connection.checking}
               </span>
             ) : result.ok ? (
-              <span className="inline-flex items-center gap-1.5 font-medium text-open">
+              <span className="inline-flex items-center gap-1.5 font-medium text-teal-dark">
                 <CircleCheck size={16} aria-hidden="true" />
                 {t.connection.ok}
               </span>
             ) : (
-              <span className="inline-flex items-center gap-1.5 font-medium text-closed">
+              <span className="inline-flex items-center gap-1.5 font-medium text-danger">
                 <CircleX size={16} aria-hidden="true" />
                 {t.connection.failed}
                 {result.status !== null && (
@@ -59,7 +59,7 @@ export default function ConnectionCheck() {
 
           {result && (
             <>
-              <dt className="text-fg-muted">{t.connection.time}</dt>
+              <dt className="text-slate">{t.connection.time}</dt>
               <dd>
                 <Num value={result.ms} options={{ maximumFractionDigits: 0 }} /> {t.face.ms}
               </dd>
@@ -68,14 +68,14 @@ export default function ConnectionCheck() {
 
           {result?.ok && (
             <>
-              <dt className="text-fg-muted">{t.connection.emailAuth}</dt>
+              <dt className="text-slate">{t.connection.emailAuth}</dt>
               <dd>{result.emailEnabled ? t.connection.enabled : t.connection.disabled}</dd>
             </>
           )}
         </dl>
 
         {result && !result.ok && (
-          <pre dir="ltr" className="mt-3 overflow-x-auto rounded-md border border-line bg-bg p-3 text-start text-xs whitespace-pre-wrap">
+          <pre dir="ltr" className="mt-3 overflow-x-auto rounded-control border border-edge bg-mist p-3 text-start text-xs whitespace-pre-wrap">
             {result.message}
           </pre>
         )}
@@ -83,7 +83,7 @@ export default function ConnectionCheck() {
         <button
           type="button"
           onClick={run}
-          className="mt-4 inline-flex items-center gap-2 rounded-md border border-line px-3 py-2 font-medium hover:border-accent hover:bg-accent-soft"
+          className="mt-4 inline-flex items-center gap-2 rounded-control border border-edge px-3 py-2 font-medium hover:border-teal hover:bg-teal-soft"
         >
           <RotateCcw size={16} aria-hidden="true" />
           {t.connection.retry}

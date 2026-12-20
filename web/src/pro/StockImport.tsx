@@ -30,8 +30,8 @@ type Loaded = { fileName: string; rows: ParsedRow[] }
 type Done = { imported: number; errors: number }
 
 const chipClass = (active: boolean) =>
-  `inline-flex h-9 items-center gap-2 rounded-md border px-3 text-sm font-medium ${
-    active ? 'border-accent bg-accent-soft text-fg' : 'border-line bg-surface text-fg-muted hover:border-accent'
+  `inline-flex h-9 items-center gap-2 rounded-control border px-3 text-sm font-medium ${
+    active ? 'border-teal bg-teal-soft text-navy' : 'border-edge bg-white text-slate hover:border-teal'
   }`
 
 function RowStatus({ row }: { row: PreviewRow }) {
@@ -39,12 +39,12 @@ function RowStatus({ row }: { row: PreviewRow }) {
   const ti = t.pro.import
   if (row.status === 'error') {
     return (
-      <span className="flex flex-col gap-0.5 text-closed">
+      <span className="flex flex-col gap-0.5 text-danger">
         <span className="inline-flex items-center gap-1 font-medium">
           <CircleX size={16} aria-hidden="true" className="shrink-0" />
           {ti.statusError}
         </span>
-        <span className="text-xs text-fg">
+        <span className="text-xs text-navy">
           {row.error === 'duplicate' ? (
             <Template text={ti.errors.duplicate} values={{ line: <Num value={row.duplicateOf ?? 0} /> }} />
           ) : (
@@ -57,18 +57,18 @@ function RowStatus({ row }: { row: PreviewRow }) {
   if (row.status === 'new') {
     return (
       <span className="inline-flex items-center gap-1 font-medium">
-        <Plus size={16} aria-hidden="true" className="shrink-0 text-fg-muted" />
+        <Plus size={16} aria-hidden="true" className="shrink-0 text-slate" />
         {ti.statusNew}
       </span>
     )
   }
   return (
     <span className="flex flex-col gap-0.5">
-      <span className="inline-flex items-center gap-1 font-medium text-open">
+      <span className="inline-flex items-center gap-1 font-medium text-teal-dark">
         <CircleCheck size={16} aria-hidden="true" className="shrink-0" />
         {ti.statusCatalog}
       </span>
-      {row.linksBarcode && <span className="text-xs text-fg-muted">{ti.linksBarcode}</span>}
+      {row.linksBarcode && <span className="text-xs text-slate">{ti.linksBarcode}</span>}
     </span>
   )
 }
@@ -77,7 +77,7 @@ function RowQuantity({ row, mode }: { row: PreviewRow; mode: ImportMode }) {
   const { t } = useI18n()
   const ti = t.pro.import
   if (row.status === 'error') {
-    return row.quantityText ? <Ltr className="text-fg-muted">{row.quantityText}</Ltr> : null
+    return row.quantityText ? <Ltr className="text-slate">{row.quantityText}</Ltr> : null
   }
   return (
     <span className="flex flex-col">
@@ -85,7 +85,7 @@ function RowQuantity({ row, mode }: { row: PreviewRow; mode: ImportMode }) {
         <Num value={row.result} />
       </span>
       {row.current !== null && (
-        <span className="text-xs text-fg-muted tabular-nums">
+        <span className="text-xs text-slate tabular-nums">
           {mode === 'add' ? (
             <Ltr>
               <Template text={ti.addedQty} values={{ current: <Num value={row.current} />, added: <Num value={row.quantity ?? 0} /> }} />
@@ -217,9 +217,9 @@ export function StockImport({
     code === 'tooMany' ? <Template text={ti.fileErrors.tooMany} values={{ max: <Num value={MAX_IMPORT_ROWS} /> }} /> : ti.fileErrors[code]
 
   return (
-    <section className="flex flex-col gap-3 rounded-lg border border-line bg-surface p-4">
-      <h2 className="text-sm font-semibold text-fg-muted">{ti.title}</h2>
-      <p className="text-sm text-fg-muted">{ti.intro}</p>
+    <section className="flex flex-col gap-3 rounded-card border border-edge bg-white p-4">
+      <h2 className="text-sm font-semibold text-slate">{ti.title}</h2>
+      <p className="text-sm text-slate">{ti.intro}</p>
 
       <div className="flex flex-wrap gap-2">
         <Button type="button" variant="secondary" loading={templateBusy} onClick={() => void downloadTemplate()}>
@@ -237,14 +237,14 @@ export function StockImport({
         />
         <label
           htmlFor={inputId}
-          className="inline-flex h-11 cursor-pointer items-center justify-center gap-2 rounded-md border border-line bg-surface px-4 font-medium text-fg hover:border-accent hover:bg-accent-soft peer-focus-visible:outline-2 peer-focus-visible:outline-primary peer-disabled:cursor-not-allowed peer-disabled:opacity-60"
+          className="inline-flex h-11 cursor-pointer items-center justify-center gap-2 rounded-control border border-edge bg-white px-4 font-medium text-navy hover:border-teal hover:bg-teal-soft peer-focus-visible:outline-2 peer-focus-visible:outline-navy peer-disabled:cursor-not-allowed peer-disabled:opacity-60"
         >
           <FileUp size={18} aria-hidden="true" />
           {loaded ? ti.changeFile : ti.chooseFile}
         </label>
       </div>
 
-      {reading && <p className="text-sm text-fg-muted">{ti.reading}</p>}
+      {reading && <p className="text-sm text-slate">{ti.reading}</p>}
       {fileError && <Alert kind="error">{fileErrorText(fileError)}</Alert>}
       {done && (
         <Alert kind="success">
@@ -260,32 +260,32 @@ export function StockImport({
       )}
 
       {loaded && (
-        <div className="flex flex-col gap-3 border-t border-line pt-3">
+        <div className="flex flex-col gap-3 border-t border-edge pt-3">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <h3 className="font-semibold">{ti.previewTitle}</h3>
-            <bdi dir="ltr" className="max-w-full truncate text-sm text-fg-muted">
+            <bdi dir="ltr" className="max-w-full truncate text-sm text-slate">
               {loaded.fileName}
             </bdi>
           </div>
 
           <dl className="flex flex-wrap gap-x-5 gap-y-1 text-sm">
             <div className="flex items-center gap-1">
-              <CircleCheck size={16} aria-hidden="true" className="text-open" />
-              <dt className="text-fg-muted">{ti.inCatalogCount}</dt>
+              <CircleCheck size={16} aria-hidden="true" className="text-teal-dark" />
+              <dt className="text-slate">{ti.inCatalogCount}</dt>
               <dd className="font-semibold tabular-nums">
                 <Num value={counts.catalog} />
               </dd>
             </div>
             <div className="flex items-center gap-1">
-              <Plus size={16} aria-hidden="true" className="text-fg-muted" />
-              <dt className="text-fg-muted">{ti.newCount}</dt>
+              <Plus size={16} aria-hidden="true" className="text-slate" />
+              <dt className="text-slate">{ti.newCount}</dt>
               <dd className="font-semibold tabular-nums">
                 <Num value={counts.new} />
               </dd>
             </div>
             <div className="flex items-center gap-1">
-              <CircleX size={16} aria-hidden="true" className={counts.error > 0 ? 'text-closed' : 'text-fg-muted'} />
-              <dt className="text-fg-muted">{ti.errorCount}</dt>
+              <CircleX size={16} aria-hidden="true" className={counts.error > 0 ? 'text-danger' : 'text-slate'} />
+              <dt className="text-slate">{ti.errorCount}</dt>
               <dd className="font-semibold tabular-nums">
                 <Num value={counts.error} />
               </dd>
@@ -297,8 +297,8 @@ export function StockImport({
             {(['replace', 'add'] as const).map((m) => (
               <label
                 key={m}
-                className={`flex cursor-pointer items-start gap-3 rounded-md border p-3 ${
-                  mode === m ? 'border-accent bg-accent-soft' : 'border-line hover:border-accent'
+                className={`flex cursor-pointer items-start gap-3 rounded-control border p-3 ${
+                  mode === m ? 'border-teal bg-teal-soft' : 'border-edge hover:border-teal'
                 }`}
               >
                 <input
@@ -307,11 +307,11 @@ export function StockImport({
                   value={m}
                   checked={mode === m}
                   onChange={() => setMode(m)}
-                  className="mt-1 accent-primary"
+                  className="mt-1 accent-navy"
                 />
                 <span className="flex flex-col">
                   <span className="font-medium">{m === 'replace' ? ti.modeReplace : ti.modeAdd}</span>
-                  <span className="text-sm text-fg-muted">{m === 'replace' ? ti.modeReplaceHint : ti.modeAddHint}</span>
+                  <span className="text-sm text-slate">{m === 'replace' ? ti.modeReplaceHint : ti.modeAddHint}</span>
                 </span>
               </label>
             ))}
@@ -334,9 +334,9 @@ export function StockImport({
             </div>
           )}
 
-          <div className="max-h-[60dvh] overflow-auto rounded-md border border-line">
+          <div className="max-h-[60dvh] overflow-auto rounded-control border border-edge">
             <table className="w-full min-w-[34rem] border-collapse text-sm">
-              <thead className="sticky top-0 bg-bg text-start text-xs text-fg-muted">
+              <thead className="sticky top-0 bg-mist text-start text-xs text-slate">
                 <tr>
                   <th scope="col" className="w-14 px-3 py-2 text-start font-medium">{ti.colLine}</th>
                   <th scope="col" className="px-3 py-2 text-start font-medium">{ti.colMedicine}</th>
@@ -344,24 +344,24 @@ export function StockImport({
                   <th scope="col" className="w-48 px-3 py-2 text-start font-medium">{ti.colStatus}</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-line">
+              <tbody className="divide-y divide-edge">
                 {shown.map((row) => (
                   <tr key={row.line} className="align-top">
-                    <td className="px-3 py-2 text-fg-muted tabular-nums">
+                    <td className="px-3 py-2 text-slate tabular-nums">
                       <Num value={row.line} />
                     </td>
                     <td className="px-3 py-2">
                       <span className="flex min-w-0 flex-col">
                         <bdi dir="ltr" className="font-medium break-words">
                           {row.name || '—'}
-                          {row.form && <span className="font-normal text-fg-muted"> · {row.form}</span>}
+                          {row.form && <span className="font-normal text-slate"> · {row.form}</span>}
                         </bdi>
                         {row.dci && (
-                          <bdi dir="ltr" className="text-xs break-words text-fg-muted">
+                          <bdi dir="ltr" className="text-xs break-words text-slate">
                             {row.dci}
                           </bdi>
                         )}
-                        {row.barcode && <Ltr className="text-xs text-fg-muted tabular-nums">{row.barcode}</Ltr>}
+                        {row.barcode && <Ltr className="text-xs text-slate tabular-nums">{row.barcode}</Ltr>}
                       </span>
                     </td>
                     <td className="px-3 py-2">
@@ -376,7 +376,7 @@ export function StockImport({
             </table>
           </div>
 
-          {counts.error > 0 && <p className="text-sm text-fg-muted">{ti.errorsSkipped}</p>}
+          {counts.error > 0 && <p className="text-sm text-slate">{ti.errorsSkipped}</p>}
           {saveError && (
             <Alert kind="error">
               {saveError.line ? (

@@ -34,9 +34,9 @@ type StockEntry = { quantity: number; medicine: Medicine }
 type Mode = 'scan' | 'name'
 
 const MAX_SALE = 100
-const linkClass = 'text-sm text-primary underline underline-offset-2'
+const linkClass = 'text-sm text-navy underline underline-offset-2'
 const stepButton =
-  'flex size-11 shrink-0 items-center justify-center rounded-md border border-line bg-surface text-fg hover:border-accent hover:bg-accent-soft disabled:cursor-not-allowed disabled:opacity-50'
+  'flex size-11 shrink-0 items-center justify-center rounded-control border border-edge bg-white text-navy hover:border-teal hover:bg-teal-soft disabled:cursor-not-allowed disabled:opacity-50'
 
 async function lookup(pharmacyId: string, code: string): Promise<Lookup> {
   const medicine = await getMedicineByBarcode(code)
@@ -56,14 +56,14 @@ async function fetchStockList(pharmacyId: string): Promise<StockEntry[]> {
 function MedicineTitle({ m }: { m: Medicine }) {
   return (
     <div className="flex items-start gap-2">
-      <Pill size={20} aria-hidden="true" className="mt-0.5 shrink-0 text-primary" />
+      <Pill size={20} aria-hidden="true" className="mt-0.5 shrink-0 text-navy" />
       <div className="flex min-w-0 flex-col items-start">
         <bdi dir="ltr" className="max-w-full font-semibold">
           {m.name}
-          {m.form && <span className="font-normal text-fg-muted"> · {m.form}</span>}
+          {m.form && <span className="font-normal text-slate"> · {m.form}</span>}
         </bdi>
         {m.dci && (
-          <bdi dir="ltr" className="max-w-full text-sm text-fg-muted">
+          <bdi dir="ltr" className="max-w-full text-sm text-slate">
             {m.dci}
           </bdi>
         )}
@@ -78,12 +78,12 @@ function StockLine({ quantity }: { quantity: number }) {
   const low = !out && quantity <= LOW_STOCK_THRESHOLD
   return (
     <p className="flex flex-wrap items-center gap-x-3 gap-y-1">
-      <span className="text-sm text-fg-muted">{t.sell.inStock}</span>
+      <span className="text-sm text-slate">{t.sell.inStock}</span>
       <span className="text-2xl font-semibold tabular-nums">
         <Num value={quantity} />
       </span>
       {(out || low) && (
-        <span className={`inline-flex items-center gap-1 text-sm font-medium ${out ? 'text-closed' : 'text-warning'}`}>
+        <span className={`inline-flex items-center gap-1 text-sm font-medium ${out ? 'text-danger' : 'text-warn-ink'}`}>
           {out ? <CircleX size={16} aria-hidden="true" /> : <TriangleAlert size={16} aria-hidden="true" />}
           {out ? t.pro.stock.out : t.pro.stock.low}
         </span>
@@ -197,7 +197,7 @@ function NotStocked({ pharmacyId, medicine, isOwner, onAdded }: { pharmacyId: st
           </div>
         </form>
       ) : (
-        <p className="text-sm text-fg-muted">{t.sell.askOwnerStock}</p>
+        <p className="text-sm text-slate">{t.sell.askOwnerStock}</p>
       )}
       {error && <Alert kind="error">{error}</Alert>}
     </div>
@@ -246,28 +246,28 @@ function LinkBarcode({ pharmacyId, code, onLinked }: { pharmacyId: string; code:
     <div className="flex flex-col gap-3">
       <p className="text-sm">{t.sell.linkHelp}</p>
       <div className="relative">
-        <Search size={18} aria-hidden="true" className="pointer-events-none absolute inset-y-0 start-3 my-auto text-fg-muted" />
+        <Search size={18} aria-hidden="true" className="pointer-events-none absolute inset-y-0 start-3 my-auto text-slate" />
         <input
           type="search"
           aria-label={t.sell.linkSearch}
           placeholder={t.sell.linkSearch}
           autoComplete="off"
-          className="h-11 w-full rounded-md border border-line bg-surface ps-10 pe-3 placeholder:text-fg-muted focus-visible:border-primary focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-primary"
+          className="h-11 w-full rounded-control border border-edge bg-white ps-10 pe-3 placeholder:text-slate focus-visible:border-navy focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-navy"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
       </div>
       {catalog === null ? (
-        <p className="text-sm text-fg-muted">{t.common.loading}</p>
+        <p className="text-sm text-slate">{t.common.loading}</p>
       ) : query.trim() === '' ? null : results.length === 0 ? (
-        <p className="text-sm text-fg-muted">
+        <p className="text-sm text-slate">
           {t.sell.linkNoMatch}{' '}
           <Link to="/pro" className={linkClass}>
             {t.sell.linkAddInStock}
           </Link>
         </p>
       ) : (
-        <ul className="flex flex-col divide-y divide-line rounded-md border border-line">
+        <ul className="flex flex-col divide-y divide-edge rounded-control border border-edge">
           {results.map((m) => (
             <li key={m.id} className="flex items-center justify-between gap-3 px-3 py-2">
               <MedicineTitle m={m} />
@@ -315,14 +315,14 @@ function StockSearch({ pharmacyId, onPick }: { pharmacyId: string; onPick: (entr
   return (
     <section className="flex flex-col gap-3">
       <div className="relative">
-        <Search size={18} aria-hidden="true" className="pointer-events-none absolute inset-y-0 start-3 my-auto text-fg-muted" />
+        <Search size={18} aria-hidden="true" className="pointer-events-none absolute inset-y-0 start-3 my-auto text-slate" />
         <input
           type="search"
           aria-label={t.sell.nameSearchLabel}
           placeholder={t.sell.nameSearchPlaceholder}
           autoComplete="off"
           autoFocus
-          className="h-12 w-full rounded-md border border-line bg-surface ps-10 pe-3 placeholder:text-fg-muted focus-visible:border-primary focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-primary"
+          className="h-12 w-full rounded-control border border-edge bg-white ps-10 pe-3 placeholder:text-slate focus-visible:border-navy focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-navy"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
@@ -330,25 +330,25 @@ function StockSearch({ pharmacyId, onPick }: { pharmacyId: string; onPick: (entr
       {failed ? (
         <Alert kind="error">{failed}</Alert>
       ) : list === null ? (
-        <p className="text-sm text-fg-muted">{t.common.loading}</p>
+        <p className="text-sm text-slate">{t.common.loading}</p>
       ) : list.length === 0 ? (
-        <p className="text-sm text-fg-muted">{t.sell.nameSearchEmptyStock}</p>
+        <p className="text-sm text-slate">{t.sell.nameSearchEmptyStock}</p>
       ) : query.trim() === '' ? (
-        <p className="text-sm text-fg-muted">{t.sell.nameSearchHint}</p>
+        <p className="text-sm text-slate">{t.sell.nameSearchHint}</p>
       ) : results.length === 0 ? (
-        <p className="text-sm text-fg-muted">{t.sell.nameSearchNoMatch}</p>
+        <p className="text-sm text-slate">{t.sell.nameSearchNoMatch}</p>
       ) : (
-        <ul className="flex flex-col divide-y divide-line rounded-md border border-line bg-surface">
+        <ul className="flex flex-col divide-y divide-edge rounded-control border border-edge bg-white">
           {results.map((e) => (
             <li key={e.medicine.id}>
               <button
                 type="button"
-                className="flex w-full items-center justify-between gap-3 px-3 py-3 text-start hover:bg-accent-soft"
+                className="flex w-full items-center justify-between gap-3 px-3 py-3 text-start hover:bg-teal-soft"
                 onClick={() => onPick(e)}
               >
                 <MedicineTitle m={e.medicine} />
                 <span className="flex shrink-0 items-center gap-2">
-                  <span className={`text-sm tabular-nums ${e.quantity <= 0 ? 'text-closed' : 'text-fg-muted'}`}>
+                  <span className={`text-sm tabular-nums ${e.quantity <= 0 ? 'text-danger' : 'text-slate'}`}>
                     {e.quantity <= 0 ? (
                       <span className="inline-flex items-center gap-1">
                         <CircleX size={14} aria-hidden="true" />
@@ -358,7 +358,7 @@ function StockSearch({ pharmacyId, onPick }: { pharmacyId: string; onPick: (entr
                       <Plural n={e.quantity} forms={t.sell.boxCount} />
                     )}
                   </span>
-                  <Chevron size={18} aria-hidden="true" className="text-fg-muted" />
+                  <Chevron size={18} aria-hidden="true" className="text-slate" />
                 </span>
               </button>
             </li>
@@ -370,8 +370,8 @@ function StockSearch({ pharmacyId, onPick }: { pharmacyId: string; onPick: (entr
 }
 
 const modeButton = (active: boolean) =>
-  `inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-md border px-3 text-sm font-medium ${
-    active ? 'border-accent bg-accent-soft text-fg' : 'border-line bg-surface text-fg-muted hover:border-accent'
+  `inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-control border px-3 text-sm font-medium ${
+    active ? 'border-teal bg-teal-soft text-navy' : 'border-edge bg-white text-slate hover:border-teal'
   }`
 
 function Seller({ membership }: { membership: Membership }) {
@@ -486,7 +486,7 @@ function Seller({ membership }: { membership: Membership }) {
       )}
 
       {loading && (
-        <p className="inline-flex items-center gap-2 text-fg-muted">
+        <p className="inline-flex items-center gap-2 text-slate">
           <LoaderCircle size={18} aria-hidden="true" className="motion-safe:animate-spin" />
           {t.common.loading}
         </p>
@@ -507,10 +507,10 @@ function Seller({ membership }: { membership: Membership }) {
       )}
 
       {current && !loading && (
-        <section className="flex flex-col gap-4 rounded-lg border border-line bg-surface p-4">
+        <section className="flex flex-col gap-4 rounded-card border border-edge bg-white p-4">
           {current.code && (
-            <p className="text-xs text-fg-muted">
-              {t.sell.code} <Ltr className="font-medium text-fg">{current.code}</Ltr>
+            <p className="text-xs text-slate">
+              {t.sell.code} <Ltr className="font-medium text-navy">{current.code}</Ltr>
             </p>
           )}
           {current.medicine ? (
@@ -532,17 +532,17 @@ function Seller({ membership }: { membership: Membership }) {
             </>
           ) : (
             <>
-              <p className="inline-flex items-center gap-2 font-semibold text-warning">
+              <p className="inline-flex items-center gap-2 font-semibold text-warn-ink">
                 <TriangleAlert size={18} aria-hidden="true" />
-                <span className="text-fg">{t.sell.unknown}</span>
+                <span className="text-navy">{t.sell.unknown}</span>
               </p>
               {isOwner && current.code ? (
                 <LinkBarcode pharmacyId={pharmacyId} code={current.code} onLinked={() => void refresh()} />
               ) : (
-                <p className="text-sm text-fg-muted">{t.sell.askOwnerLink}</p>
+                <p className="text-sm text-slate">{t.sell.askOwnerLink}</p>
               )}
-              <div className="flex flex-col gap-2 border-t border-line pt-3">
-                {isOwner && <p className="text-sm text-fg-muted">{t.sell.orSellByName}</p>}
+              <div className="flex flex-col gap-2 border-t border-edge pt-3">
+                {isOwner && <p className="text-sm text-slate">{t.sell.orSellByName}</p>}
                 <Button variant={isOwner ? 'secondary' : 'primary'} onClick={() => choose('name')} className="w-full">
                   <Search size={18} aria-hidden="true" />
                   {t.sell.searchByNameAndSell}
@@ -567,7 +567,7 @@ function Seller({ membership }: { membership: Membership }) {
       )}
       {sold && current?.quantity === 0 && (
         <p className="inline-flex items-center gap-2 text-sm">
-          <CircleX size={16} aria-hidden="true" className="shrink-0 text-closed" />
+          <CircleX size={16} aria-hidden="true" className="shrink-0 text-danger" />
           {t.sell.nowUnavailable}
         </p>
       )}
@@ -582,7 +582,7 @@ export default function SellPage() {
   return (
     <ProPage title={t.sell.title} icon={ScanBarcode} width="narrow">
       {loading ? (
-        <p className="text-fg-muted">{t.common.loading}</p>
+        <p className="text-slate">{t.common.loading}</p>
       ) : !membership || membership.status !== 'active' ? (
         <p>{t.presence.notMember}</p>
       ) : (

@@ -39,7 +39,7 @@ export function JoinPharmacy() {
 
   return (
     <ProPage title={t.pro.joinTitle} width="narrow">
-      <form onSubmit={submit} className="flex flex-col gap-4 rounded-lg border border-line bg-surface p-5">
+      <form onSubmit={submit} className="flex flex-col gap-4 rounded-card border border-edge bg-white p-5">
         <TextField
           label={t.pro.joinCode}
           dir="ltr"
@@ -47,7 +47,7 @@ export function JoinPharmacy() {
           autoComplete="off"
           required
           placeholder="PH-0000"
-          className="h-14 w-full rounded-md border border-line bg-surface px-3 text-2xl font-semibold tracking-widest uppercase focus-visible:border-primary focus-visible:outline-2 focus-visible:outline-primary"
+          className="h-14 w-full rounded-control border border-edge bg-white px-3 text-2xl font-semibold tracking-widest uppercase focus-visible:border-navy focus-visible:outline-2 focus-visible:outline-navy"
           hint={<Template text={t.pro.codeHint} values={{ example: <Ltr>PH-4821</Ltr> }} />}
           value={code}
           onChange={(e) => setCode(e.target.value)}

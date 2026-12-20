@@ -13,7 +13,7 @@ import { fetchFaceStatus, type FaceStatus } from '../../pro/presence'
 
 type Step = 'status' | 'consent' | 'camera' | 'saving' | 'saved'
 
-const linkClass = 'text-sm text-primary underline underline-offset-2'
+const linkClass = 'text-sm text-navy underline underline-offset-2'
 
 function Camera({ onDone, onCancel }: { onDone: (embeddings: number[][]) => void; onCancel: () => void }) {
   const { t } = useI18n()
@@ -110,17 +110,17 @@ export default function FaceEnroll() {
       {deleted && step === 'consent' && <Alert kind="success">{t.presence.deleted}</Alert>}
 
       {status === null ? (
-        <p className="inline-flex items-center gap-2 text-fg-muted">
+        <p className="inline-flex items-center gap-2 text-slate">
           <LoaderCircle size={18} aria-hidden="true" className="motion-safe:animate-spin" />
           {t.common.loading}
         </p>
       ) : step === 'status' ? (
-        <section className="flex flex-col gap-3 rounded-lg border border-line bg-surface p-4">
-          <p className="inline-flex items-center gap-2 font-medium text-open">
+        <section className="flex flex-col gap-3 rounded-card border border-edge bg-white p-4">
+          <p className="inline-flex items-center gap-2 font-medium text-teal-dark">
             <CircleCheck size={18} aria-hidden="true" />
             {t.presence.enrolled}
           </p>
-          <p className="text-sm text-fg-muted">{t.presence.enrolledHint}</p>
+          <p className="text-sm text-slate">{t.presence.enrolledHint}</p>
           <div className="flex flex-wrap gap-2">
             <Button variant="secondary" onClick={() => setStep('consent')}>
               <ScanFace size={18} aria-hidden="true" />
@@ -133,9 +133,9 @@ export default function FaceEnroll() {
           </div>
         </section>
       ) : step === 'consent' ? (
-        <section className="flex flex-col gap-4 rounded-lg border border-line bg-surface p-4">
+        <section className="flex flex-col gap-4 rounded-card border border-edge bg-white p-4">
           <h2 className="inline-flex items-center gap-2 font-semibold">
-            <ShieldCheck size={20} aria-hidden="true" className="text-primary" />
+            <ShieldCheck size={20} aria-hidden="true" className="text-navy" />
             {t.presence.consentTitle}
           </h2>
           <ul className="flex list-disc flex-col gap-2 ps-5 text-sm">
@@ -143,10 +143,10 @@ export default function FaceEnroll() {
               <li key={point}>{point}</li>
             ))}
           </ul>
-          <label className="flex items-start gap-3 rounded-md border border-line p-3">
+          <label className="flex items-start gap-3 rounded-control border border-edge p-3">
             <input
               type="checkbox"
-              className="mt-0.5 size-5 shrink-0 accent-primary"
+              className="mt-0.5 size-5 shrink-0 accent-navy"
               checked={consent}
               onChange={(e) => setConsent(e.target.checked)}
             />
@@ -166,17 +166,17 @@ export default function FaceEnroll() {
         </section>
       ) : step === 'camera' ? (
         <>
-          <p className="text-sm text-fg-muted">{t.presence.enrollInstructions}</p>
+          <p className="text-sm text-slate">{t.presence.enrollInstructions}</p>
           <Camera onDone={(e) => void save(e)} onCancel={() => setStep(status.enrolled ? 'status' : 'consent')} />
         </>
       ) : step === 'saving' ? (
-        <p className="inline-flex items-center gap-2 text-fg-muted">
+        <p className="inline-flex items-center gap-2 text-slate">
           <LoaderCircle size={18} aria-hidden="true" className="motion-safe:animate-spin" />
           {t.presence.saving}
         </p>
       ) : (
-        <section className="flex flex-col gap-3 rounded-lg border border-line bg-surface p-4">
-          <p className="inline-flex items-center gap-2 font-semibold text-open">
+        <section className="flex flex-col gap-3 rounded-card border border-edge bg-white p-4">
+          <p className="inline-flex items-center gap-2 font-semibold text-teal-dark">
             <CircleCheck size={20} aria-hidden="true" />
             {t.presence.savedTitle}
           </p>
@@ -184,7 +184,7 @@ export default function FaceEnroll() {
           <div>
             <Link
               to="/pro"
-              className="inline-flex h-11 items-center justify-center rounded-md bg-primary px-4 font-medium text-white hover:bg-primary/90"
+              className="inline-flex h-11 items-center justify-center rounded-control bg-navy px-4 font-medium text-white hover:bg-navy/90"
             >
               {t.presence.backToDashboard}
             </Link>

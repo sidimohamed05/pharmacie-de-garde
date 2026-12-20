@@ -22,12 +22,12 @@ export type Feedback = { kind: 'success' | 'error' | 'info'; text: string } | nu
 
 // A status is a word + an icon, never color alone.
 const STATUS_ICON: Record<ReservationStatus, { icon: LucideIcon; className: string }> = {
-  pending: { icon: Clock, className: 'text-warning' },
-  accepted: { icon: Check, className: 'text-open' },
-  collected: { icon: PackageCheck, className: 'text-open' },
-  rejected: { icon: CircleX, className: 'text-closed' },
-  cancelled: { icon: CircleX, className: 'text-fg-muted' },
-  expired: { icon: Clock, className: 'text-fg-muted' },
+  pending: { icon: Clock, className: 'text-warn-ink' },
+  accepted: { icon: Check, className: 'text-teal-dark' },
+  collected: { icon: PackageCheck, className: 'text-teal-dark' },
+  rejected: { icon: CircleX, className: 'text-danger' },
+  cancelled: { icon: CircleX, className: 'text-slate' },
+  expired: { icon: Clock, className: 'text-slate' },
 }
 
 /** "dw 4821", "4821", "DW-4821" → "DW-4821". */
@@ -68,12 +68,12 @@ export function RejectForm({ r, onDone, onCancel }: { r: Reservation; onDone: (f
   }
 
   return (
-    <form onSubmit={submit} className="flex flex-col gap-3 rounded-md border border-line bg-bg p-3">
+    <form onSubmit={submit} className="flex flex-col gap-3 rounded-control border border-edge bg-mist p-3">
       <fieldset className="flex flex-col gap-2">
         <legend className="mb-1 text-sm font-semibold">{t.requests.rejectTitle}</legend>
         {[...reasons, 'other'].map((value) => (
           <label key={value} className="flex min-h-11 items-center gap-2 text-sm">
-            <input type="radio" name={`reason-${r.id}`} value={value} checked={choice === value} onChange={() => setChoice(value)} className="size-4 accent-primary" />
+            <input type="radio" name={`reason-${r.id}`} value={value} checked={choice === value} onChange={() => setChoice(value)} className="size-4 accent-navy" />
             {value === 'other' ? t.requests.otherReason : value}
           </label>
         ))}
@@ -81,14 +81,14 @@ export function RejectForm({ r, onDone, onCancel }: { r: Reservation; onDone: (f
           <input
             id={otherId}
             aria-label={t.requests.otherReason}
-            className="h-11 w-full rounded-md border border-line bg-surface px-3"
+            className="h-11 w-full rounded-control border border-edge bg-white px-3"
             value={other}
             onChange={(e) => setOther(e.target.value)}
             maxLength={200}
             autoFocus
           />
         )}
-        <p className="text-xs text-fg-muted">{t.requests.rejectHint}</p>
+        <p className="text-xs text-slate">{t.requests.rejectHint}</p>
       </fieldset>
       {error && <Alert kind="error">{error}</Alert>}
       <div className="flex gap-2">
@@ -123,7 +123,7 @@ function CollectConfirm({ r, onDone, onCancel }: { r: Reservation; onDone: (f: F
     }
   }
   return (
-    <div className="flex flex-col gap-3 rounded-md border border-accent bg-accent-soft p-3">
+    <div className="flex flex-col gap-3 rounded-control border border-teal bg-teal-soft p-3">
       <p className="font-semibold">
         <Template
           text={t.requests.confirmCollect}
@@ -134,7 +134,7 @@ function CollectConfirm({ r, onDone, onCancel }: { r: Reservation; onDone: (f: F
           }}
         />
       </p>
-      <p className="text-sm text-fg-muted">{t.requests.stockNote}</p>
+      <p className="text-sm text-slate">{t.requests.stockNote}</p>
       {error && <Alert kind="error">{error}</Alert>}
       <div className="flex gap-2">
         <Button onClick={confirm} loading={busy}>
@@ -172,7 +172,7 @@ function RequestCard({ r, status, onFeedback }: { r: Reservation; status: Reserv
   }
 
   return (
-    <article className={`flex flex-col gap-3 rounded-lg border bg-surface p-4 ${status === 'pending' ? 'border-accent' : 'border-line'}`}>
+    <article className={`flex flex-col gap-3 rounded-card border bg-white p-4 ${status === 'pending' ? 'border-teal' : 'border-edge'}`}>
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <h4 className="font-semibold">
@@ -192,7 +192,7 @@ function RequestCard({ r, status, onFeedback }: { r: Reservation; status: Reserv
           <p className="truncate font-medium">
             <bdi>{r.customer_name}</bdi>
           </p>
-          <p className="text-fg-muted">
+          <p className="text-slate">
             <Phone value={r.customer_phone} />
           </p>
         </div>
@@ -200,15 +200,15 @@ function RequestCard({ r, status, onFeedback }: { r: Reservation; status: Reserv
           href={telUrl(r.customer_phone)}
           aria-label={t.requests.call.replace('{name}', r.customer_name)}
           title={t.requests.call.replace('{name}', r.customer_name)}
-          className="flex size-11 shrink-0 items-center justify-center rounded-md border border-line hover:border-accent hover:bg-accent-soft focus-visible:outline-2 focus-visible:outline-primary"
+          className="flex size-11 shrink-0 items-center justify-center rounded-control border border-edge hover:border-teal hover:bg-teal-soft focus-visible:outline-2 focus-visible:outline-navy"
         >
-          <PhoneIcon size={18} aria-hidden="true" className="text-primary" />
+          <PhoneIcon size={18} aria-hidden="true" className="text-navy" />
         </a>
       </div>
 
       {r.note && (
-        <p className="flex items-start gap-2 rounded-md bg-bg p-2.5 text-sm">
-          <StickyNote size={16} aria-hidden="true" className="mt-0.5 shrink-0 text-fg-muted" />
+        <p className="flex items-start gap-2 rounded-control bg-mist p-2.5 text-sm">
+          <StickyNote size={16} aria-hidden="true" className="mt-0.5 shrink-0 text-slate" />
           <span>
             <span className="sr-only">{t.requests.note}: </span>
             <bdi>{r.note}</bdi>
@@ -218,10 +218,10 @@ function RequestCard({ r, status, onFeedback }: { r: Reservation; status: Reserv
 
       {status === 'pending' && r.expires_at && <ExpiryCountdown iso={r.expires_at} />}
 
-      <p className="flex flex-wrap gap-x-3 text-xs text-fg-muted">
+      <p className="flex flex-wrap gap-x-3 text-xs text-slate">
         <Template text={t.requests.receivedAt} values={{ time: <TimeOfDay iso={r.created_at} /> }} />
         {r.expires_at && (
-          <span className="font-semibold text-fg">
+          <span className="font-semibold text-navy">
             <Template text={status === 'pending' ? t.requests.answerBefore : t.requests.heldUntil} values={{ time: <TimeOfDay iso={r.expires_at} /> }} />
           </span>
         )}
@@ -270,7 +270,7 @@ function CollectByCode({ accepted, onFeedback }: { accepted: Reservation[]; onFe
   }
 
   return (
-    <section className="flex flex-col gap-3 rounded-lg border border-line bg-surface p-4">
+    <section className="flex flex-col gap-3 rounded-card border border-edge bg-white p-4">
       <form onSubmit={find} className="flex flex-col gap-1.5">
         <label htmlFor={inputId} className="text-sm font-semibold">
           {t.requests.byCode}
@@ -282,7 +282,7 @@ function CollectByCode({ accepted, onFeedback }: { accepted: Reservation[]; onFe
             autoComplete="off"
             autoCapitalize="characters"
             placeholder="DW-XXXX"
-            className="h-11 min-w-0 flex-1 rounded-md border border-line bg-surface px-3 font-semibold tracking-wider uppercase"
+            className="h-11 min-w-0 flex-1 rounded-control border border-edge bg-white px-3 font-semibold tracking-wider uppercase"
             value={code}
             onChange={(e) => {
               setCode(e.target.value)
@@ -317,7 +317,7 @@ export function RequestsPanel({ requests, compact = false }: { requests: Reserva
   const { list, now, soundReady } = requests
   const [feedback, setFeedback] = useState<Feedback>(null)
 
-  if (list.state === 'loading') return <p className="text-fg-muted">{t.common.loading}</p>
+  if (list.state === 'loading') return <p className="text-slate">{t.common.loading}</p>
   if (list.state === 'error') return <Alert kind="error">{t.requests.loadError}</Alert>
 
   const rows = list.data.map((r) => ({ r, status: reservationStatusAt(r, now) }))
@@ -328,12 +328,12 @@ export function RequestsPanel({ requests, compact = false }: { requests: Reserva
 
   return (
     <div className="flex flex-col gap-4">
-      {!soundReady && <p className="text-sm text-fg-muted">{t.requests.soundHint}</p>}
+      {!soundReady && <p className="text-sm text-slate">{t.requests.soundHint}</p>}
       {feedback && <Alert kind={feedback.kind}>{feedback.text}</Alert>}
 
       {accepted.length > 0 && <CollectByCode accepted={accepted.map((x) => x.r)} onFeedback={setFeedback} />}
 
-      {pending.length === 0 && accepted.length === 0 && <p className="rounded-lg border border-line bg-surface p-4 text-fg-muted">{t.requests.empty}</p>}
+      {pending.length === 0 && accepted.length === 0 && <p className="rounded-card border border-edge bg-white p-4 text-slate">{t.requests.empty}</p>}
 
       {pending.length > 0 && (
         <section className="flex flex-col gap-2" aria-live="polite">
@@ -354,9 +354,9 @@ export function RequestsPanel({ requests, compact = false }: { requests: Reserva
       )}
 
       {!compact && past.length > 0 && (
-        <details className="rounded-lg border border-line bg-surface">
+        <details className="rounded-card border border-edge bg-white">
           <summary className="flex min-h-11 cursor-pointer items-center px-4 font-semibold">{t.requests.past}</summary>
-          <ul className="divide-y divide-line border-t border-line">
+          <ul className="divide-y divide-edge border-t border-edge">
             {past.map(({ r, status }) => {
               const { icon: Icon, className } = STATUS_ICON[status]
               return (
@@ -365,7 +365,7 @@ export function RequestsPanel({ requests, compact = false }: { requests: Reserva
                     <bdi dir="ltr" className="block truncate font-medium">
                       {r.medicine.name}
                     </bdi>
-                    <span className="text-xs text-fg-muted">
+                    <span className="text-xs text-slate">
                       <bdi>{r.customer_name}</bdi> · <TimeOfDay iso={r.created_at} />
                     </span>
                   </span>

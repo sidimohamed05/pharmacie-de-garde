@@ -11,7 +11,7 @@ export function RequireAuth() {
 
   if (loading) {
     return (
-      <p className="mx-auto flex max-w-3xl items-center gap-2 px-4 py-8 text-fg-muted">
+      <p className="mx-auto flex max-w-3xl items-center gap-2 px-4 py-8 text-slate">
         <LoaderCircle size={18} aria-hidden="true" className="motion-safe:animate-spin" />
         {t.common.loading}
       </p>

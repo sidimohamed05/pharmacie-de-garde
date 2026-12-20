@@ -21,7 +21,7 @@ Le projet doit être accessible via un **lien public** (Vercel).
 
 ## Sécurité (non négociable)
 - **Jamais** de clé `service_role` / `sb_secret_...` dans le code, le dépôt ou le front-end.
-- Le front-end utilise uniquement `VITE_SUPABASE_URL` et `VITE_SUPABASE_PUBLISHABLE_KEY` dans `web/.env.local`.
+- Le front-end utilise uniquement `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY` et, en option, `VITE_MAPTILER_KEY` (publique, limitée au domaine) dans `web/.env.local`.
 - `.env*` (sauf `.env.example`) doit être dans `.gitignore` **avant le premier commit**.
 - RLS activé sur **toutes** les tables. Les opérations sensibles passent par des fonctions RPC `security definer` avec vérification de `auth.uid()`.
 - Les empreintes faciales (embeddings) ne sont **jamais** lisibles depuis le client : comparaison uniquement dans une fonction SQL (pgvector). Aucune photo de visage n'est stockée.
@@ -44,7 +44,7 @@ Le projet doit être accessible via un **lien public** (Vercel).
 - Supabase : Auth (email + vérification + mot de passe oublié), Postgres, RLS, Triggers, Realtime, pgvector, Edge Function
 - Reconnaissance faciale : `@vladmandic/human` (dans le navigateur) — vérifier la taille de l'embedding avec la version installée
 - Code-barres : `@zxing/browser` (le `BarcodeDetector` natif ne marche pas sur Chrome Linux)
-- Carte : Leaflet + OpenStreetMap (react-leaflet)
+- Carte : Leaflet (react-leaflet) ; source des tuiles à un seul endroit, `web/src/lib/map-style.ts` : MapTiler si `VITE_MAPTILER_KEY` (clé publique limitée au domaine), sinon OpenStreetMap
 - Icônes : lucide-react
 - i18n : arabe (par défaut, RTL), français, anglais (LTR) — tous les textes dans des fichiers de traduction
 - Déploiement : GitHub (`sidimohamed05/pharmacie-de-garde`) + Vercel
@@ -55,7 +55,7 @@ Le projet doit être accessible via un **lien public** (Vercel).
 2. **Pharmacien propriétaire** — crée la pharmacie (reçoit un code d'invitation), gère stock, employés, planning, gardes, voit les présences, réglages.
 3. **Pharmacien employé** — rejoint avec le code (statut « en attente » jusqu'à validation) ou ajouté par le propriétaire via **email exact** ; pointe arrivée/départ ; vend (scan code-barres).
 
-Premier écran : choix « Citoyen / Pharmacien » (mémorisé dans localStorage, avec try/catch).
+Premier écran (`/`) : l'accueil citoyen, directement. Le pharmacien passe par « أنا صيدلي » (bas de l'accueil, feuille des réglages) → `/login`, ou `/pro` s'il est déjà connecté.
 
 ## Modèle de données
 - `profiles` (id → auth.users, full_name, email)
@@ -89,7 +89,7 @@ Règles d'interface conservées (accessibilité / bidi, indépendantes du style)
 - **Chaque nombre, téléphone ou distance passe par les composants de `web/src/components/Numbers.tsx`** (`<Num>`, `<Money>`, `<Distance>`, `<Phone>`, `<TimeRange>`, `<Ltr>`) : isolation bidi et `Intl.NumberFormat` selon la langue. Le téléphone s'affiche toujours en LTR (`+222 22 45 67 89`).
 - textes naturels et concrets ; données réelles de Nouakchott pour la démo
 - Logo de l'interface v2 : `design/logo-mark.svg` (copié dans `web/src/assets/`).
-- Composants v2 dans `web/src/components/ui/` (vitrine : `/dev/ui`, en `npm run dev` seulement). Couleurs v2 = tokens `navy`, `teal`, `lime`, `mist`, `slate`, `edge`… dans `web/src/index.css` ; les anciens tokens v1 restent tant que des écrans v1 existent.
+- Composants v2 dans `web/src/components/ui/` (vitrine : `/dev/ui`, en `npm run dev` seulement). Couleurs v2 = tokens `navy`, `teal`, `lime`, `mist`, `slate`, `edge`… dans `web/src/index.css` ; les tokens v1 n'existent plus.
 - Les pages du pharmacien suivent le même système en attendant leurs maquettes.
 
 ## Priorités

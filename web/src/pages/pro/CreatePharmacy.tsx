@@ -67,7 +67,7 @@ export function CreatePharmacy() {
 
   return (
     <ProPage title={t.pro.createTitle} width="narrow">
-      <form onSubmit={submit} className="flex flex-col gap-4 rounded-lg border border-line bg-surface p-5">
+      <form onSubmit={submit} className="flex flex-col gap-4 rounded-card border border-edge bg-white p-5">
         <TextField label={t.pro.name} required minLength={2} maxLength={120} value={name} onChange={(e) => setName(e.target.value)} />
         <SelectField
           label={t.pro.quartier}
@@ -90,7 +90,7 @@ export function CreatePharmacy() {
             type="checkbox"
             checked={sameWhatsapp}
             onChange={(e) => setSameWhatsapp(e.target.checked)}
-            className="size-4 accent-primary"
+            className="size-4 accent-navy"
           />
           {t.pro.sameAsPhone}
         </label>

@@ -26,25 +26,25 @@ export function JoinCodeCard({ code, pharmacyName, large = false }: { code: stri
   const whatsapp = `https://wa.me/?text=${encodeURIComponent(shareText(t.pro.shareText, pharmacyName, code))}`
 
   return (
-    <section className="flex flex-col gap-3 rounded-lg border border-line bg-surface p-4">
-      <h2 className="text-sm font-semibold text-fg-muted">{t.pro.joinCode}</h2>
-      <p className={`font-semibold tracking-widest text-primary select-all ${large ? 'text-5xl' : 'text-3xl'}`}>
+    <section className="flex flex-col gap-3 rounded-card border border-edge bg-white p-4">
+      <h2 className="text-sm font-semibold text-slate">{t.pro.joinCode}</h2>
+      <p className={`font-semibold tracking-widest text-navy select-all ${large ? 'text-5xl' : 'text-3xl'}`}>
         <Ltr>{code}</Ltr>
       </p>
       <div className="flex flex-wrap gap-2">
         <button
           type="button"
           onClick={copy}
-          className="inline-flex h-11 items-center gap-2 rounded-md border border-line px-4 font-medium hover:border-accent hover:bg-accent-soft"
+          className="inline-flex h-11 items-center gap-2 rounded-control border border-edge px-4 font-medium hover:border-teal hover:bg-teal-soft"
         >
-          {copied ? <Check size={18} aria-hidden="true" className="text-open" /> : <Copy size={18} aria-hidden="true" />}
+          {copied ? <Check size={18} aria-hidden="true" className="text-teal-dark" /> : <Copy size={18} aria-hidden="true" />}
           <span aria-live="polite">{copied ? t.pro.copied : t.pro.copy}</span>
         </button>
         <a
           href={whatsapp}
           target="_blank"
           rel="noopener noreferrer"
-          className="inline-flex h-11 items-center gap-2 rounded-md border border-line px-4 font-medium hover:border-accent hover:bg-accent-soft"
+          className="inline-flex h-11 items-center gap-2 rounded-control border border-edge px-4 font-medium hover:border-teal hover:bg-teal-soft"
         >
           <MessageCircle size={18} aria-hidden="true" />
           {t.pro.shareWhatsapp}

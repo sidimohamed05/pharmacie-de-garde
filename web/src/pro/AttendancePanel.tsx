@@ -51,10 +51,10 @@ export function AttendancePanel({ pharmacyId }: { pharmacyId: string }) {
   const Prev = dir === 'rtl' ? ChevronRight : ChevronLeft
   const Next = dir === 'rtl' ? ChevronLeft : ChevronRight
   const navButton =
-    'flex size-10 shrink-0 items-center justify-center rounded-md border border-line bg-surface hover:border-accent hover:bg-accent-soft disabled:cursor-not-allowed disabled:opacity-50'
+    'flex size-10 shrink-0 items-center justify-center rounded-control border border-edge bg-white hover:border-teal hover:bg-teal-soft disabled:cursor-not-allowed disabled:opacity-50'
 
   return (
-    <section className="flex flex-col gap-4 rounded-lg border border-line bg-surface p-4">
+    <section className="flex flex-col gap-4 rounded-card border border-edge bg-white p-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2">
           <button type="button" className={navButton} aria-label={t.attendance.previousDay} onClick={() => setDay((d) => shiftDay(d, -1))}>
@@ -74,14 +74,14 @@ export function AttendancePanel({ pharmacyId }: { pharmacyId: string }) {
           </button>
         </div>
         <label className="flex items-center gap-2 text-sm">
-          <span className="text-fg-muted">{t.attendance.pickDay}</span>
+          <span className="text-slate">{t.attendance.pickDay}</span>
           <input
             type="date"
             dir="ltr"
             max={today()}
             value={day}
             onChange={(e) => e.target.value && setDay(e.target.value)}
-            className="h-10 rounded-md border border-line bg-surface px-2 focus-visible:border-primary focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-primary"
+            className="h-10 rounded-control border border-edge bg-white px-2 focus-visible:border-navy focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-navy"
           />
         </label>
       </div>
@@ -89,27 +89,27 @@ export function AttendancePanel({ pharmacyId }: { pharmacyId: string }) {
       {isToday && shifts && (
         <p className="text-sm">
           {present > 0 ? (
-            <span className="inline-flex items-center gap-1 font-medium text-open">
+            <span className="inline-flex items-center gap-1 font-medium text-teal-dark">
               <CircleCheck size={16} aria-hidden="true" />
-              <span className="text-fg">
+              <span className="text-navy">
                 <Plural n={present} forms={t.attendance.presentNow} />
               </span>
             </span>
           ) : (
-            <span className="text-fg-muted">{t.attendance.nobodyNow}</span>
+            <span className="text-slate">{t.attendance.nobodyNow}</span>
           )}
         </p>
       )}
 
       {shifts === null ? (
-        <p className="inline-flex items-center gap-2 text-sm text-fg-muted">
+        <p className="inline-flex items-center gap-2 text-sm text-slate">
           <LoaderCircle size={16} aria-hidden="true" className="motion-safe:animate-spin" />
           {t.common.loading}
         </p>
       ) : shifts.length === 0 ? (
-        <p className="text-sm text-fg-muted">{isToday ? t.attendance.emptyToday : t.attendance.emptyDay}</p>
+        <p className="text-sm text-slate">{isToday ? t.attendance.emptyToday : t.attendance.emptyDay}</p>
       ) : (
-        <ul className="flex flex-col divide-y divide-line">
+        <ul className="flex flex-col divide-y divide-edge">
           {shifts.map((s) => {
             const name = s.profile?.full_name || s.profile?.email || t.attendance.formerMember
             const MethodIcon = s.method === 'face' ? ScanFace : KeyRound
@@ -117,8 +117,8 @@ export function AttendancePanel({ pharmacyId }: { pharmacyId: string }) {
               <li key={s.id} className="flex flex-col gap-1 py-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <bdi className="font-medium">{name}</bdi>
-                  <span className="inline-flex items-center gap-1 text-xs text-fg-muted">
-                    <MethodIcon size={14} aria-hidden="true" className="text-primary" />
+                  <span className="inline-flex items-center gap-1 text-xs text-slate">
+                    <MethodIcon size={14} aria-hidden="true" className="text-navy" />
                     {s.method === 'face' ? t.attendance.methodFace : t.attendance.methodPin}
                     {s.distance_m !== null && (
                       <>
@@ -130,11 +130,11 @@ export function AttendancePanel({ pharmacyId }: { pharmacyId: string }) {
                 </div>
                 <dl className="flex flex-wrap gap-x-6 gap-y-1 text-sm">
                   <div className="flex gap-2">
-                    <dt className="text-fg-muted">{t.attendance.arrival}</dt>
+                    <dt className="text-slate">{t.attendance.arrival}</dt>
                     <dd>
                       <TimeOfDay iso={s.check_in_at} />
                       {s.check_in_at.slice(0, 10) !== day && (
-                        <span className="text-fg-muted">
+                        <span className="text-slate">
                           {' '}
                           (<DateText day={s.check_in_at.slice(0, 10)} />)
                         </span>
@@ -142,20 +142,20 @@ export function AttendancePanel({ pharmacyId }: { pharmacyId: string }) {
                     </dd>
                   </div>
                   <div className="flex gap-2">
-                    <dt className="text-fg-muted">{t.attendance.departure}</dt>
+                    <dt className="text-slate">{t.attendance.departure}</dt>
                     <dd>
                       {s.check_out_at ? (
                         <>
                           <TimeOfDay iso={s.check_out_at} />
                           {s.check_out_at.slice(0, 10) !== day && (
-                            <span className="text-fg-muted">
+                            <span className="text-slate">
                               {' '}
                               (<DateText day={s.check_out_at.slice(0, 10)} />)
                             </span>
                           )}
                         </>
                       ) : (
-                        <span className="inline-flex items-center gap-1 font-medium text-open">
+                        <span className="inline-flex items-center gap-1 font-medium text-teal-dark">
                           <CircleCheck size={14} aria-hidden="true" />
                           {t.attendance.stillThere}
                         </span>

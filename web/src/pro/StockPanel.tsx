@@ -50,7 +50,7 @@ function StockBadge({ quantity }: { quantity: number }) {
   if (level === 'ok') return null
   const Icon = level === 'out' ? CircleX : TriangleAlert
   return (
-    <span className={`inline-flex items-center gap-1 text-xs font-medium ${level === 'out' ? 'text-closed' : 'text-warning'}`}>
+    <span className={`inline-flex items-center gap-1 text-xs font-medium ${level === 'out' ? 'text-danger' : 'text-warn-ink'}`}>
       <Icon size={14} aria-hidden="true" />
       {level === 'out' ? t.pro.stock.out : t.pro.stock.low}
     </span>
@@ -62,10 +62,10 @@ function MedicineLabel({ m }: { m: Medicine }) {
     <span className="flex min-w-0 flex-col items-start">
       <bdi dir="ltr" className="max-w-full font-medium leading-snug break-words">
         {m.name}
-        {m.form && <span className="font-normal text-fg-muted"> · {m.form}</span>}
+        {m.form && <span className="font-normal text-slate"> · {m.form}</span>}
       </bdi>
       {m.dci && (
-        <bdi dir="ltr" className="max-w-full text-sm leading-snug break-words text-fg-muted">
+        <bdi dir="ltr" className="max-w-full text-sm leading-snug break-words text-slate">
           {m.dci}
         </bdi>
       )}
@@ -74,9 +74,9 @@ function MedicineLabel({ m }: { m: Medicine }) {
 }
 
 const qtyInputClass =
-  'h-10 w-20 rounded-md border border-line bg-surface px-2 text-center tabular-nums focus-visible:border-primary focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-primary'
+  'h-10 w-20 rounded-control border border-edge bg-white px-2 text-center tabular-nums focus-visible:border-navy focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-navy'
 const iconButtonClass =
-  'flex size-10 shrink-0 items-center justify-center rounded-md border border-line bg-surface text-fg hover:border-accent hover:bg-accent-soft disabled:cursor-not-allowed disabled:opacity-50'
+  'flex size-10 shrink-0 items-center justify-center rounded-control border border-edge bg-white text-navy hover:border-teal hover:bg-teal-soft disabled:cursor-not-allowed disabled:opacity-50'
 
 function parseQuantity(text: string): number | null {
   if (!/^\d+$/.test(text.trim())) return null
@@ -188,9 +188,9 @@ function AddFromCatalog({
   if (selected) {
     return (
       <form onSubmit={submit} className="flex flex-col gap-3">
-        <div className="flex items-center justify-between gap-3 rounded-md border border-accent bg-accent-soft p-3">
+        <div className="flex items-center justify-between gap-3 rounded-control border border-teal bg-teal-soft p-3">
           <MedicineLabel m={selected} />
-          <button type="button" className="text-sm text-primary underline" onClick={() => setSelected(null)}>
+          <button type="button" className="text-sm text-navy underline" onClick={() => setSelected(null)}>
             {t.pro.stock.change}
           </button>
         </div>
@@ -224,23 +224,23 @@ function AddFromCatalog({
         onChange={(e) => setQuery(e.target.value)}
       />
       {query.trim() !== '' && (
-        <ul className="flex flex-col divide-y divide-line rounded-md border border-line">
+        <ul className="flex flex-col divide-y divide-edge rounded-control border border-edge">
           {results.map((m) => (
             <li key={m.id}>
               <button
                 type="button"
-                className="flex w-full items-center justify-between gap-3 px-3 py-2 text-start hover:bg-accent-soft"
+                className="flex w-full items-center justify-between gap-3 px-3 py-2 text-start hover:bg-teal-soft"
                 onClick={() => setSelected(m)}
               >
                 <MedicineLabel m={m} />
-                <Plus size={18} aria-hidden="true" className="shrink-0 text-primary" />
+                <Plus size={18} aria-hidden="true" className="shrink-0 text-navy" />
               </button>
             </li>
           ))}
           <li>
             <button
               type="button"
-              className="w-full px-3 py-2 text-start text-sm text-primary underline hover:bg-accent-soft"
+              className="w-full px-3 py-2 text-start text-sm text-navy underline hover:bg-teal-soft"
               onClick={() => onCreateNew(query.trim())}
             >
               {results.length === 0 ? t.pro.stock.notInCatalog : t.pro.stock.notInList}
@@ -455,8 +455,8 @@ export function StockPanel({
   return (
     <div className="flex flex-col gap-4">
       {canEdit && (
-        <section className="flex flex-col gap-3 rounded-lg border border-line bg-surface p-4">
-          <h2 className="text-sm font-semibold text-fg-muted">{t.pro.stock.addTitle}</h2>
+        <section className="flex flex-col gap-3 rounded-card border border-edge bg-white p-4">
+          <h2 className="text-sm font-semibold text-slate">{t.pro.stock.addTitle}</h2>
           {newName === null ? (
             <AddFromCatalog catalog={catalog} stockIds={stockIds} onAdd={addFromCatalog} onCreateNew={setNewName} />
           ) : (
@@ -471,23 +471,23 @@ export function StockPanel({
       {!canEdit && <Alert kind="info">{t.pro.stock.readOnly}</Alert>}
       {error && <Alert kind="error">{error}</Alert>}
 
-      <section className="flex flex-col gap-3 rounded-lg border border-line bg-surface p-4">
+      <section className="flex flex-col gap-3 rounded-card border border-edge bg-white p-4">
         <div className="flex items-center justify-between gap-2">
-          <h2 className="text-sm font-semibold text-fg-muted">{t.pro.stock.listTitle}</h2>
+          <h2 className="text-sm font-semibold text-slate">{t.pro.stock.listTitle}</h2>
           {items && (
-            <span className="text-sm text-fg-muted">
+            <span className="text-sm text-slate">
               <Plural n={counts.all} forms={t.pro.stock.medicineCount} />
             </span>
           )}
         </div>
 
         <div className="relative">
-          <Search size={18} aria-hidden="true" className="pointer-events-none absolute inset-y-0 start-3 my-auto text-fg-muted" />
+          <Search size={18} aria-hidden="true" className="pointer-events-none absolute inset-y-0 start-3 my-auto text-slate" />
           <input
             type="search"
             aria-label={t.pro.stock.searchStock}
             placeholder={t.pro.stock.searchStock}
-            className="h-11 w-full rounded-md border border-line bg-surface ps-10 pe-3 placeholder:text-fg-muted focus-visible:border-primary focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-primary"
+            className="h-11 w-full rounded-control border border-edge bg-white ps-10 pe-3 placeholder:text-slate focus-visible:border-navy focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-navy"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
@@ -500,8 +500,8 @@ export function StockPanel({
               type="button"
               aria-pressed={filter === f.key}
               onClick={() => setFilter(f.key)}
-              className={`inline-flex h-9 items-center gap-2 rounded-md border px-3 text-sm font-medium ${
-                filter === f.key ? 'border-accent bg-accent-soft text-fg' : 'border-line bg-surface text-fg-muted hover:border-accent'
+              className={`inline-flex h-9 items-center gap-2 rounded-control border px-3 text-sm font-medium ${
+                filter === f.key ? 'border-teal bg-teal-soft text-navy' : 'border-edge bg-white text-slate hover:border-teal'
               }`}
             >
               {f.label}
@@ -513,13 +513,13 @@ export function StockPanel({
         </div>
 
         {items === null ? (
-          <p className="text-sm text-fg-muted">{t.common.loading}</p>
+          <p className="text-sm text-slate">{t.common.loading}</p>
         ) : items.length === 0 ? (
-          <p className="text-sm text-fg-muted">{canEdit ? t.pro.stock.emptyOwner : t.pro.stock.emptyWorker}</p>
+          <p className="text-sm text-slate">{canEdit ? t.pro.stock.emptyOwner : t.pro.stock.emptyWorker}</p>
         ) : visible.length === 0 ? (
-          <p className="text-sm text-fg-muted">{t.pro.stock.noMatch}</p>
+          <p className="text-sm text-slate">{t.pro.stock.noMatch}</p>
         ) : (
-          <ul className="flex flex-col divide-y divide-line">
+          <ul className="flex flex-col divide-y divide-edge">
             {visible.map((item) => (
               <li
                 key={item.medicine_id}
@@ -545,7 +545,7 @@ export function StockPanel({
                       disabled={busyId === item.medicine_id}
                       onClick={() => void remove(item)}
                     >
-                      <Trash2 size={18} aria-hidden="true" className="text-fg-muted" />
+                      <Trash2 size={18} aria-hidden="true" className="text-slate" />
                     </button>
                   </div>
                 ) : (

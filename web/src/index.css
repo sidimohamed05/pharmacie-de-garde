@@ -18,20 +18,6 @@
   --color-white: #ffffff;
   --color-black: #000000;
 
-  --color-bg: #f7f7f5;
-  --color-surface: #ffffff;
-  --color-line: #e4e4e0;
-  --color-fg: #1c1c1a;
-  --color-fg-muted: #5f5f5a;
-  --color-primary: #0f5a3f;
-  /* Accent: selected item, hover, light backgrounds, borders, icons. Never for statuses.
-     Text on accent is always fg (dark). Links use primary + underline, not accent. */
-  --color-accent: #3dbe8b;
-  --color-accent-soft: #e8f7f1;
-  --color-open: #1e7a46;
-  --color-closed: #b42318;
-  --color-warning: #b54708;
-
   /* Latin glyphs from Plex Sans, Arabic glyphs fall back to Plex Sans Arabic. */
   --font-sans: 'IBM Plex Sans', 'IBM Plex Sans Arabic', system-ui, sans-serif;
 
@@ -53,12 +39,8 @@
     50% { transform: scaleY(0.1); }
   }
 
-  --radius-sm: 4px;
-  --radius-md: 6px;
-  --radius-lg: 8px;
-
   /*
-   * v2 design system (design/DESIGN.md). New names only, so v1 screens are unchanged.
+   * Design system (design/DESIGN.md).
    * Contrast notes: teal (#16B3A3) is for fills and icons, never small text on white
    * (2.6:1) -> use teal-dark (5.2:1 on white). Text on lime is always navy.
    */
@@ -69,9 +51,9 @@
   --color-teal-soft: #e6f7f5;
   --color-leaf: #4cc25a; /* decorative blobs only */
   --color-lime: #e3f34a;
-  --color-mist: #eef3f6; /* v2 app background, inputs */
-  --color-slate: #5b7086; /* v2 secondary text */
-  --color-edge: #d6e2ea; /* v2 border */
+  --color-mist: #eef3f6; /* page background, inputs */
+  --color-slate: #5b7086; /* secondary text */
+  --color-edge: #d6e2ea; /* borders */
   --color-on-navy: #b9e9e3; /* secondary text on navy */
   --color-on-navy-muted: #b9c7d6; /* inactive items on navy */
   --color-warn-soft: #fff4d6;
@@ -92,30 +74,12 @@
   --shadow-fab: 0 10px 24px rgba(22, 179, 163, 0.45);
 }
 
-/*
- * Pharmacist side (v2.6): the panels written for v1 (stock, team, attendance, settings, sell,
- * face, import) keep their markup; inside .pro-v2 their v1 tokens take the v2 values.
- * Utilities read these variables, so colors, radii and fonts follow without touching the panels.
- */
+/* Pharmacist side: headings and fields share one look, set here once. */
 .pro-v2 {
-  --color-bg: var(--color-mist);
-  --color-surface: #ffffff;
-  --color-line: var(--color-edge);
-  --color-fg: var(--color-navy);
-  --color-fg-muted: var(--color-slate);
-  --color-primary: var(--color-navy);
-  --color-accent: var(--color-teal);
-  --color-accent-soft: var(--color-teal-soft);
-  --color-open: var(--color-teal-dark);
-  --color-closed: var(--color-danger);
-  --color-warning: var(--color-warn-ink);
-  --radius-sm: 10px;
-  --radius-md: 14px;
-  --radius-lg: 22px;
   font-family: var(--font-ui);
 }
 
-/* Unlayered on purpose: wins over the v1 utilities of those panels (bg-surface, border-line). */
+/* Unlayered on purpose: wins over the utilities of the panels (bg-white, border-edge). */
 .pro-v2 :where(h1, h2) {
   font-family: var(--font-display);
   font-weight: 800;
@@ -135,15 +99,15 @@
 
 @layer base {
   html {
-    background-color: var(--color-bg);
-    color: var(--color-fg);
+    background-color: var(--color-mist);
+    color: var(--color-navy);
     font-family: var(--font-sans);
     font-variant-numeric: tabular-nums;
     -webkit-font-smoothing: antialiased;
   }
 
   * {
-    border-color: var(--color-line);
+    border-color: var(--color-edge);
   }
 }
 
@@ -158,35 +122,35 @@
   }
   .leaflet-container {
     font-family: var(--font-sans);
-    background-color: var(--color-bg);
+    background-color: var(--color-mist);
   }
   .leaflet-bar,
   .leaflet-touch .leaflet-bar {
-    border: 1px solid var(--color-line);
-    border-radius: var(--radius-md);
+    border: 1px solid var(--color-edge);
+    border-radius: var(--radius-control);
     box-shadow: none;
     background-clip: padding-box;
   }
   .leaflet-bar a {
-    color: var(--color-fg);
-    border-bottom-color: var(--color-line);
+    color: var(--color-navy);
+    border-bottom-color: var(--color-edge);
   }
   .leaflet-bar a:hover {
-    background-color: var(--color-accent-soft);
+    background-color: var(--color-teal-soft);
   }
   .leaflet-tooltip {
-    border: 1px solid var(--color-line);
-    border-radius: var(--radius-md);
+    border: 1px solid var(--color-edge);
+    border-radius: var(--radius-control);
     box-shadow: none;
-    color: var(--color-fg);
+    color: var(--color-navy);
     font-size: 0.8125rem;
     font-weight: 500;
   }
   .leaflet-tooltip-top::before {
-    border-top-color: var(--color-line);
+    border-top-color: var(--color-edge);
   }
   .leaflet-control-attribution a {
-    color: var(--color-primary);
+    color: var(--color-navy);
   }
 }
 

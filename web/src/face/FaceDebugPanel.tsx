@@ -4,8 +4,8 @@ import type { FaceDebug } from './useFaceSession'
 
 function Row({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className="flex items-baseline justify-between gap-4 border-b border-line py-1 last:border-b-0">
-      <dt className="text-fg-muted">{label}</dt>
+    <div className="flex items-baseline justify-between gap-4 border-b border-edge py-1 last:border-b-0">
+      <dt className="text-slate">{label}</dt>
       <dd className="text-end font-medium">{children}</dd>
     </div>
   )
@@ -15,14 +15,14 @@ const dec = (n: number) => ({ minimumFractionDigits: n, maximumFractionDigits: n
 
 /** Diagnosis panel shown with ?debug=1 (technical, English labels on purpose). */
 export function FaceDebugPanel({ debug }: { debug: FaceDebug | null }) {
-  if (!debug) return <p className="text-xs text-fg-muted">debug: waiting for the first frames…</p>
+  if (!debug) return <p className="text-xs text-slate">debug: waiting for the first frames…</p>
   const size = ([w, h]: [number, number]) => (
     <Ltr>
       <Num value={w} /> × <Num value={h} />
     </Ltr>
   )
   return (
-    <section dir="ltr" className="rounded-lg border border-line bg-surface p-3 text-xs">
+    <section dir="ltr" className="rounded-card border border-edge bg-white p-3 text-xs">
       <h2 className="mb-1 font-semibold">Face debug</h2>
       <dl>
         <Row label="backend">{debug.backend}</Row>
@@ -65,7 +65,7 @@ export function FaceDebugPanel({ debug }: { debug: FaceDebug | null }) {
           <Num value={debug.holdFrames} />
         </Row>
         <Row label="last error">
-          <span className="break-all text-closed">{debug.lastError ?? '—'}</span>
+          <span className="break-all text-danger">{debug.lastError ?? '—'}</span>
         </Row>
       </dl>
     </section>

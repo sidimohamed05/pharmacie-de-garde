@@ -25,8 +25,8 @@ type Stage =
   | { kind: 'error'; message: string }
 
 const primaryLinkClass =
-  'inline-flex h-11 items-center justify-center rounded-md bg-primary px-4 font-medium text-white hover:bg-primary/90'
-const linkClass = 'text-sm text-primary underline underline-offset-2'
+  'inline-flex h-11 items-center justify-center rounded-control bg-navy px-4 font-medium text-white hover:bg-navy/90'
+const linkClass = 'text-sm text-navy underline underline-offset-2'
 
 function VerifyCamera({ onDone }: { onDone: (embedding: number[]) => void }) {
   const { t } = useI18n()
@@ -94,12 +94,12 @@ function ResultView({
   const Icon = ok ? CircleCheck : neutral ? CircleCheck : CircleX
 
   return (
-    <section className="flex flex-col gap-3 rounded-lg border border-line bg-surface p-4">
-      <p className={`inline-flex items-start gap-2 font-semibold ${ok || neutral ? 'text-open' : 'text-closed'}`}>
+    <section className="flex flex-col gap-3 rounded-card border border-edge bg-white p-4">
+      <p className={`inline-flex items-start gap-2 font-semibold ${ok || neutral ? 'text-teal-dark' : 'text-danger'}`}>
         <Icon size={20} aria-hidden="true" className="mt-0.5 shrink-0" />
-        <span className="text-fg">{text}</span>
+        <span className="text-navy">{text}</span>
       </p>
-      {ok && action === 'in' && <p className="text-sm text-fg-muted">{t.presence.result.nowOpen}</p>}
+      {ok && action === 'in' && <p className="text-sm text-slate">{t.presence.result.nowOpen}</p>}
       <div className="flex flex-wrap items-center gap-3">
         {!ok && !neutral && result.result !== 'no_face_enrolled' && <Button onClick={onRetry}>{t.presence.retry}</Button>}
         {result.result === 'no_face_enrolled' && (
@@ -187,7 +187,7 @@ function Flow({ membership, userId }: { membership: Membership; userId: string }
 
   if (!ready) {
     return (
-      <p className="inline-flex items-center gap-2 text-fg-muted">
+      <p className="inline-flex items-center gap-2 text-slate">
         <LoaderCircle size={18} aria-hidden="true" className="motion-safe:animate-spin" />
         {t.common.loading}
       </p>
@@ -202,20 +202,20 @@ function Flow({ membership, userId }: { membership: Membership; userId: string }
     <>
       <h2 className="text-xl">{action === 'in' ? t.presence.checkIn : t.presence.checkOut}</h2>
       {pharmacy.demo_mode && (
-        <p className="inline-flex items-center gap-2 text-sm text-warning">
+        <p className="inline-flex items-center gap-2 text-sm text-warn-ink">
           <TriangleAlert size={16} aria-hidden="true" />
-          <span className="text-fg">{t.presence.demoActive}</span>
+          <span className="text-navy">{t.presence.demoActive}</span>
         </p>
       )}
       {stage.kind === 'locating' && (
-        <p className="inline-flex items-center gap-2 text-fg-muted">
-          <LocateFixed size={18} aria-hidden="true" className="text-primary motion-safe:animate-pulse" />
+        <p className="inline-flex items-center gap-2 text-slate">
+          <LocateFixed size={18} aria-hidden="true" className="text-navy motion-safe:animate-pulse" />
           {t.presence.locating}
         </p>
       )}
       {stage.kind === 'camera' && (
         <>
-          <p className="text-sm text-fg-muted">{t.presence.verifyInstructions}</p>
+          <p className="text-sm text-slate">{t.presence.verifyInstructions}</p>
           <VerifyCamera onDone={(e) => void send(e, stage.pos)} />
           <Link to="/pro" className={`self-start ${linkClass}`}>
             {t.presence.cancel}
@@ -223,7 +223,7 @@ function Flow({ membership, userId }: { membership: Membership; userId: string }
         </>
       )}
       {stage.kind === 'sending' && (
-        <p className="inline-flex items-center gap-2 text-fg-muted">
+        <p className="inline-flex items-center gap-2 text-slate">
           <LoaderCircle size={18} aria-hidden="true" className="motion-safe:animate-spin" />
           {t.presence.verifying}
         </p>
@@ -252,7 +252,7 @@ export default function ClockPage() {
   return (
     <ProPage title={t.presence.cardTitle} icon={ScanFace} width="narrow">
       {loading || !user ? (
-        <p className="inline-flex items-center gap-2 text-fg-muted">
+        <p className="inline-flex items-center gap-2 text-slate">
           <LoaderCircle size={18} aria-hidden="true" className="motion-safe:animate-spin" />
           {t.common.loading}
         </p>
