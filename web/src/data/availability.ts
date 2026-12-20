@@ -1,5 +1,5 @@
 import { channelName, client, fail, isInvalidId } from './client'
-import type { PharmacyMedicine, PharmacyWithMedicine, StockLevel, Unsubscribe } from './types'
+import type { Medicine, PharmacyMedicine, PharmacyWithMedicine, StockLevel, Unsubscribe } from './types'
 
 type AvailabilityRpcRow = Omit<PharmacyWithMedicine, 'id'> & { pharmacy_id: string }
 
@@ -49,13 +49,13 @@ export function subscribeMedicineAvailability(medicineId: string, onChange: () =
   return () => void supabase.removeChannel(channel)
 }
 
-type PharmacyMedicineRow = { level: StockLevel; medicine: { id: string; name: string; dci: string | null; form: string | null } }
+type PharmacyMedicineRow = { level: StockLevel; medicine: Medicine }
 
 /** Medicines in stock at one pharmacy, with their level, by name. */
 export async function getPharmacyMedicines(pharmacyId: string): Promise<PharmacyMedicine[]> {
   const { data, error } = await client()
     .from('availability')
-    .select('level, medicine:medicines(id, name, dci, form)')
+    .select('level, medicine:medicines(id, name, dci, form, holder)')
     .eq('pharmacy_id', pharmacyId)
     .in('level', ['available', 'low'])
   if (isInvalidId(error)) return []

@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { HolderLine } from '../../citizen/HolderLine'
 import { ChevronLeft, ChevronRight, LoaderCircle, MapPin, MessageCircle, Moon, Navigation, Phone as PhoneIcon, Pill, Search } from 'lucide-react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { ReserveButton } from '../../citizen/reserve/ReserveButton'
@@ -27,7 +28,7 @@ import { useLiveQuery } from '../../hooks/useLiveQuery'
 import { useI18n } from '../../i18n/context'
 import { directionsUrl, telUrl, whatsappUrl } from '../../lib/links'
 import { isQuartier } from '../../lib/quartiers'
-import { matchesQuery } from '../../lib/search'
+import { matchesQuery, namesakeIds } from '../../lib/search'
 
 function medicineLabel(m: Pick<Medicine, 'name' | 'form'>): string {
   return m.form ? `${m.name} · ${m.form}` : m.name
@@ -48,6 +49,7 @@ function MedicineList({
 }) {
   const { t } = useI18n()
   const [query, setQuery] = useState('')
+  const namesakes = useMemo(() => namesakeIds(medicines ?? []), [medicines])
   const visible = useMemo(() => (medicines ?? []).filter((m) => matchesQuery(query, [m.name, m.dci, m.form])), [medicines, query])
 
   return (
@@ -100,6 +102,7 @@ function MedicineList({
                         {m.dci}
                       </bdi>
                     )}
+                    {m.holder && namesakes.has(m.id) && <HolderLine holder={m.holder} />}
                   </span>
                   <StatusBadge status={m.level} />
                   {canReserve && (

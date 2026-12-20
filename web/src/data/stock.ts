@@ -6,7 +6,7 @@ import type { Unsubscribe } from './types'
  * Quantities are read here only: the citizen side never receives them.
  */
 
-export type CatalogMedicine = { id: string; name: string; dci: string | null; form: string | null; barcode: string | null }
+export type CatalogMedicine = { id: string; name: string; dci: string | null; form: string | null; barcode: string | null; holder?: string | null }
 export type StockItem = { medicine_id: string; quantity: number; medicine: CatalogMedicine }
 
 const byName = (a: CatalogMedicine, b: CatalogMedicine) => a.name.localeCompare(b.name) || (a.form ?? '').localeCompare(b.form ?? '')
@@ -30,7 +30,7 @@ export async function getStock(pharmacyId: string): Promise<StockItem[]> {
   const items = await allPages<StockItem>('getStock', (from, to) =>
     client()
       .from('inventory')
-      .select('medicine_id, quantity, medicine:medicines(id, name, dci, form, barcode)')
+      .select('medicine_id, quantity, medicine:medicines(id, name, dci, form, barcode, holder)')
       .eq('pharmacy_id', pharmacyId)
       .order('medicine_id')
       .range(from, to),

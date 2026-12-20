@@ -9,3 +9,13 @@ export function matchesQuery(query: string, fields: (string | null | undefined)[
   if (!q) return true
   return fields.some((v) => v && fold(v).includes(q))
 }
+
+/** Medicines of the list that share their name with one from another manufacturer. */
+export function namesakeIds(list: { id: string; name: string; holder?: string | null }[]): Set<string> {
+  const holders = new Map<string, Set<string>>()
+  for (const m of list) {
+    const key = fold(m.name)
+    holders.set(key, (holders.get(key) ?? new Set()).add(fold(m.holder ?? '')))
+  }
+  return new Set(list.filter((m) => (holders.get(fold(m.name))?.size ?? 0) > 1).map((m) => m.id))
+}

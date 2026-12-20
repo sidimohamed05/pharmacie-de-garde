@@ -674,6 +674,7 @@ const fr: Messages = {
     ms: 'ms',
   },
   home: {
+    searchError: 'La recherche a échoué. Vérifiez la connexion puis réessayez.',
     pharmacist: 'Je suis pharmacien',
     myPharmacy: 'Ma pharmacie',
     place: 'Nouakchott',
@@ -718,6 +719,11 @@ const fr: Messages = {
     lookupError: 'Recherche impossible. Vérifiez votre connexion.',
   },
   medicine: {
+    holder: 'Fabricant :',
+    officialPrice: 'Prix officiel :',
+    registryOf: 'Répertoire national, {date}',
+    registry: 'Répertoire national',
+    registryOut: 'absent du répertoire actuel',
     back: 'Retour',
     alertMe: 'M’alerter',
     count: {
@@ -1111,15 +1117,15 @@ const fr: Messages = {
         merged: 'Médicaments déjà présents, reconnus avec certitude. Stock et réservations conservés ; nom et prix deviennent officiels.',
         returned: 'Absents d’une édition précédente.',
         unchanged: 'Même médicament, même prix.',
-        duplicate: 'Même médicament au même prix, cité plusieurs fois. La première ligne est gardée.',
+        duplicate: 'Même médicament, même fabricant, même prix, cité plusieurs fois. La première ligne est gardée.',
         skipped: 'Elles ne seront pas appliquées.',
       },
       reasons: {
-        duplicate: 'Même médicament cité plusieurs fois avec des données différentes. Gardez une ligne, l’autre sera laissée de côté.',
+        duplicate: 'Même médicament du même fabricant, cité plusieurs fois avec un prix, un monopole ou un principe actif différent. Gardez une ligne, l’autre sera laissée de côté.',
         to_check: 'Ligne marquée « à vérifier » dans le fichier.',
         no_price: 'Pas de prix dans le fichier.',
         price_jump: 'Prix multiplié ou divisé par plus de 3. Vérifiez dans le PDF du Ministère.',
-        name_taken: 'Nom et forme déjà utilisés par un autre médicament du catalogue.',
+        name_taken: 'Nom, forme et fabricant déjà utilisés par un autre médicament du catalogue.',
       },
       noPrice: 'Sans prix',
       oldPrice: 'Ancien prix',

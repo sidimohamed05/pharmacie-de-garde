@@ -1,11 +1,12 @@
 import { useMemo, useState } from 'react'
-import { Bell, ChevronLeft, ChevronRight, LoaderCircle, Map as MapIcon, Moon, Navigation, PackageSearch, Phone as PhoneIcon, Pill, Search } from 'lucide-react'
+import { BadgeCheck, Bell, ChevronLeft, ChevronRight, LoaderCircle, Map as MapIcon, Moon, Navigation, PackageSearch, Phone as PhoneIcon, Pill, Search } from 'lucide-react'
 import { Link, useNavigate, useParams } from 'react-router'
+import { HolderLine } from '../../citizen/HolderLine'
 import { ComingSoon } from '../../citizen/home/ComingSoon'
 import { LocationNote } from '../../citizen/home/LocationNote'
 import { ReserveButton } from '../../citizen/reserve/ReserveButton'
 import { ReserveSheet, type ReserveTarget } from '../../citizen/reserve/ReserveSheet'
-import { Distance, Num, TimeOfDay } from '../../components/Numbers'
+import { Distance, MonthText, Num, Price, TimeOfDay } from '../../components/Numbers'
 import { Plural, Template } from '../../components/Template'
 import { ButtonLink } from '../../components/ui/Button'
 import { Card } from '../../components/ui/Card'
@@ -176,6 +177,7 @@ export function MedicinePage() {
                       <bdi dir="ltr">{subtitle}</bdi>
                     </p>
                   )}
+                  {med.holder && <HolderLine holder={med.holder} className="mt-1 text-on-navy" />}
                 </>
               ) : medicine.state === 'error' ? (
                 <h1 className="font-display text-xl font-extrabold">{t.medicine.loadError}</h1>
@@ -210,6 +212,24 @@ export function MedicinePage() {
             {t.medicine.map}
           </Link>
         </Card>
+
+        {med && med.official_price !== null && (
+          <Card className="mx-4 mt-2.5 flex items-center gap-3">
+            <BadgeCheck size={22} aria-hidden="true" className="shrink-0 text-teal-dark" />
+            <div className="min-w-0">
+              <p className="text-[15px]">
+                {t.medicine.officialPrice}{' '}
+                <strong className="font-bold">
+                  <Price value={med.official_price} />
+                </strong>
+              </p>
+              <p className="mt-0.5 text-xs text-slate">
+                {med.price_date ? <Template text={t.medicine.registryOf} values={{ date: <MonthText day={med.price_date} /> }} /> : t.medicine.registry}
+                {med.registry_status === 'out' && ` · ${t.medicine.registryOut}`}
+              </p>
+            </div>
+          </Card>
+        )}
 
         <div className="flex flex-col gap-2.5 px-4 pt-5">
           {availability.state === 'error' && (

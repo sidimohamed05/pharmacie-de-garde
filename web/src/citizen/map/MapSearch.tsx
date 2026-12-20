@@ -1,23 +1,23 @@
 import { Pill, Search, Store, X } from 'lucide-react'
 import { useId, useMemo, useState } from 'react'
-import type { Medicine, Pharmacy } from '../../data'
+import { HolderLine } from '../HolderLine'
+import type { FoundMedicine, Pharmacy } from '../../data'
+import { MIN_QUERY, useMedicineSearch } from '../../hooks/useMedicineSearch'
 import { useI18n } from '../../i18n/context'
 import { isQuartier } from '../../lib/quartiers'
 import { matchesQuery } from '../../lib/search'
 
 const MAX_EACH = 5
 
-type Option = { key: string; group: 'pharmacy'; pharmacy: Pharmacy } | { key: string; group: 'medicine'; medicine: Medicine }
+type Option = { key: string; group: 'pharmacy'; pharmacy: Pharmacy } | { key: string; group: 'medicine'; medicine: FoundMedicine }
 
 /** Floating search of the map: pharmacies (go to the pin) and medicines (filter the map). */
 export function MapSearch({
   pharmacies,
-  catalog,
   onPharmacy,
   onMedicine,
 }: {
   pharmacies: Pharmacy[]
-  catalog: Medicine[]
   onPharmacy: (id: string) => void
   onMedicine: (id: string) => void
 }) {
@@ -27,6 +27,7 @@ export function MapSearch({
   const [open, setOpen] = useState(false)
   const [active, setActive] = useState(0)
 
+  const { found, state } = useMedicineSearch(query, MAX_EACH)
   const options: Option[] = useMemo(() => {
     if (!query.trim()) return []
     const quartier = (p: Pharmacy) => (isQuartier(p.quartier) ? t.quartiers[p.quartier] : null)
@@ -35,12 +36,9 @@ export function MapSearch({
         .filter((p) => matchesQuery(query, [p.name, quartier(p)]))
         .slice(0, MAX_EACH)
         .map((pharmacy): Option => ({ key: `p-${pharmacy.id}`, group: 'pharmacy', pharmacy })),
-      ...catalog
-        .filter((m) => matchesQuery(query, [m.name, m.dci, m.form]))
-        .slice(0, MAX_EACH)
-        .map((medicine): Option => ({ key: `m-${medicine.id}`, group: 'medicine', medicine })),
+      ...(query.trim().length < MIN_QUERY ? [] : found).map((medicine): Option => ({ key: `m-${medicine.id}`, group: 'medicine', medicine })),
     ]
-  }, [query, pharmacies, catalog, t])
+  }, [query, pharmacies, found, t])
   const showList = open && query.trim() !== ''
 
   const choose = (o: Option) => {
@@ -106,7 +104,11 @@ export function MapSearch({
           aria-label={t.map.searchLabel}
           className="absolute inset-x-0 top-full mt-2 max-h-[50dvh] overflow-y-auto rounded-2xl bg-(--map-panel) py-1 text-(--map-ink) shadow-float"
         >
-          {options.length === 0 && <li className="px-4 py-3 text-sm text-(--map-muted)">{t.map.noMatch}</li>}
+          {options.length === 0 && (
+            <li role="status" className="px-4 py-3 text-sm text-(--map-muted)">
+              {state === 'loading' ? t.home.searching : state === 'error' ? t.home.searchError : t.map.noMatch}
+            </li>
+          )}
           {options.map((o, i) => {
             const Icon = o.group === 'pharmacy' ? Store : Pill
             const second = o.group === 'pharmacy' ? (isQuartier(o.pharmacy.quartier) ? t.quartiers[o.pharmacy.quartier] : t.map.pharmacies) : (o.medicine.form ?? t.map.medicines)
@@ -128,6 +130,7 @@ export function MapSearch({
                 <span className="flex min-w-0 flex-col items-start">
                   <bdi className="max-w-full truncate text-[15px] font-semibold">{o.group === 'pharmacy' ? o.pharmacy.name : o.medicine.name}</bdi>
                   <bdi className="max-w-full truncate text-xs text-(--map-muted)">{second}</bdi>
+                  {o.group === 'medicine' && o.medicine.namesake && o.medicine.holder && <HolderLine holder={o.medicine.holder} className="text-(--map-ink)" />}
                 </span>
               </li>
             )

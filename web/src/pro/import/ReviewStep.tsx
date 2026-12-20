@@ -28,11 +28,12 @@ const choiceClass = (active: boolean) =>
     active ? 'border-teal bg-teal-soft font-semibold' : 'border-edge bg-white hover:border-teal hover:bg-teal-soft'
   }`
 
-function MedicineLabel({ medicine }: { medicine: { name: string; form: string | null } }) {
+function MedicineLabel({ medicine }: { medicine: { name: string; form: string | null; holder?: string | null } }) {
   return (
     <bdi dir="ltr">
       <span className="font-semibold">{medicine.name}</span>
       {medicine.form && <span className="font-normal"> · {medicine.form}</span>}
+      {medicine.holder && <span className="font-normal text-slate"> · {medicine.holder}</span>}
     </bdi>
   )
 }

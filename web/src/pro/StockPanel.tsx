@@ -64,9 +64,9 @@ function MedicineLabel({ m }: { m: Medicine }) {
         {m.name}
         {m.form && <span className="font-normal text-slate"> · {m.form}</span>}
       </bdi>
-      {m.dci && (
+      {(m.dci || m.holder) && (
         <bdi dir="ltr" className="max-w-full text-sm leading-snug break-words text-slate">
-          {m.dci}
+          {[m.dci, m.holder].filter(Boolean).join(' · ')}
         </bdi>
       )}
     </span>

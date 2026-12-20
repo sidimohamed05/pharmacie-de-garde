@@ -1,9 +1,10 @@
 import { Pill, ScanBarcode, Search } from 'lucide-react'
-import { useId, useMemo, useState } from 'react'
+import { useId, useState } from 'react'
+import { HolderLine } from '../HolderLine'
 import { IconButton } from '../../components/ui/IconButton'
 import type { Medicine } from '../../data'
+import { MIN_QUERY, useMedicineSearch } from '../../hooks/useMedicineSearch'
 import { useI18n } from '../../i18n/context'
-import { matchesQuery } from '../../lib/search'
 
 const MAX_SUGGESTIONS = 8
 
@@ -11,13 +12,11 @@ function medicineLabel(m: Pick<Medicine, 'name' | 'form'>): string {
   return m.form ? `${m.name} · ${m.form}` : m.name
 }
 
-/** Search field of the floating card: suggestions from the catalog (combobox) + barcode button. */
+/** Search field of the floating card: suggestions from the server (combobox) + barcode button. */
 export function HomeSearch({
-  catalog,
   onSelect,
   onScan,
 }: {
-  catalog: Medicine[]
   onSelect: (medicine: Medicine) => void
   onScan: () => void
 }) {
@@ -27,11 +26,8 @@ export function HomeSearch({
   const [open, setOpen] = useState(false)
   const [active, setActive] = useState(0)
 
-  const suggestions = useMemo(
-    () => (query.trim() ? catalog.filter((m) => matchesQuery(query, [m.name, m.dci, m.form])).slice(0, MAX_SUGGESTIONS) : []),
-    [catalog, query],
-  )
-  const showList = open && query.trim() !== ''
+  const { found: suggestions, state } = useMedicineSearch(query, MAX_SUGGESTIONS)
+  const showList = open && query.trim().length >= MIN_QUERY
 
   const choose = (m: Medicine) => {
     setOpen(false)
@@ -91,7 +87,9 @@ export function HomeSearch({
           className="absolute inset-x-0 top-full z-30 mt-2 max-h-80 overflow-y-auto rounded-2xl border border-edge bg-white py-1 shadow-float"
         >
           {suggestions.length === 0 ? (
-            <li className="px-4 py-3 text-sm text-slate">{t.home.noMatch}</li>
+            <li role="status" className="px-4 py-3 text-sm text-slate">
+              {state === 'ok' ? t.home.noMatch : state === 'error' ? t.home.searchError : t.home.searching}
+            </li>
           ) : (
             suggestions.map((m, i) => (
               <li
@@ -117,6 +115,7 @@ export function HomeSearch({
                       {m.dci}
                     </bdi>
                   )}
+                  {m.namesake && m.holder && <HolderLine holder={m.holder} />}
                 </span>
               </li>
             ))

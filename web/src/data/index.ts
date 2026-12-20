@@ -9,7 +9,7 @@ export {
   subscribePharmacyStatus,
   subscribePharmacyStatuses,
 } from './pharmacies'
-export { findMedicineByBarcode, getMedicine, getMedicineCatalog } from './medicines'
+export { findMedicineByBarcode, getMedicine, searchMedicines } from './medicines'
 export {
   getMedicineAvailability,
   getMedicineStockLevels,

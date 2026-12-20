@@ -71,13 +71,14 @@ export type RegistryMedicine = {
   name: string
   dci: string | null
   form: string | null
+  holder: string | null
   price: number | null
   verified: boolean
   decision: 'link' | 'separate' | null
   line_n: number | null
   /** How many pharmacies have it in their stock list. */
   pharmacies: number
-  suggestions: { n: number; name: string; dci: string | null; form: string | null; price: number | null }[]
+  suggestions: { n: number; name: string; dci: string | null; form: string | null; holder: string | null; price: number | null }[]
 }
 
 export const REGISTRY_PAGE_SIZE = 50

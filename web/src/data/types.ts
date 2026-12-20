@@ -28,6 +28,26 @@ export type Medicine = {
   name: string
   dci: string | null
   form: string | null
+  /** Manufacturer (holder of the marketing authorisation), when the registry gives it. */
+  holder?: string | null
+}
+
+/** Answer of the general search. */
+export type FoundMedicine = Medicine & {
+  /** At least one pharmacy has it, open or not. */
+  available: boolean
+  /** Several manufacturers have this name and form: the manufacturer must be shown. */
+  namesake: boolean
+}
+
+/** One medicine with its official price (national registry). */
+export type MedicineDetails = Medicine & {
+  /** MRU. */
+  official_price: number | null
+  /** 'in' / 'out' of the current registry; null = never was in it. */
+  registry_status: 'in' | 'out' | null
+  /** Edition of the price ("2026-03-01"), or null. */
+  price_date: string | null
 }
 
 /**

@@ -14,7 +14,6 @@ import { useGeolocation } from '../../hooks/useGeolocation'
 import { useLivePharmacies } from '../../hooks/useLivePharmacies'
 import { useLiveQuery } from '../../hooks/useLiveQuery'
 import { useMapNight } from '../../hooks/useMapNight'
-import { useMedicineCatalog } from '../../hooks/useMedicineCatalog'
 import { useI18n } from '../../i18n/context'
 import { distanceMeters, NOUAKCHOTT, type LatLng } from '../../lib/geo'
 import { directionsUrl, telUrl } from '../../lib/links'
@@ -143,14 +142,13 @@ export function MapPage() {
   const medicineId = params.get('m')
   const showClosed = params.get('all') === '1'
 
-  const catalog = useMedicineCatalog()
   const { pharmacies, statuses, error } = useLivePharmacies()
   const stock = useLiveQuery(
     medicineId,
     () => getMedicineStockLevels(medicineId ?? ''),
     (cb) => subscribeMedicineAvailability(medicineId ?? '', cb),
   )
-  // By id, not from the catalog: the search list leaves out unverified medicines.
+  // By id: the general search leaves out unverified medicines.
   const searched = useLiveQuery(medicineId, () => getMedicine(medicineId ?? ''))
   const levels = stock.state === 'ok' ? stock.data : null
   const { geo, retry } = useGeolocation()
@@ -329,7 +327,7 @@ export function MapPage() {
         <button type="button" onClick={() => navigate(medicineId ? `/m/${medicineId}` : '/')} aria-label={t.map.back} title={t.map.back} className={ROUND}>
           <Back size={20} strokeWidth={2.2} aria-hidden="true" />
         </button>
-        <MapSearch pharmacies={pharmacies ?? []} catalog={catalog} onPharmacy={choose} onMedicine={(id) => setParam('m', id)} />
+        <MapSearch pharmacies={pharmacies ?? []} onPharmacy={choose} onMedicine={(id) => setParam('m', id)} />
       </div>
       <div role="group" aria-label={t.citizen.filtersLabel} className="scrollbar-none -mx-4 flex gap-2 overflow-x-auto px-4 py-1">
         {medicineId && (

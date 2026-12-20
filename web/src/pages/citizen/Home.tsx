@@ -16,7 +16,6 @@ import { IconButton } from '../../components/ui/IconButton'
 import type { Medicine } from '../../data'
 import { useGeolocation } from '../../hooks/useGeolocation'
 import { useLivePharmacies } from '../../hooks/useLivePharmacies'
-import { useMedicineCatalog } from '../../hooks/useMedicineCatalog'
 import { useI18n } from '../../i18n/context'
 import { distanceMeters } from '../../lib/geo'
 import { unlockFeedback } from '../../sell/scan'
@@ -77,7 +76,6 @@ function Shortcut({ icon: Icon, label, to, onClick, tone, soonLabel }: ShortcutP
 export function CitizenHome() {
   const { t } = useI18n()
   const navigate = useNavigate()
-  const catalog = useMedicineCatalog()
   const { pharmacies, statuses, error } = useLivePharmacies()
   const { geo, retry } = useGeolocation()
   const [scanOpen, setScanOpen] = useState(false)
@@ -132,7 +130,6 @@ export function CitizenHome() {
 
         <Card elevated padding="sm" className="relative z-20 mx-4 -mt-16">
           <HomeSearch
-            catalog={catalog}
             onSelect={openMedicine}
             onScan={() => {
               unlockFeedback()

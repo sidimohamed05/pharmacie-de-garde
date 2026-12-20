@@ -674,6 +674,7 @@ const en: Messages = {
     ms: 'ms',
   },
   home: {
+    searchError: 'The search failed. Check your connection and try again.',
     pharmacist: "I'm a pharmacist",
     myPharmacy: 'My pharmacy',
     place: 'Nouakchott',
@@ -718,6 +719,11 @@ const en: Messages = {
     lookupError: 'Search failed. Check your connection.',
   },
   medicine: {
+    holder: 'Manufacturer:',
+    officialPrice: 'Official price:',
+    registryOf: 'National registry, {date}',
+    registry: 'National registry',
+    registryOut: 'not in the current registry',
     back: 'Back',
     alertMe: 'Alert me',
     count: {
@@ -1111,15 +1117,15 @@ const en: Messages = {
         merged: 'Medicines we had, clearly recognised. They keep their stock and reservations and take the official name and price.',
         returned: 'Missing from an earlier edition.',
         unchanged: 'Same medicine, same price.',
-        duplicate: 'Same medicine at the same price, listed more than once. The first line is kept.',
+        duplicate: 'Same medicine, manufacturer and price, listed more than once. The first line is kept.',
         skipped: 'They will not be applied.',
       },
       reasons: {
-        duplicate: 'Same medicine listed more than once with different data. Accept one line; the other is left aside.',
+        duplicate: 'Same medicine from the same manufacturer, listed more than once with a different price, monopoly or ingredient. Accept one line; the other is left aside.',
         to_check: 'This line is flagged for review in the file.',
         no_price: 'No price in the file.',
         price_jump: 'The price changed more than 3 times. Check the Ministry PDF.',
-        name_taken: 'Another medicine in the catalog already has this name and form.',
+        name_taken: 'Another medicine in the catalog already has this name, form and manufacturer.',
       },
       noPrice: 'No price',
       oldPrice: 'Old price',

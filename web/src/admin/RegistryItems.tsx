@@ -147,7 +147,7 @@ export function MedicineItem({
   return (
     <Row>
       <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-2">
-        <Label name={medicine.name} form={medicine.form} dci={medicine.dci} />
+        <Label name={medicine.name} form={medicine.form} dci={medicine.dci} extra={medicine.holder} />
         <div className="flex flex-wrap items-center gap-2">
           {medicine.price !== null && (
             <span className="font-semibold">
@@ -198,7 +198,7 @@ export function MedicineItem({
                     <bdi dir="ltr" className="min-w-0 flex-1 break-words">
                       <span className="font-semibold">{s.name}</span>
                       {s.form && ` · ${s.form}`}
-                      {s.dci && <span className="block text-sm text-slate">{s.dci}</span>}
+                      {(s.dci || s.holder) && <span className="block text-sm text-slate">{[s.dci, s.holder].filter(Boolean).join(' · ')}</span>}
                     </bdi>
                     {s.price !== null && (
                       <span className="text-sm">
