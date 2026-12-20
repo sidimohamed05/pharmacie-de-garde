@@ -27,20 +27,20 @@ begin
 
     -- ---------- catalog (as postgres) ----------
     select count(*) into n from public.medicines;
-    names := names || 'catalog has at least 30 medicines'; oks := oks || (n >= 30); details := details || ('count = ' || n);
+    names := array_append(names, 'catalog has at least 30 medicines'::text); oks := array_append(oks, n >= 30); details := array_append(details, ('count = ' || n)::text);
 
     select id into med from public.medicines where name = 'Doliprane' and form = 'Comprimé 500 mg';
     select id into med2 from public.medicines where name = 'Spasfon';
-    names := names || 'seed medicines found'; oks := oks || (med is not null and med2 is not null); details := details || '';
+    names := array_append(names, 'seed medicines found'::text); oks := array_append(oks, med is not null and med2 is not null); details := array_append(details, ''::text);
 
     select count(*) into n from pg_publication_tables where pubname = 'supabase_realtime' and tablename = 'inventory';
-    names := names || 'inventory is in Realtime'; oks := oks || (n = 1); details := details || '';
+    names := array_append(names, 'inventory is in Realtime'::text); oks := array_append(oks, n = 1); details := array_append(details, ''::text);
 
     begin
       insert into public.medicines (name, form) values ('DOLIPRANE', 'comprimé 500 mg');
       got := 'no error';
     exception when unique_violation then got := 'unique_violation'; end;
-    names := names || 'duplicate name+form refused'; oks := oks || (got = 'unique_violation'); details := details || got;
+    names := array_append(names, 'duplicate name+form refused'::text); oks := array_append(oks, got = 'unique_violation'); details := array_append(details, got::text);
 
     -- ---------- owner ----------
     perform set_config('role', 'authenticated', true);
@@ -49,28 +49,28 @@ begin
 
     q := public.set_stock(ph, med, 3);
     select in_stock into stock from public.availability where pharmacy_id = ph and medicine_id = med;
-    names := names || 'set_stock 3 -> availability in stock'; oks := oks || (q = 3 and stock is true); details := details || ('in_stock = ' || coalesce(stock::text, 'no row'));
+    names := array_append(names, 'set_stock 3 -> availability in stock'::text); oks := array_append(oks, q = 3 and stock is true); details := array_append(details, ('in_stock = ' || coalesce(stock::text, 'no row'))::text);
 
     q := public.adjust_stock(ph, med, -3);
     select in_stock into stock from public.availability where pharmacy_id = ph and medicine_id = med;
-    names := names || 'adjust -3 -> 0 and unavailable'; oks := oks || (q = 0 and stock is false); details := details || ('qty = ' || q || ', in_stock = ' || coalesce(stock::text, 'no row'));
+    names := array_append(names, 'adjust -3 -> 0 and unavailable'::text); oks := array_append(oks, q = 0 and stock is false); details := array_append(details, ('qty = ' || q || ', in_stock = ' || coalesce(stock::text, 'no row'))::text);
 
     begin perform public.adjust_stock(ph, med, -1); got := 'no error'; exception when others then got := sqlerrm; end;
-    names := names || 'cannot go below 0'; oks := oks || (got = 'invalid_quantity'); details := details || got;
+    names := array_append(names, 'cannot go below 0'::text); oks := array_append(oks, got = 'invalid_quantity'); details := array_append(details, got::text);
 
     q := public.adjust_stock(ph, med, 1);
     select in_stock into stock from public.availability where pharmacy_id = ph and medicine_id = med;
-    names := names || 'adjust +1 -> available again'; oks := oks || (q = 1 and stock is true); details := details || ('qty = ' || q);
+    names := array_append(names, 'adjust +1 -> available again'::text); oks := array_append(oks, q = 1 and stock is true); details := array_append(details, ('qty = ' || q)::text);
 
     begin perform public.set_stock(ph, med, -5); got := 'no error'; exception when others then got := sqlerrm; end;
-    names := names || 'negative quantity refused'; oks := oks || (got = 'invalid_quantity'); details := details || got;
+    names := array_append(names, 'negative quantity refused'::text); oks := array_append(oks, got = 'invalid_quantity'); details := array_append(details, got::text);
 
     perform public.remove_from_stock(ph, med);
     select count(*) into n from public.availability where pharmacy_id = ph and medicine_id = med;
-    names := names || 'remove -> availability row deleted'; oks := oks || (n = 0); details := details || ('rows = ' || n);
+    names := array_append(names, 'remove -> availability row deleted'::text); oks := array_append(oks, n = 0); details := array_append(details, ('rows = ' || n)::text);
 
     begin perform public.adjust_stock(ph, med, 1); got := 'no error'; exception when others then got := sqlerrm; end;
-    names := names || 'adjust on removed medicine refused'; oks := oks || (got = 'not_in_stock_list'); details := details || got;
+    names := array_append(names, 'adjust on removed medicine refused'::text); oks := array_append(oks, got = 'not_in_stock_list'); details := array_append(details, got::text);
 
     perform public.set_stock(ph, med2, 12);
 
@@ -78,22 +78,22 @@ begin
     select in_stock into stock from public.availability a2
       join public.medicines m on m.id = a2.medicine_id
       where a2.pharmacy_id = ph and m.name = 'Test Medicine 003';
-    names := names || 'add_medicine with quantity 0 -> unavailable'; oks := oks || (got = 'Test Medicine 003' and stock is false); details := details || ('in_stock = ' || coalesce(stock::text, 'no row'));
+    names := array_append(names, 'add_medicine with quantity 0 -> unavailable'::text); oks := array_append(oks, got = 'Test Medicine 003' and stock is false); details := array_append(details, ('in_stock = ' || coalesce(stock::text, 'no row'))::text);
 
     begin perform public.add_medicine(ph, 'test medicine 003', null, 'comprimé 10 mg', null, 1); got := 'no error'; exception when others then got := sqlerrm; end;
-    names := names || 'add_medicine duplicate refused'; oks := oks || (got = 'medicine_exists'); details := details || got;
+    names := array_append(names, 'add_medicine duplicate refused'::text); oks := array_append(oks, got = 'medicine_exists'); details := array_append(details, got::text);
 
     begin perform public.add_medicine(ph, 'Other Medicine 003', null, null, ' 6111111111111 ', 1); got := 'no error'; exception when others then got := sqlerrm; end;
-    names := names || 'add_medicine taken barcode refused'; oks := oks || (got = 'barcode_taken'); details := details || got;
+    names := array_append(names, 'add_medicine taken barcode refused'::text); oks := array_append(oks, got = 'barcode_taken'); details := array_append(details, got::text);
 
     begin perform public.add_medicine(ph, 'A', null, null, null, 1); got := 'no error'; exception when others then got := sqlerrm; end;
-    names := names || 'add_medicine short name refused'; oks := oks || (got = 'invalid_medicine_name'); details := details || got;
+    names := array_append(names, 'add_medicine short name refused'::text); oks := array_append(oks, got = 'invalid_medicine_name'); details := array_append(details, got::text);
 
     begin insert into public.inventory (pharmacy_id, medicine_id, quantity) values (ph, med, 5); got := 'no error'; exception when others then got := sqlerrm; end;
-    names := names || 'owner cannot write inventory directly'; oks := oks || (got like 'permission denied%'); details := details || got;
+    names := array_append(names, 'owner cannot write inventory directly'::text); oks := array_append(oks, got like 'permission denied%'); details := array_append(details, got::text);
 
     begin insert into public.medicines (name) values ('Direct Insert 003'); got := 'no error'; exception when others then got := sqlerrm; end;
-    names := names || 'owner cannot write catalog directly'; oks := oks || (got like 'permission denied%'); details := details || got;
+    names := array_append(names, 'owner cannot write catalog directly'::text); oks := array_append(oks, got like 'permission denied%'); details := array_append(details, got::text);
 
     -- ---------- active worker ----------
     perform set_config('role', 'postgres', true);
@@ -102,39 +102,39 @@ begin
     perform set_config('request.jwt.claims', json_build_object('sub', w, 'role', 'authenticated')::text, true);
 
     select count(*) into n from public.inventory where pharmacy_id = ph;
-    names := names || 'worker reads stock'; oks := oks || (n = 2); details := details || ('rows = ' || n);
+    names := array_append(names, 'worker reads stock'::text); oks := array_append(oks, n = 2); details := array_append(details, ('rows = ' || n)::text);
 
     begin perform public.set_stock(ph, med2, 0); got := 'no error'; exception when others then got := sqlerrm; end;
-    names := names || 'worker cannot set stock'; oks := oks || (got = 'not_owner'); details := details || got;
+    names := array_append(names, 'worker cannot set stock'::text); oks := array_append(oks, got = 'not_owner'); details := array_append(details, got::text);
 
     begin update public.inventory set quantity = 0 where pharmacy_id = ph; got := 'no error'; exception when others then got := sqlerrm; end;
-    names := names || 'worker cannot update table directly'; oks := oks || (got like 'permission denied%'); details := details || got;
+    names := array_append(names, 'worker cannot update table directly'::text); oks := array_append(oks, got like 'permission denied%'); details := array_append(details, got::text);
 
     -- ---------- outsider ----------
     perform set_config('request.jwt.claims', json_build_object('sub', x, 'role', 'authenticated')::text, true);
     select count(*) into n from public.inventory where pharmacy_id = ph;
-    names := names || 'outsider sees no stock'; oks := oks || (n = 0); details := details || ('rows = ' || n);
+    names := array_append(names, 'outsider sees no stock'::text); oks := array_append(oks, n = 0); details := array_append(details, ('rows = ' || n)::text);
 
     begin perform public.adjust_stock(ph, med2, 1); got := 'no error'; exception when others then got := sqlerrm; end;
-    names := names || 'outsider cannot adjust'; oks := oks || (got = 'not_owner'); details := details || got;
+    names := array_append(names, 'outsider cannot adjust'::text); oks := array_append(oks, got = 'not_owner'); details := array_append(details, got::text);
 
     -- ---------- anonymous citizen ----------
     perform set_config('role', 'anon', true);
     perform set_config('request.jwt.claims', '{"role":"anon"}', true);
 
     begin select count(*) into n from public.inventory; got := 'no error'; exception when others then got := sqlerrm; end;
-    names := names || 'citizen cannot read quantities'; oks := oks || (got like 'permission denied%'); details := details || got;
+    names := array_append(names, 'citizen cannot read quantities'::text); oks := array_append(oks, got like 'permission denied%'); details := array_append(details, got::text);
 
     select count(*) into n from public.availability where pharmacy_id = ph;
-    names := names || 'citizen reads availability'; oks := oks || (n = 2); details := details || ('rows = ' || n);
+    names := array_append(names, 'citizen reads availability'::text); oks := array_append(oks, n = 2); details := array_append(details, ('rows = ' || n)::text);
 
     begin perform public.set_stock(ph, med2, 0); got := 'no error'; exception when others then got := sqlerrm; end;
-    names := names || 'citizen cannot call set_stock'; oks := oks || (got like 'permission denied%'); details := details || got;
+    names := array_append(names, 'citizen cannot call set_stock'::text); oks := array_append(oks, got like 'permission denied%'); details := array_append(details, got::text);
 
     raise exception 'test_rollback';
   exception when others then
     if sqlerrm <> 'test_rollback' then
-      names := names || 'UNEXPECTED ERROR (test stopped)'; oks := oks || false; details := details || sqlerrm;
+      names := array_append(names, 'UNEXPECTED ERROR (test stopped)'::text); oks := array_append(oks, false); details := array_append(details, sqlerrm::text);
     end if;
   end;
 

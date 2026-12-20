@@ -31,7 +31,7 @@ begin
     perform set_config('role', 'authenticated', true);
 
     n := public.present_count(ph);
-    names := names || 'nobody checked in -> 0'; oks := oks || (n = 0); details := details || n::text;
+    names := array_append(names, 'nobody checked in -> 0'::text); oks := array_append(oks, n = 0); details := array_append(details, (n::text)::text);
 
     perform set_config('role', 'postgres', true);
     insert into public.attendance (pharmacy_id, user_id, check_in_at, method) values
@@ -42,28 +42,28 @@ begin
     perform set_config('role', 'authenticated', true);
 
     n := public.present_count(ph);
-    names := names || 'owner sees 2 present (closed shift not counted)'; oks := oks || (n = 2); details := details || n::text;
+    names := array_append(names, 'owner sees 2 present (closed shift not counted)'::text); oks := array_append(oks, n = 2); details := array_append(details, (n::text)::text);
 
     perform set_config('request.jwt.claims', json_build_object('sub', w, 'role', 'authenticated')::text, true);
     n := public.present_count(ph);
-    names := names || 'worker sees the same count'; oks := oks || (n = 2); details := details || n::text;
+    names := array_append(names, 'worker sees the same count'::text); oks := array_append(oks, n = 2); details := array_append(details, (n::text)::text);
 
     select count(*) into n from public.attendance where pharmacy_id = ph;
-    names := names || 'worker still reads only own rows'; oks := oks || (n = 2); details := details || ('rows visible = ' || n);
+    names := array_append(names, 'worker still reads only own rows'::text); oks := array_append(oks, n = 2); details := array_append(details, ('rows visible = ' || n)::text);
 
     perform set_config('request.jwt.claims', json_build_object('sub', p, 'role', 'authenticated')::text, true);
     begin perform public.present_count(ph); got := 'no error'; exception when others then got := sqlerrm; end;
-    names := names || 'pending worker refused'; oks := oks || (got = 'not_member'); details := details || got;
+    names := array_append(names, 'pending worker refused'::text); oks := array_append(oks, got = 'not_member'); details := array_append(details, got::text);
 
     perform set_config('role', 'anon', true);
     perform set_config('request.jwt.claims', '{"role":"anon"}', true);
     begin perform public.present_count(ph); got := 'no error'; exception when others then got := sqlerrm; end;
-    names := names || 'anon refused'; oks := oks || (got like 'permission denied%'); details := details || got;
+    names := array_append(names, 'anon refused'::text); oks := array_append(oks, got like 'permission denied%'); details := array_append(details, got::text);
 
     raise exception 'test_rollback';
   exception when others then
     if sqlerrm <> 'test_rollback' then
-      names := names || 'UNEXPECTED ERROR (test stopped)'; oks := oks || false; details := details || sqlerrm;
+      names := array_append(names, 'UNEXPECTED ERROR (test stopped)'::text); oks := array_append(oks, false); details := array_append(details, sqlerrm::text);
     end if;
   end;
 

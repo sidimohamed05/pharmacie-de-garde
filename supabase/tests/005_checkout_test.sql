@@ -32,42 +32,42 @@ begin
     perform public.enroll_face(jsonb_build_array(face_a, face_a2), true);
 
     r := public.check_in(face_a2, plat + 0.05, plng);
-    names := names || 'check_in still requires the distance'; oks := oks || (r ->> 'result' = 'too_far'); details := details || r::text;
+    names := array_append(names, 'check_in still requires the distance'::text); oks := array_append(oks, r ->> 'result' = 'too_far'); details := array_append(details, (r::text)::text);
 
     r := public.check_in(face_a2, plat + 0.0002, plng);
-    names := names || 'check_in at the pharmacy'; oks := oks || (r ->> 'result' = 'ok'); details := details || r::text;
+    names := array_append(names, 'check_in at the pharmacy'::text); oks := array_append(oks, r ->> 'result' = 'ok'); details := array_append(details, (r::text)::text);
 
     r := public.check_out(face_b, plat + 0.5, plng);
     select is_open into b from public.pharmacy_status where pharmacy_id = ph;
-    names := names || 'check_out with another face refused'; oks := oks || (r ->> 'result' = 'face_mismatch' and b); details := details || r::text;
+    names := array_append(names, 'check_out with another face refused'::text); oks := array_append(oks, r ->> 'result' = 'face_mismatch' and b); details := array_append(details, (r::text)::text);
 
     r := public.check_out(face_a, plat + 0.5, plng);
     select is_open into b from public.pharmacy_status where pharmacy_id = ph;
-    names := names || 'check_out 55 km away accepted, pharmacy closed'; oks := oks || (r ->> 'result' = 'ok' and not b); details := details || (r::text || ' is_open=' || b);
+    names := array_append(names, 'check_out 55 km away accepted, pharmacy closed'::text); oks := array_append(oks, r ->> 'result' = 'ok' and not b); details := array_append(details, (r::text || ' is_open=' || b)::text);
 
     perform public.check_in(face_a2, plat, plng);
     r := public.check_out(face_a2, null, null);
-    names := names || 'check_out without location accepted'; oks := oks || (r ->> 'result' = 'ok'); details := details || r::text;
+    names := array_append(names, 'check_out without location accepted'::text); oks := array_append(oks, r ->> 'result' = 'ok'); details := array_append(details, (r::text)::text);
 
     r := public.check_out(face_a2, plat, plng);
-    names := names || 'check_out again -> not_checked_in'; oks := oks || (r ->> 'result' = 'not_checked_in'); details := details || r::text;
+    names := array_append(names, 'check_out again -> not_checked_in'::text); oks := array_append(oks, r ->> 'result' = 'not_checked_in'); details := array_append(details, (r::text)::text);
 
     perform public.delete_my_face();
     perform set_config('role', 'postgres', true);
     insert into public.attendance (pharmacy_id, user_id, method) values (ph, a, 'face');
     perform set_config('role', 'authenticated', true);
     r := public.check_out(face_a2, plat, plng);
-    names := names || 'check_out without enrolled face -> no_face_enrolled'; oks := oks || (r ->> 'result' = 'no_face_enrolled'); details := details || r::text;
+    names := array_append(names, 'check_out without enrolled face -> no_face_enrolled'::text); oks := array_append(oks, r ->> 'result' = 'no_face_enrolled'); details := array_append(details, (r::text)::text);
 
     perform set_config('role', 'anon', true);
     perform set_config('request.jwt.claims', '{"role":"anon"}', true);
     begin perform public.check_out(face_a, plat, plng); r := '"no error"'; exception when others then r := to_jsonb(sqlerrm); end;
-    names := names || 'anon cannot call check_out'; oks := oks || (r #>> '{}' like 'permission denied%'); details := details || (r #>> '{}');
+    names := array_append(names, 'anon cannot call check_out'::text); oks := array_append(oks, r #>> '{}' like 'permission denied%'); details := array_append(details, (r #>> '{}')::text);
 
     raise exception 'test_rollback';
   exception when others then
     if sqlerrm <> 'test_rollback' then
-      names := names || 'UNEXPECTED ERROR (test stopped)'; oks := oks || false; details := details || sqlerrm;
+      names := array_append(names, 'UNEXPECTED ERROR (test stopped)'::text); oks := array_append(oks, false); details := array_append(details, sqlerrm::text);
     end if;
   end;
 

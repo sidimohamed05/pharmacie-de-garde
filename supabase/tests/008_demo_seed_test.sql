@@ -41,8 +41,8 @@ checks(test, ok, detail) as (
          not exists (select 1 from public.pharmacies where is_demo and owner_id <> '00000000-0000-4000-8000-00000000d3a0'), ''
   union all
   select 'quartiers as expected',
-         (select string_agg(quartier, ',' order by quartier) from demo) = 'arafat,dar_naim,ksar,sebkha,teyarett,tevragh_zeina',
-         (select string_agg(quartier, ',' order by quartier) from demo)
+         (select string_agg(quartier, ',' order by quartier collate "C") from demo) = 'arafat,dar_naim,ksar,sebkha,tevragh_zeina,teyarett',
+         (select string_agg(quartier, ',' order by quartier collate "C") from demo)
   union all
   select '3 open now, 2 on duty',
          (select count(*) filter (where s.is_open) = 3 and count(*) filter (where s.on_duty_today) = 2

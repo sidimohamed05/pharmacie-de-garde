@@ -34,13 +34,13 @@ begin
       (x, 't004.other@dawai.test',  'authenticated', 'authenticated', '{"full_name":"Nobody"}');
 
     -- ---------- structure (as postgres) ----------
-    names := names || 'pgvector installed'; oks := oks || exists (select 1 from pg_extension where extname = 'vector'); details := details || '';
-    names := names || 'face table not readable by clients';
-    oks := oks || (not has_table_privilege('authenticated', 'private.face_embeddings', 'select')
+    names := array_append(names, 'pgvector installed'::text); oks := array_append(oks, exists (select 1 from pg_extension where extname = 'vector')); details := array_append(details, ''::text);
+    names := array_append(names, 'face table not readable by clients'::text);
+    oks := array_append(oks, not has_table_privilege('authenticated', 'private.face_embeddings', 'select')
                    and not has_table_privilege('anon', 'private.face_embeddings', 'select'));
-    details := details || '';
+    details := array_append(details, ''::text);
     select relrowsecurity into b from pg_class where oid = 'private.face_embeddings'::regclass;
-    names := names || 'RLS enabled on face table'; oks := oks || b; details := details || '';
+    names := array_append(names, 'RLS enabled on face table'::text); oks := array_append(oks, b); details := array_append(details, ''::text);
 
     -- ---------- owner: pharmacy + enrollment ----------
     perform set_config('role', 'authenticated', true);
@@ -51,112 +51,112 @@ begin
     perform set_config('role', 'authenticated', true);
 
     begin perform public.enroll_face(jsonb_build_array(face_a), false); got := 'no error'; exception when others then got := sqlerrm; end;
-    names := names || 'enroll without consent refused'; oks := oks || (got = 'consent_required'); details := details || got;
+    names := array_append(names, 'enroll without consent refused'::text); oks := array_append(oks, got = 'consent_required'); details := array_append(details, got::text);
 
     begin perform public.enroll_face('[[1,2,3]]'::jsonb, true); got := 'no error'; exception when others then got := sqlerrm; end;
-    names := names || 'enroll wrong size refused'; oks := oks || (got = 'invalid_embedding'); details := details || got;
+    names := array_append(names, 'enroll wrong size refused'::text); oks := array_append(oks, got = 'invalid_embedding'); details := array_append(details, got::text);
 
     begin perform public.enroll_face((select jsonb_agg(face_a) from generate_series(1, 11)), true); got := 'no error'; exception when others then got := sqlerrm; end;
-    names := names || 'enroll more than 10 refused'; oks := oks || (got = 'invalid_embedding'); details := details || got;
+    names := array_append(names, 'enroll more than 10 refused'::text); oks := array_append(oks, got = 'invalid_embedding'); details := array_append(details, got::text);
 
     r := public.my_face_status();
-    names := names || 'status before enrollment'; oks := oks || ((r ->> 'enrolled')::boolean = false); details := details || r::text;
+    names := array_append(names, 'status before enrollment'::text); oks := array_append(oks, (r ->> 'enrolled')::boolean = false); details := array_append(details, (r::text)::text);
 
     r := public.enroll_face(jsonb_build_array(face_a, face_a2, face_a), true);
-    names := names || 'enroll 3 references'; oks := oks || ((r ->> 'references')::int = 3); details := details || r::text;
+    names := array_append(names, 'enroll 3 references'::text); oks := array_append(oks, (r ->> 'references')::int = 3); details := array_append(details, (r::text)::text);
 
     r := public.enroll_face(jsonb_build_array(face_a, face_a2), true);
-    names := names || 're-enroll replaces old references';
-    oks := oks || ((public.my_face_status() ->> 'references')::int = 2); details := details || (public.my_face_status())::text;
+    names := array_append(names, 're-enroll replaces old references'::text);
+    oks := array_append(oks, (public.my_face_status() ->> 'references')::int = 2); details := array_append(details, ((public.my_face_status())::text)::text);
 
     begin select count(*) into n from private.face_embeddings; got := 'no error'; exception when others then got := sqlerrm; end;
-    names := names || 'member cannot read embeddings'; oks := oks || (got like 'permission denied%'); details := details || got;
+    names := array_append(names, 'member cannot read embeddings'::text); oks := array_append(oks, got like 'permission denied%'); details := array_append(details, got::text);
 
     -- ---------- check-in ----------
     r := public.check_in(face_a2, plat + 0.01, plng);
-    names := names || 'check_in ~1.1 km away -> too_far'; oks := oks || (r ->> 'result' = 'too_far' and (r ->> 'distance_m')::int between 1050 and 1150); details := details || r::text;
+    names := array_append(names, 'check_in ~1.1 km away -> too_far'::text); oks := array_append(oks, r ->> 'result' = 'too_far' and (r ->> 'distance_m')::int between 1050 and 1150); details := array_append(details, (r::text)::text);
 
     r := public.check_in(face_a2, null, null);
-    names := names || 'check_in without location refused'; oks := oks || (r ->> 'result' = 'location_required'); details := details || r::text;
+    names := array_append(names, 'check_in without location refused'::text); oks := array_append(oks, r ->> 'result' = 'location_required'); details := array_append(details, (r::text)::text);
 
     r := public.check_in(face_b, plat + 0.0002, plng);
-    names := names || 'check_in with another face -> face_mismatch'; oks := oks || (r ->> 'result' = 'face_mismatch'); details := details || r::text;
+    names := array_append(names, 'check_in with another face -> face_mismatch'::text); oks := array_append(oks, r ->> 'result' = 'face_mismatch'); details := array_append(details, (r::text)::text);
 
     r := public.check_in('[1,2]'::jsonb, plat, plng);
-    names := names || 'check_in with bad embedding refused'; oks := oks || (r ->> 'result' = 'invalid_embedding'); details := details || r::text;
+    names := array_append(names, 'check_in with bad embedding refused'::text); oks := array_append(oks, r ->> 'result' = 'invalid_embedding'); details := array_append(details, (r::text)::text);
 
     r := public.check_in(face_a2, plat + 0.0002, plng);
     select is_open into b from public.pharmacy_status where pharmacy_id = ph;
-    names := names || 'check_in at the pharmacy -> ok, pharmacy open'; oks := oks || (r ->> 'result' = 'ok' and b); details := details || (r::text || ' is_open=' || b);
+    names := array_append(names, 'check_in at the pharmacy -> ok, pharmacy open'::text); oks := array_append(oks, r ->> 'result' = 'ok' and b); details := array_append(details, (r::text || ' is_open=' || b)::text);
 
     select method || ' / ' || distance_m into got from public.attendance where pharmacy_id = ph and user_id = a and check_out_at is null;
-    names := names || 'attendance row recorded'; oks := oks || (got like 'face / 2%'); details := details || coalesce(got, 'no row');
+    names := array_append(names, 'attendance row recorded'::text); oks := array_append(oks, got like 'face / 2%'); details := array_append(details, (coalesce(got, 'no row'))::text);
 
     r := public.check_in(face_a2, plat, plng);
-    names := names || 'second check_in -> already_checked_in'; oks := oks || (r ->> 'result' = 'already_checked_in'); details := details || r::text;
+    names := array_append(names, 'second check_in -> already_checked_in'::text); oks := array_append(oks, r ->> 'result' = 'already_checked_in'); details := array_append(details, (r::text)::text);
 
     -- ---------- check-out ----------
     r := public.check_out(face_b, plat, plng);
     select is_open into b from public.pharmacy_status where pharmacy_id = ph;
-    names := names || 'check_out with another face refused, still open'; oks := oks || (r ->> 'result' = 'face_mismatch' and b); details := details || r::text;
+    names := array_append(names, 'check_out with another face refused, still open'::text); oks := array_append(oks, r ->> 'result' = 'face_mismatch' and b); details := array_append(details, (r::text)::text);
 
     r := public.check_out(face_a, plat, plng);
     select is_open into b from public.pharmacy_status where pharmacy_id = ph;
-    names := names || 'check_out -> ok, pharmacy closed'; oks := oks || (r ->> 'result' = 'ok' and not b); details := details || (r::text || ' is_open=' || b);
+    names := array_append(names, 'check_out -> ok, pharmacy closed'::text); oks := array_append(oks, r ->> 'result' = 'ok' and not b); details := array_append(details, (r::text || ' is_open=' || b)::text);
 
     r := public.check_out(face_a, plat, plng);
-    names := names || 'check_out again -> not_checked_in'; oks := oks || (r ->> 'result' = 'not_checked_in'); details := details || r::text;
+    names := array_append(names, 'check_out again -> not_checked_in'::text); oks := array_append(oks, r ->> 'result' = 'not_checked_in'); details := array_append(details, (r::text)::text);
 
     -- ---------- worker ----------
     perform set_config('request.jwt.claims', json_build_object('sub', w, 'role', 'authenticated')::text, true);
     r := public.check_in(face_b, plat, plng);
-    names := names || 'worker without face -> no_face_enrolled'; oks := oks || (r ->> 'result' = 'no_face_enrolled'); details := details || r::text;
+    names := array_append(names, 'worker without face -> no_face_enrolled'::text); oks := array_append(oks, r ->> 'result' = 'no_face_enrolled'); details := array_append(details, (r::text)::text);
 
     begin perform public.set_pharmacy_settings(ph, 500, true); got := 'no error'; exception when others then got := sqlerrm; end;
-    names := names || 'worker cannot change settings'; oks := oks || (got = 'not_owner'); details := details || got;
+    names := array_append(names, 'worker cannot change settings'::text); oks := array_append(oks, got = 'not_owner'); details := array_append(details, got::text);
 
     -- ---------- settings ----------
     perform set_config('request.jwt.claims', json_build_object('sub', a, 'role', 'authenticated')::text, true);
     begin perform public.set_pharmacy_settings(ph, 5, false); got := 'no error'; exception when others then got := sqlerrm; end;
-    names := names || 'radius below 10 m refused'; oks := oks || (got = 'invalid_radius'); details := details || got;
+    names := array_append(names, 'radius below 10 m refused'::text); oks := array_append(oks, got = 'invalid_radius'); details := array_append(details, got::text);
 
     perform public.set_pharmacy_settings(ph, 2000, false);
     r := public.check_in(face_a2, plat + 0.01, plng);
-    names := names || 'radius 2000 m -> 1.1 km accepted'; oks := oks || (r ->> 'result' = 'ok'); details := details || r::text;
+    names := array_append(names, 'radius 2000 m -> 1.1 km accepted'::text); oks := array_append(oks, r ->> 'result' = 'ok'); details := array_append(details, (r::text)::text);
     perform public.check_out(face_a2, plat + 0.01, plng);
 
     perform public.set_pharmacy_settings(ph, 100, true);
     r := public.check_in(face_a2, plat + 0.05, plng);
-    names := names || 'demo_mode -> 5.5 km accepted'; oks := oks || (r ->> 'result' = 'ok'); details := details || r::text;
+    names := array_append(names, 'demo_mode -> 5.5 km accepted'::text); oks := array_append(oks, r ->> 'result' = 'ok'); details := array_append(details, (r::text)::text);
     r := public.check_out(face_a2, null, null);
-    names := names || 'demo_mode -> no location accepted'; oks := oks || (r ->> 'result' = 'ok'); details := details || r::text;
+    names := array_append(names, 'demo_mode -> no location accepted'::text); oks := array_append(oks, r ->> 'result' = 'ok'); details := array_append(details, (r::text)::text);
 
     perform public.set_pharmacy_settings(ph, 100, true);
     r := public.check_in(face_b, plat, plng);
-    names := names || 'demo_mode still checks the face'; oks := oks || (r ->> 'result' = 'face_mismatch'); details := details || r::text;
+    names := array_append(names, 'demo_mode still checks the face'::text); oks := array_append(oks, r ->> 'result' = 'face_mismatch'); details := array_append(details, (r::text)::text);
 
     -- ---------- delete ----------
     n := public.delete_my_face();
     r := public.check_in(face_a2, plat, plng);
-    names := names || 'delete_my_face -> data gone'; oks := oks || (n = 2 and (public.my_face_status() ->> 'enrolled')::boolean = false and r ->> 'result' = 'no_face_enrolled'); details := details || ('deleted ' || n || ', ' || r::text);
+    names := array_append(names, 'delete_my_face -> data gone'::text); oks := array_append(oks, n = 2 and (public.my_face_status() ->> 'enrolled')::boolean = false and r ->> 'result' = 'no_face_enrolled'); details := array_append(details, ('deleted ' || n || ', ' || r::text)::text);
 
     -- ---------- account without pharmacy ----------
     perform set_config('request.jwt.claims', json_build_object('sub', x, 'role', 'authenticated')::text, true);
     begin perform public.enroll_face(jsonb_build_array(face_b), true); got := 'no error'; exception when others then got := sqlerrm; end;
-    names := names || 'non-member cannot enroll'; oks := oks || (got = 'not_member'); details := details || got;
+    names := array_append(names, 'non-member cannot enroll'::text); oks := array_append(oks, got = 'not_member'); details := array_append(details, got::text);
 
     -- ---------- anonymous ----------
     perform set_config('role', 'anon', true);
     perform set_config('request.jwt.claims', '{"role":"anon"}', true);
     begin perform public.check_in(face_a, plat, plng); got := 'no error'; exception when others then got := sqlerrm; end;
-    names := names || 'anon cannot call check_in'; oks := oks || (got like 'permission denied%'); details := details || got;
+    names := array_append(names, 'anon cannot call check_in'::text); oks := array_append(oks, got like 'permission denied%'); details := array_append(details, got::text);
     begin perform public.my_face_status(); got := 'no error'; exception when others then got := sqlerrm; end;
-    names := names || 'anon cannot call my_face_status'; oks := oks || (got like 'permission denied%'); details := details || got;
+    names := array_append(names, 'anon cannot call my_face_status'::text); oks := array_append(oks, got like 'permission denied%'); details := array_append(details, got::text);
 
     raise exception 'test_rollback';
   exception when others then
     if sqlerrm <> 'test_rollback' then
-      names := names || 'UNEXPECTED ERROR (test stopped)'; oks := oks || false; details := details || sqlerrm;
+      names := array_append(names, 'UNEXPECTED ERROR (test stopped)'::text); oks := array_append(oks, false); details := array_append(details, sqlerrm::text);
     end if;
   end;
 

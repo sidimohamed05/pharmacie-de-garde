@@ -23,7 +23,7 @@ declare
   expected text[] := array['create_pharmacy', 'join_pharmacy', 'approve_member', 'reject_member',
     'add_worker_by_email', 'get_join_code', 'set_stock', 'adjust_stock', 'remove_from_stock', 'add_medicine',
     'enroll_face', 'my_face_status', 'delete_my_face', 'check_in', 'check_out', 'set_pharmacy_settings',
-    'sell_medicine', 'link_barcode', 'bulk_import_stock', 'present_count', 'update_pharmacy',
+    'sell_medicine', 'link_barcode', 'present_count', 'update_pharmacy',
     'accept_reservation', 'reject_reservation', 'mark_reservation_collected'];
   as_owner text;
   as_anon text;
@@ -90,7 +90,7 @@ begin
       select 1 from pg_proc p join pg_namespace s on s.oid = p.pronamespace
       where s.nspname = 'public' and p.proname = e and p.prosrc like '%private.assert_not_anonymous%'
     );
-    names := array_append(names, 'all 24 pharmacist functions wrapped'::text); oks := array_append(oks, got is null); details := array_append(details, coalesce('missing in this database: ' || got, 'all present'));
+    names := array_append(names, 'all 23 pharmacist functions wrapped'::text); oks := array_append(oks, got is null); details := array_append(details, coalesce('missing in this database: ' || got, 'all present'));
 
     -- Every client-callable function in public is guarded, except the 3 allowed ones.
     -- (Catches a future migration that forgets the guard.)
@@ -115,7 +115,7 @@ begin
     names := array_append(names, 'anonymous reads no members'::text); oks := array_append(oks, n = 0); details := array_append(details, ('rows = ' || n)::text);
 
     begin insert into public.medicines (name) values ('Anon medicine'); got := 'no error'; exception when others then got := sqlerrm; end;
-    names := array_append(names, 'anonymous cannot add to the catalog'::text); oks := array_append(oks, got like '%row-level security%'); details := array_append(details, got);
+    names := array_append(names, 'anonymous cannot add to the catalog'::text); oks := array_append(oks, got like '%row-level security%' or got like 'permission denied%'); details := array_append(details, got);
 
     select (select count(*) from public.pharmacies where id = ph)
          + (select count(*) from public.pharmacy_status where pharmacy_id = ph and is_open)

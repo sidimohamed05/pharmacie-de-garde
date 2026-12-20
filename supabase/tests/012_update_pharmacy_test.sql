@@ -37,74 +37,74 @@ begin
     perform set_config('role', 'postgres', true);
     select * into v from public.pharmacies where id = ph;
     perform set_config('role', 'authenticated', true);
-    names := names || 'owner saves new details'; oks := oks || (v.name = 'Pharmacie Renommée' and v.quartier = 'tevragh_zeina' and v.lat = 18.0995 and v.lng = -15.9725);
-    details := details || r::text;
-    names := names || 'phone and WhatsApp cleaned to +222XXXXXXXX'; oks := oks || (v.phone = '+22222112233' and v.whatsapp = '+22244556677'); details := details || (v.phone || ' / ' || v.whatsapp);
-    names := names || 'blank address -> empty, link trimmed'; oks := oks || (v.address is null and v.maps_url = 'https://maps.app.goo.gl/abc'); details := details || coalesce(v.maps_url, 'null');
+    names := array_append(names, 'owner saves new details'::text); oks := array_append(oks, v.name = 'Pharmacie Renommée' and v.quartier = 'tevragh_zeina' and v.lat = 18.0995 and v.lng = -15.9725);
+    details := array_append(details, (r::text)::text);
+    names := array_append(names, 'phone and WhatsApp cleaned to +222XXXXXXXX'::text); oks := array_append(oks, v.phone = '+22222112233' and v.whatsapp = '+22244556677'); details := array_append(details, (v.phone || ' / ' || v.whatsapp)::text);
+    names := array_append(names, 'blank address -> empty, link trimmed'::text); oks := array_append(oks, v.address is null and v.maps_url = 'https://maps.app.goo.gl/abc'); details := array_append(details, (coalesce(v.maps_url, 'null'))::text);
 
     r := public.update_pharmacy(ph, 'Pharmacie Renommée', 'tevragh_zeina', null, '+22222112233', null, 18.0995, -15.9725, null);
-    names := names || 'WhatsApp can be removed'; oks := oks || (r -> 'whatsapp' = 'null'::jsonb); details := details || r::text;
+    names := array_append(names, 'WhatsApp can be removed'::text); oks := array_append(oks, r -> 'whatsapp' = 'null'::jsonb); details := array_append(details, (r::text)::text);
 
     -- ---------- same rules as creation ----------
     begin perform public.update_pharmacy(ph, ' a ', 'ksar', null, '+22222112233', null, 18.1, -15.98, null); got := 'no error'; exception when others then got := sqlerrm; end;
-    names := names || 'name too short'; oks := oks || (got = 'invalid_name'); details := details || got;
+    names := array_append(names, 'name too short'::text); oks := array_append(oks, got = 'invalid_name'); details := array_append(details, got::text);
 
     begin perform public.update_pharmacy(ph, repeat('n', 121), 'ksar', null, '+22222112233', null, 18.1, -15.98, null); got := 'no error'; exception when others then got := sqlerrm; end;
-    names := names || 'name too long'; oks := oks || (got = 'invalid_name'); details := details || got;
+    names := array_append(names, 'name too long'::text); oks := array_append(oks, got = 'invalid_name'); details := array_append(details, got::text);
 
     begin perform public.update_pharmacy(ph, 'Pharmacie X', 'paris', null, '+22222112233', null, 18.1, -15.98, null); got := 'no error'; exception when others then got := sqlerrm; end;
-    names := names || 'unknown quartier'; oks := oks || (got = 'invalid_quartier'); details := details || got;
+    names := array_append(names, 'unknown quartier'::text); oks := array_append(oks, got = 'invalid_quartier'); details := array_append(details, got::text);
 
     begin perform public.update_pharmacy(ph, 'Pharmacie X', null, null, '+22222112233', null, 18.1, -15.98, null); got := 'no error'; exception when others then got := sqlerrm; end;
-    names := names || 'missing quartier'; oks := oks || (got = 'invalid_quartier'); details := details || got;
+    names := array_append(names, 'missing quartier'::text); oks := array_append(oks, got = 'invalid_quartier'); details := array_append(details, got::text);
 
     begin perform public.update_pharmacy(ph, 'Pharmacie X', 'ksar', null, '2211223', null, 18.1, -15.98, null); got := 'no error'; exception when others then got := sqlerrm; end;
-    names := names || 'invalid phone'; oks := oks || (got = 'invalid_phone'); details := details || got;
+    names := array_append(names, 'invalid phone'::text); oks := array_append(oks, got = 'invalid_phone'); details := array_append(details, got::text);
 
     begin perform public.update_pharmacy(ph, 'Pharmacie X', 'ksar', null, null, null, 18.1, -15.98, null); got := 'no error'; exception when others then got := sqlerrm; end;
-    names := names || 'phone required'; oks := oks || (got = 'invalid_phone'); details := details || got;
+    names := array_append(names, 'phone required'::text); oks := array_append(oks, got = 'invalid_phone'); details := array_append(details, got::text);
 
     begin perform public.update_pharmacy(ph, 'Pharmacie X', 'ksar', null, '+22222112233', '+2224455', 18.1, -15.98, null); got := 'no error'; exception when others then got := sqlerrm; end;
-    names := names || 'invalid WhatsApp'; oks := oks || (got = 'invalid_whatsapp'); details := details || got;
+    names := array_append(names, 'invalid WhatsApp'::text); oks := array_append(oks, got = 'invalid_whatsapp'); details := array_append(details, got::text);
 
     begin perform public.update_pharmacy(ph, 'Pharmacie X', 'ksar', null, '+22222112233', null, null, -15.98, null); got := 'no error'; exception when others then got := sqlerrm; end;
-    names := names || 'location required'; oks := oks || (got = 'location_required'); details := details || got;
+    names := array_append(names, 'location required'::text); oks := array_append(oks, got = 'location_required'); details := array_append(details, got::text);
 
     begin perform public.update_pharmacy(ph, 'Pharmacie X', 'ksar', null, '+22222112233', null, 95, -15.98, null); got := 'no error'; exception when others then got := sqlerrm; end;
-    names := names || 'latitude out of range'; oks := oks || (got = 'location_required'); details := details || got;
+    names := array_append(names, 'latitude out of range'::text); oks := array_append(oks, got = 'location_required'); details := array_append(details, got::text);
 
     -- ---------- who may edit ----------
     perform set_config('request.jwt.claims', json_build_object('sub', w, 'role', 'authenticated')::text, true);
     begin perform public.update_pharmacy(ph, 'Hack', 'ksar', null, '+22222112233', null, 18.1, -15.98, null); got := 'no error'; exception when others then got := sqlerrm; end;
-    names := names || 'worker cannot edit'; oks := oks || (got = 'not_owner'); details := details || got;
+    names := array_append(names, 'worker cannot edit'::text); oks := array_append(oks, got = 'not_owner'); details := array_append(details, got::text);
 
     perform set_config('request.jwt.claims', json_build_object('sub', x, 'role', 'authenticated')::text, true);
     perform public.create_pharmacy('Other 012', 'ksar', null, '+22222456780', null, 18.1, -15.98, null);
     begin perform public.update_pharmacy(ph, 'Hack', 'ksar', null, '+22222112233', null, 18.1, -15.98, null); got := 'no error'; exception when others then got := sqlerrm; end;
-    names := names || 'another owner cannot edit'; oks := oks || (got = 'not_owner'); details := details || got;
+    names := array_append(names, 'another owner cannot edit'::text); oks := array_append(oks, got = 'not_owner'); details := array_append(details, got::text);
 
     perform set_config('request.jwt.claims', json_build_object('sub', a, 'role', 'authenticated')::text, true);
     begin update public.pharmacies set phone = 'not a phone' where id = ph; got := 'no error'; exception when others then got := sqlerrm; end;
-    names := names || 'direct UPDATE refused (only the RPC)'; oks := oks || (got like 'permission denied%'); details := details || got;
+    names := array_append(names, 'direct UPDATE refused (only the RPC)'::text); oks := array_append(oks, got like 'permission denied%'); details := array_append(details, got::text);
 
     perform public.set_pharmacy_settings(ph, 150, false);
     perform set_config('role', 'postgres', true);
     select * into v from public.pharmacies where id = ph;
     perform set_config('role', 'authenticated', true);
-    names := names || 'settings RPC still works (radius 150)'; oks := oks || (v.checkin_radius_m = 150); details := details || v.checkin_radius_m::text;
+    names := array_append(names, 'settings RPC still works (radius 150)'::text); oks := array_append(oks, v.checkin_radius_m = 150); details := array_append(details, (v.checkin_radius_m::text)::text);
 
     -- ---------- citizens ----------
     perform set_config('role', 'anon', true);
     perform set_config('request.jwt.claims', '{"role":"anon"}', true);
     select count(*) into n from public.pharmacies where id = ph and name = 'Pharmacie Renommée' and quartier = 'tevragh_zeina';
-    names := names || 'citizens see the new details'; oks := oks || (n = 1); details := details || n::text;
+    names := array_append(names, 'citizens see the new details'::text); oks := array_append(oks, n = 1); details := array_append(details, (n::text)::text);
     begin perform public.update_pharmacy(ph, 'Hack', 'ksar', null, '+22222112233', null, 18.1, -15.98, null); got := 'no error'; exception when others then got := sqlerrm; end;
-    names := names || 'anon cannot edit'; oks := oks || (got like 'permission denied%'); details := details || got;
+    names := array_append(names, 'anon cannot edit'::text); oks := array_append(oks, got like 'permission denied%'); details := array_append(details, got::text);
 
     raise exception 'test_rollback';
   exception when others then
     if sqlerrm <> 'test_rollback' then
-      names := names || 'UNEXPECTED ERROR (test stopped)'; oks := oks || false; details := details || sqlerrm;
+      names := array_append(names, 'UNEXPECTED ERROR (test stopped)'::text); oks := array_append(oks, false); details := array_append(details, sqlerrm::text);
     end if;
   end;
 

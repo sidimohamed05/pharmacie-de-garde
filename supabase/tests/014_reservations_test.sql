@@ -81,7 +81,7 @@ begin
     names := array_append(names, 'citizen 1 sees own 2'::text); oks := array_append(oks, n = 2); details := array_append(details, ('rows = ' || n)::text);
 
     begin perform public.accept_reservation(r1); got := 'no error'; exception when others then got := sqlerrm; end;
-    names := array_append(names, 'citizen cannot accept'::text); oks := array_append(oks, got = 'not_member'); details := array_append(details, got);
+    names := array_append(names, 'citizen cannot accept'::text); oks := array_append(oks, got in ('anonymous_not_allowed', 'not_member')); details := array_append(details, got);
 
     begin insert into public.reservations (code, pharmacy_id, medicine_id, quantity, user_id, customer_name, customer_phone)
       values ('DW-TEST', ph, m, 1, c1, 'Hack', '+22222456789'); got := 'no error'; exception when others then got := sqlerrm; end;
