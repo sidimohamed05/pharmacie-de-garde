@@ -10,6 +10,7 @@ import { BottomNav } from '../../components/ui/BottomNav'
 import { BottomSheet } from '../../components/ui/BottomSheet'
 import { Button } from '../../components/ui/Button'
 import { PharmacistLink } from '../../components/PharmacistLink'
+import { useAuth } from '../../auth/context'
 import { Card } from '../../components/ui/Card'
 import { HeroAccent, HeroBrand, HeroHeader } from '../../components/ui/HeroHeader'
 import { IconButton } from '../../components/ui/IconButton'
@@ -76,6 +77,7 @@ function Shortcut({ icon: Icon, label, to, onClick, tone, soonLabel }: ShortcutP
 
 export function CitizenHome() {
   const { t } = useI18n()
+  const { session } = useAuth()
   const navigate = useNavigate()
   const { pharmacies, statuses, error } = useLivePharmacies()
   const filters = usePharmacyFilters(pharmacies, statuses)
@@ -164,9 +166,12 @@ export function CitizenHome() {
           />
         </div>
 
-        <p className="flex justify-center px-4 pt-6">
-          <PharmacistLink />
-        </p>
+        {/* The pharmacist door is at the bottom of « حسابي »; here only for a pharmacist already signed in. */}
+        {session && (
+          <p className="flex justify-center px-4 pt-6">
+            <PharmacistLink />
+          </p>
+        )}
       </div>
 
       <BottomNav
@@ -177,7 +182,7 @@ export function CitizenHome() {
           { key: 'home', label: t.home.navHome, icon: HomeIcon, to: '/' },
           { key: 'map', label: t.home.navMap, icon: MapIcon, to: MAP_PATH },
           { key: 'bookings', label: t.home.navBookings, icon: CalendarCheck, to: '/r' },
-          { key: 'account', label: t.home.navAccount, icon: User, soon: true },
+          { key: 'account', label: t.home.navAccount, icon: User, to: '/account' },
         ]}
         action={{ label: t.home.navPrescription, icon: Camera, onClick: () => setSoonOpen(true) }}
       />

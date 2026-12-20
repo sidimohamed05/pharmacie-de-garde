@@ -14,6 +14,7 @@ const en: Messages = {
     currency: 'MRU',
   },
   common: {
+    back: 'Back',
     loading: 'Loading…',
     backHome: 'Back to start',
     minChars: {
@@ -691,7 +692,7 @@ const en: Messages = {
   },
   home: {
     searchError: 'The search failed. Check your connection and try again.',
-    pharmacist: "I'm a pharmacist",
+    pharmacist: 'Are you a pharmacist? Sign in here',
     myPharmacy: 'My pharmacy',
     place: 'Nouakchott',
     heroTitle: 'Search for your medicine,',
@@ -785,6 +786,10 @@ const en: Messages = {
     toNight: 'Night map',
     toDay: 'Day map',
     clearMedicine: 'Remove the medicine {name}',
+  },
+  account: {
+    title: 'My account',
+    language: 'Language',
   },
   pharmacyPage: {
     back: 'Back',

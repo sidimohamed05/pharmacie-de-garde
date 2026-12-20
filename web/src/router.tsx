@@ -12,6 +12,7 @@ import { MapPage } from './pages/citizen/MapPage'
 import { MedicinePage } from './pages/citizen/MedicinePage'
 import { PharmacyPage } from './pages/citizen/PharmacyPage'
 import { BookingsPage } from './pages/citizen/BookingsPage'
+import { AccountPage } from './pages/citizen/AccountPage'
 import { TrackingPage } from './pages/citizen/TrackingPage'
 import { NotFound } from './pages/NotFound'
 import { CreatePharmacy } from './pages/pro/CreatePharmacy'
@@ -54,6 +55,7 @@ export const router = createBrowserRouter([
       { path: '/p/:id', Component: PharmacyPage },
       { path: '/r', Component: BookingsPage },
       { path: '/r/:id', Component: TrackingPage },
+      { path: '/account', Component: AccountPage },
       { path: '/login', Component: Login },
       { path: '/signup', Component: Signup },
       { path: '/check-email', Component: CheckEmail },

@@ -12,6 +12,7 @@ const ar = {
     currency: 'أوقية',
   },
   common: {
+    back: 'رجوع',
     loading: 'جارٍ التحميل…',
     backHome: 'العودة إلى البداية',
     minChars: {
@@ -689,7 +690,7 @@ const ar = {
   },
   home: {
     searchError: 'تعذّر البحث. تحقق من الإنترنت ثم أعد المحاولة.',
-    pharmacist: 'أنا صيدلي',
+    pharmacist: 'أنت صيدلي؟ ادخل هنا',
     myPharmacy: 'صيدليتي',
     place: 'نواكشوط',
     heroTitle: 'ابحث عن دوائك،',
@@ -783,6 +784,10 @@ const ar = {
     toNight: 'الخريطة الليلية',
     toDay: 'الخريطة النهارية',
     clearMedicine: 'إزالة الدواء {name}',
+  },
+  account: {
+    title: 'حسابي',
+    language: 'اللغة',
   },
   pharmacyPage: {
     back: 'رجوع',

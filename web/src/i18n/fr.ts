@@ -14,6 +14,7 @@ const fr: Messages = {
     currency: 'MRU',
   },
   common: {
+    back: 'Retour',
     loading: 'Chargement…',
     backHome: "Retour à l'accueil",
     minChars: {
@@ -691,7 +692,7 @@ const fr: Messages = {
   },
   home: {
     searchError: 'La recherche a échoué. Vérifiez la connexion puis réessayez.',
-    pharmacist: 'Je suis pharmacien',
+    pharmacist: 'Vous êtes pharmacien ? Entrez ici',
     myPharmacy: 'Ma pharmacie',
     place: 'Nouakchott',
     heroTitle: 'Cherchez votre médicament,',
@@ -785,6 +786,10 @@ const fr: Messages = {
     toNight: 'Carte de nuit',
     toDay: 'Carte de jour',
     clearMedicine: 'Retirer le médicament {name}',
+  },
+  account: {
+    title: 'Mon compte',
+    language: 'Langue',
   },
   pharmacyPage: {
     back: 'Retour',
