@@ -71,6 +71,8 @@ const fr: Messages = {
     noAvailableMatch: 'Aucun médicament disponible de ce nom ici.',
   },
   auth: {
+    emailTaken: 'Cette adresse e-mail est déjà inscrite. Connectez-vous, ou récupérez votre mot de passe.',
+    recoverPassword: 'Récupérer le mot de passe',
     fullName: 'Nom complet',
     email: 'E-mail',
     password: 'Mot de passe',

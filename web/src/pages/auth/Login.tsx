@@ -17,7 +17,7 @@ export function Login() {
   const location = useLocation()
   const from = (location.state as { from?: string } | null)?.from ?? '/pro'
 
-  const [email, setEmail] = useState('')
+  const [email, setEmail] = useState((location.state as { email?: string } | null)?.email ?? '')
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<{ message: string; unconfirmed: boolean } | null>(null)

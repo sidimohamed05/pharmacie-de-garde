@@ -31,15 +31,26 @@ export async function signIn(email: string, password: string): Promise<void> {
   if (error) authFail(error)
 }
 
-/** Returns signedIn = true when email confirmation is off (the account is usable at once). */
-export async function signUp(input: { fullName: string; email: string; password: string; redirectTo: string }): Promise<{ signedIn: boolean }> {
+/**
+ * signedIn = true when email confirmation is off (the account is usable at once).
+ * alreadyRegistered = this email already has a confirmed account: Supabase then answers with a user
+ * whose `identities` is empty (and sends no email), or with user_already_exists when confirmation is off.
+ */
+export async function signUp(input: {
+  fullName: string
+  email: string
+  password: string
+  redirectTo: string
+}): Promise<{ signedIn: boolean; alreadyRegistered: boolean }> {
   const { data, error } = await client().auth.signUp({
     email: input.email,
     password: input.password,
     options: { data: { full_name: input.fullName }, emailRedirectTo: input.redirectTo },
   })
+  if (error && (error.code === 'user_already_exists' || error.code === 'email_exists')) return { signedIn: false, alreadyRegistered: true }
   if (error) authFail(error)
-  return { signedIn: Boolean(data.session) }
+  const identities = data.user?.identities
+  return { signedIn: Boolean(data.session), alreadyRegistered: Array.isArray(identities) && identities.length === 0 }
 }
 
 export async function resendConfirmation(email: string, redirectTo: string): Promise<void> {
