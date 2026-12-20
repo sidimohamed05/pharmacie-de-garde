@@ -89,6 +89,15 @@
   border-color: transparent;
 }
 
+/*
+ * Room under the content of a page with the floating BottomNav, so nothing ends hidden behind it:
+ * 14 px gap under the bar + 70 px bar + 44 px of the raised centre button + 16 px of air,
+ * + the iPhone home indicator (safe-area-inset-bottom). Change it with BottomNav.
+ */
+@utility pb-bottom-nav {
+  padding-bottom: calc(144px + env(safe-area-inset-bottom));
+}
+
 /* Horizontal scrollers (chip rows): scroll without a visible scrollbar. */
 @utility scrollbar-none {
   scrollbar-width: none;

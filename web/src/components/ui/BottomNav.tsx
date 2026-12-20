@@ -63,7 +63,7 @@ function Item({ item, active, soonLabel }: { item: BottomNavItem; active: boolea
   )
 }
 
-/** Floating navy bottom bar with a raised teal button in the middle. */
+/** Floating navy bottom bar with a raised teal button in the middle. Pages that show it put `pb-bottom-nav` (index.css) on their content. */
 export function BottomNav({ items, action, current, placement = 'fixed', label, soonLabel }: Props) {
   const ActionIcon = action.icon
   const actionInner = (

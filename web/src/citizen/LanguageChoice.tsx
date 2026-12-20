@@ -2,11 +2,11 @@ import { Check } from 'lucide-react'
 import { LANGS, useI18n } from '../i18n/context'
 
 /** The three languages as big buttons (settings sheet of the home, « حسابي »). */
-export function LanguageChoice() {
+export function LanguageChoice({ hideLegend = false }: { hideLegend?: boolean }) {
   const { t, lang, setLang } = useI18n()
   return (
     <fieldset className="flex flex-col gap-2">
-      <legend className="mb-2 text-sm font-semibold text-slate">{t.language.label}</legend>
+      <legend className={hideLegend ? 'sr-only' : 'mb-2 text-sm font-semibold text-slate'}>{t.language.label}</legend>
       {LANGS.map((code) => {
         const active = code === lang
         return (

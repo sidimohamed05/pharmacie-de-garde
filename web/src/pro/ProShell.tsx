@@ -237,7 +237,7 @@ function ActiveShell({ membership, children }: { membership: Membership; childre
     <RequestsContext.Provider value={requests}>
       <div className="lg:flex">
         <Sidebar membership={membership} />
-        <div className="min-w-0 flex-1 pb-32 lg:pb-12">
+        <div className="pb-bottom-nav min-w-0 flex-1 lg:pb-12">
           <RequestToast />
           <FaceDeviceAlert />
           {children}

@@ -54,7 +54,7 @@ export function AccountPage() {
             <Languages size={20} className="text-teal-dark" aria-hidden="true" />
             {t.account.language}
           </h2>
-          <LanguageChoice />
+          <LanguageChoice hideLegend />
         </Card>
 
         {!session && (

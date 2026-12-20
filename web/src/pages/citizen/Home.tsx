@@ -122,7 +122,7 @@ export function CitizenHome() {
 
   return (
     <div className="min-h-dvh bg-mist font-ui text-navy">
-      <div className="mx-auto w-full max-w-[480px] pb-32 md:pt-6">
+      <div className="pb-bottom-nav mx-auto w-full max-w-[480px] md:pt-6">
         <HeroHeader
           overlap
           className="md:rounded-hero"
