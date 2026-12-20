@@ -142,6 +142,9 @@ export const ADMIN_ACTIONS = [
   'registry_deleted',
   'registry_line',
   'registry_medicine',
+  'medicine_hidden',
+  'medicine_shown',
+  'medicine_merged',
 ] as const
 export type AdminAction = (typeof ADMIN_ACTIONS)[number]
 
@@ -152,7 +155,7 @@ export type AdminLogEntry = {
   admin_name: string | null
   action: AdminAction
   target: string | null
-  details: { number?: number; line?: number; decision?: string | null }
+  details: { number?: number; line?: number; decision?: string | null; into?: string; pharmacies?: number }
 }
 
 /** Every action of the supervisors, newest first. */

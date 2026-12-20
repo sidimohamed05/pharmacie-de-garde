@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
 import { Alert, Button, TextField } from '../components/Form'
 import { BottomSheet } from '../components/ui/BottomSheet'
+import { NotInRegistryBadge } from '../components/ui/NotInRegistryBadge'
 import { BarcodeInput } from './BarcodeInput'
 import { Ltr, Num } from '../components/Numbers'
 import { Plural } from '../components/Template'
@@ -11,6 +12,7 @@ import { matchesQuery } from '../lib/search'
 import {
   addMedicine,
   adjustStock,
+  findSimilarMedicines,
   getPharmacyCatalog,
   getStock,
   linkBarcode,
@@ -18,6 +20,7 @@ import {
   setStock as setStockQuantity,
   subscribeStock,
   type CatalogMedicine,
+  type SimilarMedicine,
   type StockItem,
 } from '../data'
 import { settle } from '../lib/settle'
@@ -72,6 +75,7 @@ function MedicineLabel({ m }: { m: Medicine }) {
           {[m.dci, m.holder].filter(Boolean).join(' · ')}
         </bdi>
       )}
+      {m.source === 'pharmacy' && <NotInRegistryBadge className="mt-1" />}
     </span>
   )
 }
@@ -281,7 +285,7 @@ type AddStep = { kind: 'search' } | { kind: 'chosen'; medicine: Medicine } | { k
 
 /**
  * Owner: « Add a medicine » sheet. Search the national reference → choose → quantity (+ barcode) → add.
- * Not found: add a new medicine (unverified until the review, 018).
+ * Not found: add a new medicine, after « Did you mean…? » (026). Citizens see it at once.
  */
 function AddMedicineSheet({
   open,
@@ -290,13 +294,15 @@ function AddMedicineSheet({
   stockIds,
   onAdd,
   onCreate,
+  findSimilar,
 }: {
   open: boolean
   onClose: () => void
   catalog: Medicine[]
   stockIds: Set<string>
   onAdd: (medicineId: string, input: { quantity: number; barcode: string }) => Promise<AddResult>
-  onCreate: (input: { name: string; dci: string; form: string; barcode: string; quantity: number }) => Promise<AddResult>
+  onCreate: (input: NewMedicineInput) => Promise<AddResult>
+  findSimilar: (name: string, form: string) => Promise<SimilarMedicine[]>
 }) {
   const { t } = useI18n()
   const [step, setStep] = useState<AddStep>({ kind: 'search' })
@@ -323,7 +329,13 @@ function AddMedicineSheet({
           onBack={() => setStep({ kind: 'search' })}
         />
       ) : step.kind === 'new' ? (
-        <NewMedicineForm initialName={text} onCreate={async (input) => done(await onCreate(input))} onCancel={() => setStep({ kind: 'search' })} />
+        <NewMedicineForm
+          initialName={text}
+          onCreate={async (input) => done(await onCreate(input))}
+          onCancel={() => setStep({ kind: 'search' })}
+          findSimilar={findSimilar}
+          onChoose={(medicine) => setStep({ kind: 'chosen', medicine })}
+        />
       ) : (
         <div className="flex flex-col gap-3">
           <TextField
@@ -375,15 +387,80 @@ function AddMedicineSheet({
   )
 }
 
-/** Owner: medicine missing from the shared catalog. */
+type NewMedicineInput = { name: string; dci: string; form: string; barcode: string; quantity: number }
+
+/** « Did you mean…? »: close medicines, before a new one is created. */
+function SimilarList({
+  list,
+  onChoose,
+  onCreateAnyway,
+  onEdit,
+  busy,
+  error,
+}: {
+  list: SimilarMedicine[]
+  onChoose: (medicine: Medicine) => void
+  onCreateAnyway: () => void
+  onEdit: () => void
+  busy: boolean
+  error: string | null
+}) {
+  const { t } = useI18n()
+  return (
+    <div className="flex flex-col gap-3" aria-live="polite">
+      <div>
+        <h3 className="font-display text-lg font-extrabold">{t.pro.stock.didYouMean}</h3>
+        <p className="text-sm text-slate">{t.pro.stock.didYouMeanText}</p>
+      </div>
+      <ul className="flex flex-col divide-y divide-edge rounded-control border border-edge">
+        {list.map((m) => (
+          <li key={m.id}>
+            <button
+              type="button"
+              disabled={m.in_stock}
+              className="flex min-h-12 w-full items-center justify-between gap-3 px-3 py-2 text-start hover:bg-teal-soft disabled:cursor-default disabled:hover:bg-transparent"
+              onClick={() => onChoose(m)}
+            >
+              <MedicineLabel m={m} />
+              {m.in_stock ? (
+                <span className="shrink-0 text-xs font-medium text-slate">{t.pro.stock.alreadyInStock}</span>
+              ) : (
+                <span className="inline-flex shrink-0 items-center gap-1 text-sm font-semibold text-teal-dark">
+                  <Plus size={16} aria-hidden="true" />
+                  {t.pro.stock.useThis}
+                </span>
+              )}
+            </button>
+          </li>
+        ))}
+      </ul>
+      {error && <Alert kind="error">{error}</Alert>}
+      <div className="flex flex-wrap gap-2">
+        <Button type="button" variant="secondary" loading={busy} loadingLabel={t.pro.adding} onClick={onCreateAnyway}>
+          <PackagePlus size={18} aria-hidden="true" />
+          {t.pro.stock.createAnyway}
+        </Button>
+        <Button type="button" variant="secondary" onClick={onEdit}>
+          {t.pro.stock.back}
+        </Button>
+      </div>
+    </div>
+  )
+}
+
+/** Owner: medicine missing from the national reference. Checks « Did you mean…? » first. */
 function NewMedicineForm({
   initialName,
   onCreate,
   onCancel,
+  findSimilar,
+  onChoose,
 }: {
   initialName: string
-  onCreate: (input: { name: string; dci: string; form: string; barcode: string; quantity: number }) => Promise<AddResult>
+  onCreate: (input: NewMedicineInput) => Promise<AddResult>
   onCancel: () => void
+  findSimilar: (name: string, form: string) => Promise<SimilarMedicine[]>
+  onChoose: (medicine: Medicine) => void
 }) {
   const { t } = useI18n()
   const [error, setError] = useState<string | null>(null)
@@ -393,14 +470,51 @@ function NewMedicineForm({
   const [barcode, setBarcode] = useState('')
   const [quantity, setQuantity] = useState('')
   const [busy, setBusy] = useState(false)
+  const [similar, setSimilar] = useState<SimilarMedicine[] | null>(null)
+
+  const create = async (n: number) => {
+    setBusy(true)
+    setError(await onCreate({ name, dci, form, barcode, quantity: n }))
+    setBusy(false)
+  }
 
   const submit = async (event: FormEvent) => {
     event.preventDefault()
     const n = parseQuantity(quantity)
     if (n === null) return
     setBusy(true)
-    setError(await onCreate({ name, dci, form, barcode, quantity: n }))
+    setError(null)
+    const found = await settle(findSimilar(name.trim(), form.trim()))
     setBusy(false)
+    if (found.error) {
+      setError(proErrorMessage(found.error, t))
+      return
+    }
+    const list = found.data as SimilarMedicine[]
+    if (list.length > 0) {
+      setSimilar(list)
+      return
+    }
+    await create(n)
+  }
+
+  if (similar) {
+    return (
+      <SimilarList
+        list={similar}
+        onChoose={onChoose}
+        onCreateAnyway={() => {
+          const n = parseQuantity(quantity)
+          if (n !== null) void create(n)
+        }}
+        onEdit={() => {
+          setSimilar(null)
+          setError(null)
+        }}
+        busy={busy}
+        error={error}
+      />
+    )
   }
 
   return (
@@ -420,7 +534,7 @@ function NewMedicineForm({
       />
       {error && <Alert kind="error">{error}</Alert>}
       <div className="flex flex-wrap gap-2">
-        <Button type="submit" loading={busy} loadingLabel={t.pro.adding} disabled={parseQuantity(quantity) === null}>
+        <Button type="submit" loading={busy} loadingLabel={t.pro.stock.checkingSimilar} disabled={parseQuantity(quantity) === null}>
           <PackagePlus size={18} aria-hidden="true" />
           {t.pro.stock.addToStock}
         </Button>
@@ -540,7 +654,7 @@ export function StockPanel({
     return null
   }
 
-  const createMedicine = async (input: { name: string; dci: string; form: string; barcode: string; quantity: number }): Promise<AddResult> => {
+  const createMedicine = async (input: NewMedicineInput): Promise<AddResult> => {
     setError(null)
     setNotice(null)
     const created = await settle(addMedicine(pharmacyId, input))
@@ -721,6 +835,7 @@ export function StockPanel({
           stockIds={stockIds}
           onAdd={addFromCatalog}
           onCreate={createMedicine}
+          findSimilar={(name, form) => findSimilarMedicines(pharmacyId, name, form)}
         />
       )}
       {canEdit && (

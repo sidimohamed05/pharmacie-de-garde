@@ -1,6 +1,7 @@
 import { Pill, ScanBarcode, Search } from 'lucide-react'
 import { useId, useState } from 'react'
 import { HolderLine } from '../HolderLine'
+import { NotInRegistryBadge } from '../../components/ui/NotInRegistryBadge'
 import { IconButton } from '../../components/ui/IconButton'
 import type { Medicine } from '../../data'
 import { MIN_QUERY, useMedicineSearch } from '../../hooks/useMedicineSearch'
@@ -123,6 +124,7 @@ export function HomeSearch({
                     </bdi>
                   )}
                   {m.namesake && m.holder && <HolderLine holder={m.holder} />}
+                  {m.source === 'pharmacy' && <NotInRegistryBadge className="mt-0.5" />}
                 </span>
               </li>
             ))

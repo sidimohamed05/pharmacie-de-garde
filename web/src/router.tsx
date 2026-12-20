@@ -91,6 +91,7 @@ export const router = createBrowserRouter([
             children: [
               { path: '/admin', loader: () => redirect('/admin/registry') },
               { path: '/admin/registry', lazy: lazyDefault(() => import('./pages/admin/RegistryPage')) },
+              { path: '/admin/medicines', lazy: lazyDefault(() => import('./pages/admin/MedicinesPage')) },
               { path: '/admin/subscriptions', lazy: lazyDefault(() => import('./pages/admin/SubscriptionsPage')) },
             ],
           },

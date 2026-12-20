@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { BookOpenCheck, CircleAlert, CreditCard, LoaderCircle, LogOut, RefreshCw, ShieldX, Store } from 'lucide-react'
+import { BookOpenCheck, CircleAlert, CreditCard, LoaderCircle, LogOut, PackageSearch, RefreshCw, ShieldX, Store } from 'lucide-react'
 import { Link, Outlet, useLocation, useNavigate } from 'react-router'
 import logoMark from '../assets/logo-mark.svg'
 import { Button } from '../components/Form'
@@ -11,6 +11,7 @@ const idle = 'font-medium text-on-navy-muted hover:bg-white/8 hover:text-white'
 
 const PAGES = [
   { to: '/admin/registry', icon: BookOpenCheck, key: 'registry' },
+  { to: '/admin/medicines', icon: PackageSearch, key: 'medicines' },
   { to: '/admin/subscriptions', icon: CreditCard, key: 'subscriptions' },
 ] as const
 

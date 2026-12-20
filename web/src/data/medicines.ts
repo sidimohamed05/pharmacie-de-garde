@@ -5,7 +5,7 @@ const MEDICINE_COLUMNS = 'id, name, dci, form, holder'
 
 /**
  * General search, on the server (020, 021): any case, accents, several words, typing errors.
- * Reviewed medicines only: an unverified one (018) is found on the page of the pharmacy that has it.
+ * Registry medicines and those added by a pharmacy (source, 026); never one hidden by a supervisor.
  */
 export async function searchMedicines(query: string, limit = 8): Promise<FoundMedicine[]> {
   const { data, error } = await client().rpc('search_medicines', { p_query: query, p_limit: limit })
@@ -26,7 +26,7 @@ type MedicineDetailsRow = Omit<MedicineDetails, 'price_date'> & { release: { rel
 export async function getMedicine(medicineId: string): Promise<MedicineDetails | null> {
   const { data, error } = await client()
     .from('medicines')
-    .select(`${MEDICINE_COLUMNS}, official_price, registry_status, release:registry_releases(released_on)`)
+    .select(`${MEDICINE_COLUMNS}, official_price, registry_status, source, release:registry_releases(released_on)`)
     .eq('id', medicineId)
     .maybeSingle()
   if (isInvalidId(error)) return null

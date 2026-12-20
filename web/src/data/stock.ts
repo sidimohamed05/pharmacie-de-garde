@@ -1,12 +1,21 @@
 import { client, fail, failServer, subscribeTable } from './client'
-import type { Unsubscribe } from './types'
+import type { MedicineSource, Unsubscribe } from './types'
 
 /*
  * Pharmacist side: the pharmacy's stock (private to its members), selling, the catalog.
  * Quantities are read here only: the citizen side never receives them.
  */
 
-export type CatalogMedicine = { id: string; name: string; dci: string | null; form: string | null; barcode: string | null; holder?: string | null }
+export type CatalogMedicine = {
+  id: string
+  name: string
+  dci: string | null
+  form: string | null
+  barcode: string | null
+  holder?: string | null
+  /** 'pharmacy': added by a pharmacy, not in the national registry (026). */
+  source?: MedicineSource
+}
 export type StockItem = { medicine_id: string; quantity: number; medicine: CatalogMedicine }
 
 const byName = (a: CatalogMedicine, b: CatalogMedicine) => a.name.localeCompare(b.name) || (a.form ?? '').localeCompare(b.form ?? '')
@@ -30,7 +39,7 @@ export async function getStock(pharmacyId: string): Promise<StockItem[]> {
   const items = await allPages<StockItem>('getStock', (from, to) =>
     client()
       .from('inventory')
-      .select('medicine_id, quantity, medicine:medicines(id, name, dci, form, barcode, holder)')
+      .select('medicine_id, quantity, medicine:medicines(id, name, dci, form, barcode, holder, source)')
       .eq('pharmacy_id', pharmacyId)
       .order('medicine_id')
       .range(from, to),
@@ -53,8 +62,8 @@ export async function getStockAlertCounts(pharmacyId: string, threshold: number)
 }
 
 /**
- * The catalog as this pharmacy sees it (018): the shared medicines, plus the unverified ones it
- * brought or stocks. Barcodes include the pharmacy's own (imported, added by hand or linked after a scan).
+ * The catalog as this pharmacy sees it: the registry, and the medicines added by pharmacies (026),
+ * except the ones a supervisor hid (unless this pharmacy has them). Barcodes include the pharmacy's own (imported, added by hand or linked after a scan).
  */
 export function getPharmacyCatalog(pharmacyId: string): Promise<CatalogMedicine[]> {
   return allPages<CatalogMedicine>('getPharmacyCatalog', (from, to) =>
@@ -96,7 +105,22 @@ export async function removeFromStock(pharmacyId: string, medicineId: string): P
   if (error) failServer('removeFromStock', error)
 }
 
-/** Owner: new catalog medicine + its quantity here. */
+export type SimilarMedicine = CatalogMedicine & { source: MedicineSource; in_stock: boolean; score: number }
+
+/**
+ * Owner: « Did you mean…? » before creating a medicine (026). Registry and pharmacy medicines close to
+ * this name (typing errors, strength, form), closest first, at most 8. Empty: nothing close.
+ */
+export async function findSimilarMedicines(pharmacyId: string, name: string, form: string): Promise<SimilarMedicine[]> {
+  const { data, error } = await client().rpc('similar_medicines', { p_pharmacy_id: pharmacyId, p_name: name, p_form: form })
+  if (error) failServer('findSimilarMedicines', error)
+  return (data as SimilarMedicine[] | null) ?? []
+}
+
+/**
+ * Owner: new catalog medicine + its quantity here. Shown to citizens at once, with « not in the
+ * national registry » (026). At most 50 a day per pharmacy (daily_limit_reached).
+ */
 export async function addMedicine(
   pharmacyId: string,
   input: { name: string; dci: string; form: string; barcode: string; quantity: number },

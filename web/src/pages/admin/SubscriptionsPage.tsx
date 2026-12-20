@@ -439,7 +439,7 @@ function Journal({ version }: { version: number }) {
           <p className="font-semibold">
             <Template
               text={ts.actions[e.action] ?? e.action}
-              values={{ target: <bdi>{e.target ?? '—'}</bdi>, n: <Num value={e.details.number ?? e.details.line ?? 0} /> }}
+              values={{ target: <bdi>{e.target ?? '—'}</bdi>, into: <bdi>{e.details.into ?? '—'}</bdi>, n: <Num value={e.details.number ?? e.details.line ?? 0} /> }}
             />
           </p>
           <p className="text-slate">

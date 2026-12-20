@@ -1,6 +1,7 @@
 import { Pill, Search, Store, X } from 'lucide-react'
 import { useId, useMemo, useState } from 'react'
 import { HolderLine } from '../HolderLine'
+import { NotInRegistryBadge } from '../../components/ui/NotInRegistryBadge'
 import type { FoundMedicine, Pharmacy } from '../../data'
 import { MIN_QUERY, useMedicineSearch } from '../../hooks/useMedicineSearch'
 import { useI18n } from '../../i18n/context'
@@ -131,6 +132,7 @@ export function MapSearch({
                   <bdi className="max-w-full truncate text-[15px] font-semibold">{o.group === 'pharmacy' ? o.pharmacy.name : o.medicine.name}</bdi>
                   <bdi className="max-w-full truncate text-xs text-(--map-muted)">{second}</bdi>
                   {o.group === 'medicine' && o.medicine.namesake && o.medicine.holder && <HolderLine holder={o.medicine.holder} className="text-(--map-ink)" />}
+                  {o.group === 'medicine' && o.medicine.source === 'pharmacy' && <NotInRegistryBadge className="mt-0.5" />}
                 </span>
               </li>
             )

@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react'
-import { BadgeCheck, Bell, ChevronLeft, ChevronRight, LoaderCircle, Map as MapIcon, Moon, Navigation, PackageSearch, Phone as PhoneIcon, Pill, Search } from 'lucide-react'
+import { BadgeCheck, Bell, ChevronLeft, ChevronRight, LoaderCircle, Map as MapIcon, Moon, Navigation, PackageSearch, Phone as PhoneIcon, Pill, Search, Store } from 'lucide-react'
 import { Link, useParams } from 'react-router'
 import { HolderLine } from '../../citizen/HolderLine'
+import { NotInRegistryBadge } from '../../components/ui/NotInRegistryBadge'
 import { ComingSoon } from '../../citizen/home/ComingSoon'
 import { LocationNote } from '../../citizen/home/LocationNote'
 import { ReserveButton } from '../../citizen/reserve/ReserveButton'
@@ -181,6 +182,7 @@ export function MedicinePage() {
                     </p>
                   )}
                   {med.holder && <HolderLine holder={med.holder} className="mt-1 text-on-navy" />}
+                  {med.source === 'pharmacy' && <NotInRegistryBadge className="mt-2" />}
                 </>
               ) : medicine.state === 'error' ? (
                 <h1 className="font-display text-xl font-extrabold">{t.medicine.loadError}</h1>
@@ -216,7 +218,14 @@ export function MedicinePage() {
           </Link>
         </Card>
 
-        {med && med.official_price !== null && (
+        {med && med.source === 'pharmacy' && (
+          <Card className="mx-4 mt-2.5 flex items-center gap-3">
+            <Store size={22} aria-hidden="true" className="shrink-0 text-warn-ink" />
+            <p className="min-w-0 text-sm">{t.medicine.pharmacyAdded}</p>
+          </Card>
+        )}
+
+        {med && med.source !== 'pharmacy' && med.official_price !== null && (
           <Card className="mx-4 mt-2.5 flex items-center gap-3">
             <BadgeCheck size={22} aria-hidden="true" className="shrink-0 text-teal-dark" />
             <div className="min-w-0">

@@ -42,7 +42,14 @@ export type FoundMedicine = Medicine & {
   available: boolean
   /** Several manufacturers have this name and form: the manufacturer must be shown. */
   namesake: boolean
+  source: MedicineSource
 }
+
+/**
+ * registry: national registry (or reviewed catalog). pharmacy: added by a pharmacy, not in the
+ * registry, shown at once (026), never an official price.
+ */
+export type MedicineSource = 'registry' | 'pharmacy'
 
 /** One medicine with its official price (national registry). */
 export type MedicineDetails = Medicine & {
@@ -52,6 +59,7 @@ export type MedicineDetails = Medicine & {
   registry_status: 'in' | 'out' | null
   /** Edition of the price ("2026-03-01"), or null. */
   price_date: string | null
+  source: MedicineSource
 }
 
 /**
