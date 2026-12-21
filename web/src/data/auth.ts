@@ -80,6 +80,8 @@ export async function signUp(input: {
   pharmacy?: PharmacyDraft
   /** Code of the invitation link the person came from (worker). */
   joinCode?: string | null
+  /** The person's own number (+222XXXXXXXX), copied to profiles.phone by the server (030). */
+  phone?: string | null
 }): Promise<{ signedIn: boolean; alreadyRegistered: boolean }> {
   const { data, error } = await client().auth.signUp({
     email: input.email,
@@ -88,6 +90,7 @@ export async function signUp(input: {
       data: {
         full_name: input.fullName,
         signup_role: input.role,
+        ...(input.phone ? { phone: input.phone } : {}),
         ...(input.role === 'owner' && input.pharmacy ? { pharmacy: input.pharmacy } : {}),
         ...(input.role === 'worker' && input.joinCode ? { join_code: input.joinCode } : {}),
       },

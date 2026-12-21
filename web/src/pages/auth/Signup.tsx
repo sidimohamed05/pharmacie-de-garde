@@ -9,6 +9,7 @@ import { Plural, Template } from '../../components/Template'
 import { Button } from '../../components/ui/Button'
 import { signUp, type SignupRole } from '../../data'
 import { useI18n } from '../../i18n/context'
+import { toE164 } from '../../lib/phone'
 import { QUARTIERS } from '../../lib/quartiers'
 import { AuthCard } from './AuthCard'
 import { linkClass } from './styles'
@@ -39,6 +40,9 @@ export function Signup() {
   const [pharmacyName, setPharmacyName] = useState('')
   const [quartier, setQuartier] = useState('')
   const [phone, setPhone] = useState('')
+  // The owner's own number: the pharmacy's one unless unticked (nothing typed twice).
+  const [samePhone, setSamePhone] = useState(true)
+  const [myPhone, setMyPhone] = useState('')
   const [fullName, setFullName] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -62,6 +66,7 @@ export function Signup() {
         role,
         pharmacy: { name: pharmacyName.trim(), quartier, phone },
         joinCode,
+        phone: toE164(role === 'owner' && samePhone ? phone : myPhone),
       })
       if (alreadyRegistered) {
         setTaken(cleanEmail)
@@ -159,6 +164,15 @@ export function Signup() {
           value={fullName}
           onChange={(e) => setFullName(e.target.value)}
         />
+        {role === 'owner' && (
+          <label className="inline-flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={samePhone} onChange={(e) => setSamePhone(e.target.checked)} className="size-4 accent-navy" />
+            {t.auth.samePhone}
+          </label>
+        )}
+        {(role === 'worker' || !samePhone) && (
+          <PhoneField label={t.auth.yourPhone} required hint={t.auth.yourPhoneHint} value={myPhone} onChange={setMyPhone} />
+        )}
         <TextField label={t.auth.email} type="email" dir="ltr" autoComplete="email" placeholder="name@example.com" required value={email} onChange={(e) => {
             setEmail(e.target.value)
             setTaken(null)

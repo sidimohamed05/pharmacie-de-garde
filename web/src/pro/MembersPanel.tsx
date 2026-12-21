@@ -1,22 +1,109 @@
-import { CircleCheck, Clock, UserPlus } from 'lucide-react'
+import { BadgeCheck, CircleCheck, Clock, MessageCircle, UserPlus } from 'lucide-react'
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
-import { Alert, Button, TextField } from '../components/Form'
+import { Alert, Button, PhoneField, TextField } from '../components/Form'
+import { Ltr, Phone } from '../components/Numbers'
 import { Template } from '../components/Template'
 import { useI18n } from '../i18n/context'
-import { addWorkerByEmail, approveMember, getMembers, rejectMember, subscribeMembers, type Member } from '../data'
+import {
+  addWorkerByEmail,
+  approveMember,
+  getJoinCode,
+  getMembers,
+  getTeamPhones,
+  inviteByPhone,
+  rejectMember,
+  subscribeMembers,
+  type Member,
+  type TeamPhone,
+} from '../data'
+import { isMrPhone, toE164 } from '../lib/phone'
+import { whatsappUrl } from '../lib/links'
+import { publicUrl } from '../lib/native'
 import { proErrorMessage } from './errors'
 
 // Errors are logged by the data layer.
 const fetchMembers = (pharmacyId: string): Promise<Member[]> => getMembers(pharmacyId).catch(() => [])
+const fetchPhones = (pharmacyId: string): Promise<Map<string, TeamPhone>> => getTeamPhones(pharmacyId).catch(() => new Map())
+
+/**
+ * First way to add a worker: the owner types the number, the button opens WhatsApp with a ready
+ * message and the join link (a real link: no pop-up blocker). The server only records the number,
+ * to show « this is the number you invited » on the request. Nobody is ever added by number.
+ */
+function InviteByPhone({ pharmacyId, pharmacyName }: { pharmacyId: string; pharmacyName: string }) {
+  const { t } = useI18n()
+  const [phone, setPhone] = useState('')
+  const [code, setCode] = useState<string | null>(null)
+  const [sent, setSent] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    getJoinCode(pharmacyId)
+      .then(setCode)
+      .catch(() => undefined) // logged by the data layer; the button stays disabled
+  }, [pharmacyId])
+
+  const ready = Boolean(code) && isMrPhone(phone)
+  const message = code
+    ? t.pro.invitePhone.message.replace('{pharmacy}', pharmacyName).replace('{link}', publicUrl(`/pro/join?code=${encodeURIComponent(code)}`))
+    : ''
+  const href = ready ? whatsappUrl(toE164(phone), message) : undefined
+
+  return (
+    <section className="flex flex-col gap-3 rounded-card border border-edge bg-white p-4">
+      <h2 className="text-sm font-semibold text-slate">{t.pro.invitePhone.title}</h2>
+      <p className="text-sm text-slate">{t.pro.invitePhone.text}</p>
+      <PhoneField
+        label={t.pro.invitePhone.label}
+        hint={<Template text={t.pro.phoneHint} values={{ prefix: <Ltr>+222</Ltr> }} />}
+        value={phone}
+        onChange={(digits) => {
+          setPhone(digits)
+          setSent(null)
+          setError(null)
+        }}
+      />
+      <a
+        href={href}
+        target="_blank"
+        rel="noopener noreferrer"
+        aria-disabled={!ready}
+        onClick={(event) => {
+          if (!ready) {
+            event.preventDefault()
+            return
+          }
+          const number = phone
+          setSent(number)
+          // Recorded in the background; WhatsApp opens at once whatever happens.
+          inviteByPhone(pharmacyId, number).catch((e) => setError(proErrorMessage(e, t, { daily_limit_reached: 'invite_daily_limit' })))
+        }}
+        className={`inline-flex h-11 items-center justify-center gap-2 rounded-control px-4 font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal ${
+          ready ? 'bg-navy text-white hover:bg-navy/90' : 'pointer-events-none bg-mist text-slate'
+        }`}
+      >
+        <MessageCircle size={18} aria-hidden="true" />
+        {t.pro.invitePhone.send}
+      </a>
+      {sent && !error && (
+        <Alert kind="success">
+          <Template text={t.pro.invitePhone.sent} values={{ phone: <Phone value={toE164(sent)} /> }} />
+        </Alert>
+      )}
+      {error && <Alert kind="error">{error}</Alert>}
+    </section>
+  )
+}
 
 function displayName(m: Member): string {
   return m.profile?.full_name || m.profile?.email || '—'
 }
 
-/** Owner view: pending join requests (approve / reject), active team, add by exact email. */
-export function MembersPanel({ pharmacyId }: { pharmacyId: string }) {
+/** Owner view: invite by phone, pending join requests (approve / reject), active team, add by exact email. */
+export function MembersPanel({ pharmacyId, pharmacyName }: { pharmacyId: string; pharmacyName: string }) {
   const { t } = useI18n()
   const [members, setMembers] = useState<Member[]>([])
+  const [phones, setPhones] = useState<Map<string, TeamPhone>>(new Map())
   const [busyId, setBusyId] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [email, setEmail] = useState('')
@@ -24,17 +111,22 @@ export function MembersPanel({ pharmacyId }: { pharmacyId: string }) {
   const [added, setAdded] = useState<string | null>(null)
 
   const load = useCallback(async () => {
-    setMembers(await fetchMembers(pharmacyId))
+    const [list, numbers] = await Promise.all([fetchMembers(pharmacyId), fetchPhones(pharmacyId)])
+    setMembers(list)
+    setPhones(numbers)
   }, [pharmacyId])
 
   useEffect(() => {
     let active = true
-    const apply = (list: Member[]) => {
-      if (active) setMembers(list)
+    const apply = ([list, numbers]: [Member[], Map<string, TeamPhone>]) => {
+      if (!active) return
+      setMembers(list)
+      setPhones(numbers)
     }
-    fetchMembers(pharmacyId).then(apply)
+    const both = () => Promise.all([fetchMembers(pharmacyId), fetchPhones(pharmacyId)])
+    void both().then(apply)
     // New join requests appear live.
-    const unsubscribe = subscribeMembers(pharmacyId, () => void fetchMembers(pharmacyId).then(apply))
+    const unsubscribe = subscribeMembers(pharmacyId, () => void both().then(apply))
     return () => {
       active = false
       unsubscribe()
@@ -79,6 +171,8 @@ export function MembersPanel({ pharmacyId }: { pharmacyId: string }) {
     <div className="flex flex-col gap-4">
       {error && <Alert kind="error">{error}</Alert>}
 
+      <InviteByPhone pharmacyId={pharmacyId} pharmacyName={pharmacyName} />
+
       <section className="flex flex-col gap-3 rounded-card border border-edge bg-white p-4">
         <h2 className="text-sm font-semibold text-slate">{t.pro.pendingRequests}</h2>
         {pending.length === 0 ? (
@@ -89,10 +183,21 @@ export function MembersPanel({ pharmacyId }: { pharmacyId: string }) {
               <li key={m.user_id} className="flex flex-wrap items-center justify-between gap-3 py-3">
                 <div className="flex flex-col">
                   <bdi className="font-medium">{displayName(m)}</bdi>
+                  {phones.get(m.user_id)?.phone && (
+                    <span className="text-sm">
+                      <Phone value={phones.get(m.user_id)!.phone!} />
+                    </span>
+                  )}
                   {m.profile?.email && (
                     <bdi dir="ltr" className="text-sm text-slate">
                       {m.profile.email}
                     </bdi>
+                  )}
+                  {phones.get(m.user_id)?.invited && (
+                    <span className="mt-1 inline-flex items-center gap-1 text-xs font-semibold text-teal-dark">
+                      <BadgeCheck size={14} aria-hidden="true" />
+                      {t.pro.invitePhone.matches}
+                    </span>
                   )}
                   <span className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-warn-ink">
                     <Clock size={14} aria-hidden="true" />
@@ -127,7 +232,14 @@ export function MembersPanel({ pharmacyId }: { pharmacyId: string }) {
         <ul className="flex flex-col divide-y divide-edge">
           {active.map((m) => (
             <li key={m.user_id} className="flex items-center justify-between gap-3 py-2">
-              <bdi className="font-medium">{displayName(m)}</bdi>
+              <span className="flex min-w-0 flex-col">
+                <bdi className="font-medium">{displayName(m)}</bdi>
+                {phones.get(m.user_id)?.phone && (
+                  <span className="text-sm text-slate">
+                    <Phone value={phones.get(m.user_id)!.phone!} />
+                  </span>
+                )}
+              </span>
               <span className="inline-flex items-center gap-1 text-sm text-slate">
                 <CircleCheck size={14} aria-hidden="true" className="text-teal-dark" />
                 {m.role === 'owner' ? t.pro.roleOwner : t.pro.roleWorker}

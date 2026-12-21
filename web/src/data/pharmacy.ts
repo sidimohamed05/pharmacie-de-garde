@@ -178,3 +178,38 @@ export async function addWorkerByEmail(pharmacyId: string, email: string): Promi
   if (error) failServer('addWorkerByEmail', error)
   return (data as { full_name: string | null }) ?? { full_name: null }
 }
+
+// ---------------------------------------------------------------------------- phones (030)
+
+/** The signed-in person's own number (+222XXXXXXXX), or null (accounts made before 030). */
+export async function getMyPhone(): Promise<string | null> {
+  const { data, error } = await client().rpc('my_phone')
+  if (error) failServer('getMyPhone', error)
+  return (data as string | null) ?? null
+}
+
+/** Saves the person's own number (8 local digits or +222…). Refusal: invalid_phone. */
+export async function setMyPhone(phone: string): Promise<string> {
+  const { data, error } = await client().rpc('set_my_phone', { p_phone: phone })
+  if (error) failServer('setMyPhone', error)
+  return data as string
+}
+
+export type TeamPhone = { user_id: string; phone: string | null; invited: boolean }
+
+/** Owner only: number of every member and join request, and whether the owner invited that number. */
+export async function getTeamPhones(pharmacyId: string): Promise<Map<string, TeamPhone>> {
+  const { data, error } = await client().rpc('team_phones', { p_pharmacy_id: pharmacyId })
+  if (error) failServer('getTeamPhones', error)
+  return new Map(((data as TeamPhone[] | null) ?? []).map((row) => [row.user_id, row]))
+}
+
+/**
+ * Owner: records that this number was invited (the app itself opens WhatsApp; nothing is sent by the
+ * server, nobody is added). Refusals: not_owner, invalid_phone, daily_limit_reached.
+ */
+export async function inviteByPhone(pharmacyId: string, phone: string): Promise<{ phone: string; name: string; join_code: string }> {
+  const { data, error } = await client().rpc('invite_by_phone', { p_pharmacy_id: pharmacyId, p_phone: phone })
+  if (error) failServer('inviteByPhone', error)
+  return data as { phone: string; name: string; join_code: string }
+}

@@ -86,7 +86,7 @@ export function TeamPage() {
         <ProPage title={t.pro.tabs.team} subtitle={<bdi>{m.pharmacy.name}</bdi>} icon={Users}>
           <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] lg:items-start">
             <JoinCode membership={m} />
-            <MembersPanel pharmacyId={m.pharmacy_id} />
+            <MembersPanel pharmacyId={m.pharmacy_id} pharmacyName={m.pharmacy.name} />
           </div>
         </ProPage>
       )}

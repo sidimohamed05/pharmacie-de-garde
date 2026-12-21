@@ -1,11 +1,11 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router'
 import { useAuth } from '../../auth/context'
-import { Alert, Button, TextField } from '../../components/Form'
+import { Alert, Button, PhoneField, TextField } from '../../components/Form'
 import { Ltr } from '../../components/Numbers'
 import { Template } from '../../components/Template'
 import { useI18n } from '../../i18n/context'
-import { joinPharmacy, signupInfo } from '../../data'
+import { getMyPhone, joinPharmacy, setMyPhone, signupInfo } from '../../data'
 import { proErrorMessage } from '../../pro/errors'
 import { ProPage } from '../../pro/ProPage'
 import { useMembership } from '../../pro/membership'
@@ -20,6 +20,15 @@ export function JoinPharmacy() {
   const [code, setCode] = useState(params.get('code') ?? signupInfo(session).joinCode ?? '')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  // The owner sees the requester's number (030). Accounts made before it give it here, once.
+  const [phoneMissing, setPhoneMissing] = useState(false)
+  const [phone, setPhone] = useState('')
+
+  useEffect(() => {
+    getMyPhone()
+      .then((known) => setPhoneMissing(!known))
+      .catch(() => undefined) // logged by the data layer; never blocks joining
+  }, [])
 
   if (!loading && membership) return <Navigate to="/pro" replace />
 
@@ -28,6 +37,10 @@ export function JoinPharmacy() {
     setBusy(true)
     setError(null)
     try {
+      if (phoneMissing) {
+        await setMyPhone(phone)
+        setPhoneMissing(false)
+      }
       await joinPharmacy(code.trim())
     } catch (error) {
       setBusy(false)
@@ -54,6 +67,9 @@ export function JoinPharmacy() {
           value={code}
           onChange={(e) => setCode(e.target.value)}
         />
+        {phoneMissing && (
+          <PhoneField label={t.pro.myPhoneLabel} required hint={t.pro.myPhoneHint} value={phone} onChange={setPhone} />
+        )}
         {error && <Alert kind="error">{error}</Alert>}
         <Button type="submit" loading={busy} loadingLabel={t.pro.joining}>
           {t.pro.joinSubmit}
