@@ -65,7 +65,14 @@ $$;
 -- -----------------------------------------------------------------------------
 -- 1. Sales split by month
 -- -----------------------------------------------------------------------------
-create table private.sales_split (
+-- The 027 table keeps its rows until they are copied (section 3), under another name, so the new
+-- table is created with its final name: no table of this file is ever renamed. (The SQL Editor
+-- offers to add « enable row level security » for each new table at the end of the script: with a
+-- renamed table, that added line failed. Every table here has RLS on, under its final name.)
+lock table private.sales in exclusive mode;  -- no sale until the copy is done
+alter table private.sales rename to sales_027;
+
+create table private.sales (
   id uuid not null default gen_random_uuid(),
   pharmacy_id uuid not null references public.pharmacies (id) on delete cascade,
   -- No cascade (027): a medicine with sales is never deleted.
@@ -79,6 +86,8 @@ create table private.sales_split (
   sold_at timestamptz not null default now(),
   constraint sales_id_sold_at_pkey primary key (id, sold_at)
 ) partition by range (sold_at);
+alter table private.sales enable row level security;
+revoke all on private.sales from public, anon, authenticated;
 
 -- Name of the partition of a month: private.sales_2026_12.
 create function private.sales_partition_name(p_month date)
@@ -249,13 +258,11 @@ end;
 $$;
 
 -- -----------------------------------------------------------------------------
--- 3. Copy of the sales, then the split table takes the name private.sales
+-- 3. Copy of the 027 sales into the split table, then the old table goes
 -- -----------------------------------------------------------------------------
-lock table private.sales in exclusive mode;  -- no sale while the rows are copied
-
 do $$
 declare
-  v_first date := date_trunc('month', coalesce((select min(sold_at) at time zone private.stats_time_zone() from private.sales),
+  v_first date := date_trunc('month', coalesce((select min(sold_at) at time zone private.stats_time_zone() from private.sales_027),
                                                now() at time zone private.stats_time_zone()))::date;
   v_last date := (date_trunc('month', now() at time zone private.stats_time_zone()) + interval '36 months')::date;
   v_month date;
@@ -266,19 +273,19 @@ begin
   v_month := v_first;
   while v_month <= v_last loop
     v_name := private.sales_partition_name(v_month);
-    execute format('create table private.%I partition of private.sales_split for values from (%L) to (%L)',
+    execute format('create table private.%I partition of private.sales for values from (%L) to (%L)',
                    v_name, private.month_start(v_month), private.month_start((v_month + interval '1 month')::date));
     perform private.close_sales_partition(v_name);
     v_month := (v_month + interval '1 month')::date;
   end loop;
-  create table private.sales_default partition of private.sales_split default;
+  create table private.sales_default partition of private.sales default;
   perform private.close_sales_partition('sales_default');
 
-  insert into private.sales_split (id, pharmacy_id, medicine_id, quantity, unit_price, sold_by, source, reservation_id, sold_at)
-  select id, pharmacy_id, medicine_id, quantity, unit_price, sold_by, source, reservation_id, sold_at from private.sales;
+  insert into private.sales (id, pharmacy_id, medicine_id, quantity, unit_price, sold_by, source, reservation_id, sold_at)
+  select id, pharmacy_id, medicine_id, quantity, unit_price, sold_by, source, reservation_id, sold_at from private.sales_027;
 
-  v_before := private.sales_fingerprint('private.sales');
-  v_after := private.sales_fingerprint('private.sales_split');
+  v_before := private.sales_fingerprint('private.sales_027');
+  v_after := private.sales_fingerprint('private.sales');
   if v_before is distinct from v_after then
     raise exception 'sales_copy_mismatch' using detail = format('before %s / after %s', v_before, v_after);
   end if;
@@ -287,17 +294,13 @@ begin
 end;
 $$;
 
-drop table private.sales;
-alter table private.sales_split rename to sales;
+drop table private.sales_027;
 
 -- Indexes (created on every partition, present and future).
 create index sales_pharmacy_sold_at_idx on private.sales (pharmacy_id, sold_at);
 create index sales_medicine_idx on private.sales (medicine_id);                                    -- merge, medicine deletion
 create index sales_sold_by_idx on private.sales (sold_by) where sold_by is not null;              -- account deletion
 create index sales_reservation_idx on private.sales (reservation_id) where reservation_id is not null;
-
-alter table private.sales enable row level security;
-revoke all on private.sales from public, anon, authenticated;
 
 select private.rebuild_sales_summary();
 
