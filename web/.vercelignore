@@ -1,3 +1,5 @@
 # The Android app (Capacitor) is built by GitHub Actions, not by Vercel.
-android
-assets
+# A leading « / » = only these folders at the root of web/. Without it, « assets » also
+# removed src/assets (the logo), and every Vercel build failed (from 4583828 to 61e9370).
+/android
+/assets
