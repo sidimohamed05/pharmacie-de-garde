@@ -1,6 +1,7 @@
 import type { Session } from '@supabase/supabase-js'
 import { client } from './client'
 import { DataError, type Unsubscribe } from './types'
+import { forgetPushToken } from './push'
 
 /*
  * Pharmacist accounts (Supabase Auth: email + confirmation + password reset).
@@ -120,5 +121,6 @@ export async function updatePassword(password: string): Promise<void> {
 }
 
 export async function signOut(): Promise<void> {
+  await forgetPushToken().catch(() => undefined) // while the session still exists
   await client().auth.signOut()
 }

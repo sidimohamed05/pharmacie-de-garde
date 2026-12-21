@@ -4,6 +4,7 @@ import { Link, useParams } from 'react-router'
 import { HolderLine } from '../../citizen/HolderLine'
 import { MinutesLeft } from '../../citizen/reserve/MinutesLeft'
 import { Ltr, TimeOfDay } from '../../components/Numbers'
+import { PushPrompt } from '../../components/PushPrompt'
 import { Plural, Template } from '../../components/Template'
 import { BottomSheet } from '../../components/ui/BottomSheet'
 import { Button, ButtonLink } from '../../components/ui/Button'
@@ -284,7 +285,12 @@ export function TrackingPage() {
             </Link>
           </div>
         )}
-        {reservation.state === 'ok' && reservation.data && <Tracking r={reservation.data} />}
+        {reservation.state === 'ok' && reservation.data && (
+          <>
+            {reservation.data.status === 'pending' && <PushPrompt text={t.push.citizenText} className="mx-4 mt-4" />}
+            <Tracking r={reservation.data} />
+          </>
+        )}
       </main>
     </div>
   )

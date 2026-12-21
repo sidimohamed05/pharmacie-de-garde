@@ -7,6 +7,7 @@ import './index.css'
 import { I18nProvider } from './i18n/I18nProvider'
 import { listenForInstall } from './lib/install'
 import { setupNativeApp } from './lib/native-app'
+import { listenPushTaps } from './lib/push'
 import { registerServiceWorker } from './lib/service-worker'
 import { router } from './router'
 
@@ -26,3 +27,5 @@ createRoot(document.getElementById('root')!).render(
 )
 
 void setupNativeApp(router)
+// A tap on a notification (Android app) opens its page.
+void listenPushTaps((url) => void router.navigate(url))

@@ -30,3 +30,7 @@ dist-ssr
 
 # Vercel
 .vercel
+
+# Firebase (notifications): from a GitHub secret at build time, never in the repository
+google-services.json
+*-firebase-adminsdk-*.json

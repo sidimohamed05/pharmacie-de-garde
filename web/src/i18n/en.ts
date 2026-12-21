@@ -1586,6 +1586,12 @@ const en: Messages = {
     available: 'A new version is available',
     action: 'Update',
   },
+  push: {
+    proText: 'Turn on notifications to get reservations right away, even when the app is closed.',
+    citizenText: 'Turn on notifications to know as soon as the pharmacy answers your reservation.',
+    enable: 'Turn on notifications',
+    later: 'Later',
+  },
   subscription: {
     title: 'Subscription',
     renewTitle: 'Renew your subscription',

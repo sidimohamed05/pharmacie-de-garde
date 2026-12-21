@@ -102,7 +102,9 @@ begin
       and has_function_privilege('authenticated', p.oid, 'execute')
       and p.proname not in ('create_reservation', 'cancel_reservation', 'get_medicine_availability', 'search_medicines', 'get_pharmacy_services',
                             'offline_catalog', 'offline_pharmacy_hours',
-                            'get_pharmacy_medicine_level', 'get_medicine_stock_levels', 'get_pharmacy_hours')
+                            'get_pharmacy_medicine_level', 'get_medicine_stock_levels', 'get_pharmacy_hours',
+                            -- 032: the citizen's phone is told when the pharmacy answers (anonymous account)
+                            'register_push_token', 'unregister_push_token')
       and not exists (select 1 from pg_depend d where d.objid = p.oid and d.deptype = 'e')
       and p.prosrc not like '%private.assert_not_anonymous%';
     names := array_append(names, 'every other public function is guarded'::text); oks := array_append(oks, got is null); details := array_append(details, coalesce('unguarded: ' || got, 'none unguarded'));

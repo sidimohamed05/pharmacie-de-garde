@@ -23,6 +23,7 @@ import { BottomNav } from '../components/ui/BottomNav'
 import { useAuth } from '../auth/context'
 import { signOut } from '../data'
 import { useI18n } from '../i18n/context'
+import { PushPrompt } from '../components/PushPrompt'
 import { useIsAdmin } from './adminFlag'
 import { useNewFaceDevices } from './faceDevice'
 import { MembershipContext, useMembershipState, type Membership } from './membership'
@@ -152,6 +153,12 @@ function MobileNav({ membership }: { membership: Membership }) {
   )
 }
 
+/** Android app: ask gently, once signed in, to be told of new reservations (032). */
+function ProPushPrompt() {
+  const { t } = useI18n()
+  return <PushPrompt text={t.push.proText} className="mx-4 mt-4 lg:mx-8" />
+}
+
 /** Phone, supervisors only: the bottom bar is full, so the way to /admin is a slim strip above the page. */
 function MobileAdminLink() {
   const { t } = useI18n()
@@ -269,6 +276,7 @@ function ActiveShell({ membership, children }: { membership: Membership; childre
           <MobileAdminLink />
           <RequestToast />
           <FaceDeviceAlert />
+          <ProPushPrompt />
           {children}
         </div>
       </div>

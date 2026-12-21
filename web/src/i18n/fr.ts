@@ -1586,6 +1586,12 @@ const fr: Messages = {
     available: 'Une nouvelle version est disponible',
     action: 'Mettre à jour',
   },
+  push: {
+    proText: "Activez les notifications pour recevoir les réservations tout de suite, même quand l'application est fermée.",
+    citizenText: 'Activez les notifications pour savoir dès que la pharmacie répond à votre réservation.',
+    enable: 'Activer les notifications',
+    later: 'Plus tard',
+  },
   subscription: {
     title: 'Abonnement',
     renewTitle: 'Renouvelez votre abonnement',
