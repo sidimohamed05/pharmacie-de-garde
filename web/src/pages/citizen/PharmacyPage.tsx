@@ -1,13 +1,14 @@
 import { useState } from 'react'
 import { HolderLine } from '../../citizen/HolderLine'
-import { ChevronLeft, ChevronRight, LoaderCircle, MapPin, MessageCircle, Moon, Navigation, Phone as PhoneIcon, Pill } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Clock, LoaderCircle, MapPin, MessageCircle, Moon, Navigation, Phone as PhoneIcon, Pill } from 'lucide-react'
 import { Link, useParams, useSearchParams } from 'react-router'
 import { ReserveButton } from '../../citizen/reserve/ReserveButton'
 import { ReserveSheet, type ReserveTarget } from '../../citizen/reserve/ReserveSheet'
 import { HomeSearch } from '../../citizen/home/HomeSearch'
 import { Breadcrumb } from '../../components/Breadcrumb'
 import { MapPreview } from '../../components/MapPreview'
-import { Ltr, Phone, TimeOfDay } from '../../components/Numbers'
+import { Ago, Ltr, Phone, TimeOfDay } from '../../components/Numbers'
+import { Template } from '../../components/Template'
 import { ButtonLink } from '../../components/ui/Button'
 import { Card } from '../../components/ui/Card'
 import { Tag } from '../../components/ui/Chip'
@@ -27,6 +28,7 @@ import {
   type Pharmacy,
 } from '../../data'
 import { useLiveQuery } from '../../hooks/useLiveQuery'
+import { useConnection, useOfflineSavedAt } from '../../hooks/useOnline'
 import { useBack } from '../../hooks/useBack'
 import { useI18n } from '../../i18n/context'
 import { directionsUrl, telUrl, whatsappUrl } from '../../lib/links'
@@ -63,6 +65,7 @@ function MedicineLookup({
   )
   const wanted = searched.state === 'ok' ? searched.data : null
   const answer = level.state === 'ok' ? level.data : null
+  const { stale: offline } = useConnection()
 
   return (
     <Card className="flex flex-col gap-3">
@@ -71,8 +74,8 @@ function MedicineLookup({
       {medicineId === null ? (
         <p className="text-sm text-slate">{t.pharmacyPage.lookupHint}</p>
       ) : searched.state === 'error' || level.state === 'error' ? (
-        <p role="alert" className="text-sm font-medium text-danger">
-          {t.citizen.loadError}
+        <p role="alert" className={`text-sm font-medium ${offline ? 'text-navy' : 'text-danger'}`}>
+          {offline ? t.offline.noSaved : t.citizen.loadError}
         </p>
       ) : !wanted || !answer ? (
         searched.state === 'ok' && !wanted ? (
@@ -98,7 +101,9 @@ function MedicineLookup({
             {wanted.holder && <HolderLine holder={wanted.holder} />}
           </div>
           {answer.level ? (
-            <StatusBadge status={answer.level} />
+            <span className={answer.cached_at ? 'opacity-60 saturate-50' : ''}>
+              <StatusBadge status={answer.level} />
+            </span>
           ) : (
             <span className="text-xs text-slate">{t.pharmacyPage.levelHidden}</span>
           )}
@@ -110,6 +115,12 @@ function MedicineLookup({
             />
           )}
         </div>
+      )}
+      {answer?.cached_at && wanted && (
+        <p className="inline-flex items-center gap-1.5 text-xs text-slate">
+          <Clock size={14} aria-hidden="true" />
+          <Template text={t.offline.savedInfo} values={{ ago: <Ago at={answer.cached_at} /> }} />
+        </p>
       )}
       {answer && !answer.stock_online && <p className="text-sm text-slate">{t.citizen.stockOffline}</p>}
     </Card>
@@ -157,12 +168,27 @@ function Details({
   // Reservations: open pharmacies only, never a demo one (nobody there to answer), subscription running.
   const canReserve = Boolean(live?.is_open) && !pharmacy.is_demo && pharmacy.stock_online
   const [reserveTarget, setReserveTarget] = useState<ReserveTarget | null>(null)
+  // No connection: the status is the saved one (faded, with its time) and calling comes first.
+  const { stale: offline } = useConnection()
+  const savedAt = useOfflineSavedAt(offline)
 
   return (
     <>
       <Card elevated className="relative z-10 mx-4 -mt-16 flex flex-col gap-3">
         <div className="flex flex-wrap items-center gap-2">
-          {live ? <StatusBadge status={live.is_open ? 'open' : 'closed'} /> : <span className="text-xs text-slate">{t.common.loading}</span>}
+          {live ? (
+            <span className={offline ? 'opacity-60 saturate-50' : ''}>
+              <StatusBadge status={live.is_open ? 'open' : 'closed'} />
+            </span>
+          ) : (
+            <span className="text-xs text-slate">{status.state === 'error' ? '—' : t.common.loading}</span>
+          )}
+          {offline && savedAt && (
+            <span className="inline-flex items-center gap-1 text-xs text-slate">
+              <Clock size={14} aria-hidden="true" />
+              <Template text={t.offline.seen} values={{ ago: <Ago at={savedAt} /> }} />
+            </span>
+          )}
           {live?.on_duty_today && (
             <Tag tone="soft" icon={Moon}>
               {t.home.onDuty}
@@ -171,19 +197,27 @@ function Details({
           {pharmacy.verified && <VerifiedBadge pill />}
           {pharmacy.is_demo && <Tag>{t.citizen.demoBadge}</Tag>}
         </div>
+        {offline && pharmacy.phone && (
+          <>
+            <ButtonLink variant="dark" size="lg" icon={PhoneIcon} href={telUrl(pharmacy.phone)} fullWidth>
+              {t.offline.callName.replace('{name}', pharmacy.name)}
+            </ButtonLink>
+            <p className="text-xs text-slate">{t.offline.callWorks}</p>
+          </>
+        )}
         <div className="grid grid-cols-3 gap-2">
           {pharmacy.whatsapp && (
             <ButtonLink variant="soft" icon={MessageCircle} href={whatsappUrl(pharmacy.whatsapp, message)} target="_blank" rel="noopener noreferrer" className="px-2">
               {t.pharmacyPage.whatsapp}
             </ButtonLink>
           )}
-          {pharmacy.phone && (
+          {pharmacy.phone && !offline && (
             <ButtonLink variant="soft" icon={PhoneIcon} href={telUrl(pharmacy.phone)} className="px-2">
               {t.pharmacyPage.call}
             </ButtonLink>
           )}
           {directions && (
-            <ButtonLink variant="primary" icon={Navigation} href={directions} target="_blank" rel="noopener noreferrer" className="px-2">
+            <ButtonLink variant={offline ? 'soft' : 'primary'} icon={Navigation} href={directions} target="_blank" rel="noopener noreferrer" className="px-2">
               {t.pharmacyPage.directions}
             </ButtonLink>
           )}

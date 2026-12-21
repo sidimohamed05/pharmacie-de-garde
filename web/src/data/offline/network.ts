@@ -1,5 +1,25 @@
 import { DataError } from '../types'
 
+// ------------------------------------------------------------------ what the screens show
+/**
+ * usingSaved: the last citizen read came from the phone's copy (no connection, or a connection too
+ * weak to answer). Reset by the next answer of the server. For the "no internet" banner.
+ */
+let usingSaved = false
+const listeners = new Set<() => void>()
+function setUsingSaved(value: boolean) {
+  if (usingSaved === value) return
+  usingSaved = value
+  listeners.forEach((l) => l())
+}
+export function isUsingSavedData(): boolean {
+  return usingSaved
+}
+export function subscribeUsingSavedData(onChange: () => void): () => void {
+  listeners.add(onChange)
+  return () => listeners.delete(onChange)
+}
+
 /** A weak connection can leave a request hanging: past this, the saved copy is shown. */
 export const NETWORK_TIMEOUT_MS = 8000
 
@@ -38,14 +58,18 @@ function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
  */
 export async function remoteOrLocal<T>(remote: () => Promise<T>, local: () => Promise<T | undefined>): Promise<T> {
   if (isOffline()) {
+    setUsingSaved(true)
     const saved = await local()
     if (saved !== undefined) return saved
     throw new DataError('network')
   }
   try {
-    return await withTimeout(remote(), NETWORK_TIMEOUT_MS)
+    const answer = await withTimeout(remote(), NETWORK_TIMEOUT_MS)
+    setUsingSaved(false)
+    return answer
   } catch (error) {
     if (!isNetworkFailure(error)) throw error
+    setUsingSaved(true)
     const saved = await local()
     if (saved !== undefined) return saved
     throw error instanceof DataError ? error : new DataError('network', error)

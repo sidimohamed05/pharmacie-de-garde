@@ -992,6 +992,17 @@ const en: Messages = {
     navAction: 'Prescription',
     navHint: 'Tap an item to change the active item.',
   },
+  offline: {
+    banner: 'No internet · showing the last saved data ({ago})',
+    bannerWeak: 'Weak connection · showing the last saved data ({ago})',
+    bannerNothing: 'No internet · nothing saved on this device yet',
+    callWorks: 'Calling the pharmacy works without internet.',
+    seen: 'Updated {ago}',
+    savedInfo: 'Last saved information {ago} · it may have changed',
+    noSaved: 'Nothing saved about this medicine on this device. Call the pharmacy to check.',
+    call: 'Call',
+    callName: 'Call {name}',
+  },
   reserve: {
     button: 'Reserve',
     buttonFor: 'Reserve {medicine} at {pharmacy}',

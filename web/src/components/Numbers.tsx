@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { localeOf, useI18n } from '../i18n/context'
+import { useNow } from '../hooks/useNow'
 import { formatPhone } from '../lib/format'
 
 /*
@@ -124,4 +125,16 @@ export function DayText({ day }: { day: string }) {
   const locale = lang === 'ar' ? 'ar-MR-u-nu-latn' : localeOf(lang)
   const text = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${day}T00:00:00Z`))
   return <span className="whitespace-nowrap">{text}</span>
+}
+
+/** "2 hours ago" / « قبل ساعتين » from a time (ISO or ms), refreshed every 30 s. Arabic words, Western digits. */
+export function Ago({ at }: { at: string | number }) {
+  const { lang } = useI18n()
+  const now = useNow(30_000)
+  const minutes = Math.max(0, Math.round((now - (typeof at === 'number' ? at : Date.parse(at))) / 60_000))
+  const hours = Math.floor(minutes / 60)
+  const [value, unit]: [number, Intl.RelativeTimeFormatUnit] =
+    minutes < 1 ? [0, 'second'] : minutes < 60 ? [minutes, 'minute'] : hours < 24 ? [hours, 'hour'] : [Math.floor(hours / 24), 'day']
+  const text = new Intl.RelativeTimeFormat(lang === 'ar' ? 'ar-u-nu-latn' : localeOf(lang), { numeric: 'auto' }).format(-value, unit)
+  return <bdi className="whitespace-nowrap">{text}</bdi>
 }

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { BadgeCheck, Bell, ChevronLeft, ChevronRight, LoaderCircle, Map as MapIcon, Moon, Navigation, PackageSearch, Phone as PhoneIcon, Pill, Search, Store } from 'lucide-react'
+import { BadgeCheck, Bell, ChevronLeft, ChevronRight, Clock, LoaderCircle, Map as MapIcon, Moon, Navigation, PackageSearch, Phone as PhoneIcon, Pill, Search, Store } from 'lucide-react'
 import { Link, useParams } from 'react-router'
 import { HolderLine } from '../../citizen/HolderLine'
 import { NotInRegistryBadge } from '../../components/ui/NotInRegistryBadge'
@@ -7,7 +7,7 @@ import { ComingSoon } from '../../citizen/home/ComingSoon'
 import { LocationNote } from '../../citizen/home/LocationNote'
 import { ReserveButton } from '../../citizen/reserve/ReserveButton'
 import { ReserveSheet, type ReserveTarget } from '../../citizen/reserve/ReserveSheet'
-import { Distance, MonthText, Num, Price, TimeOfDay } from '../../components/Numbers'
+import { Ago, Distance, MonthText, Num, Price, TimeOfDay } from '../../components/Numbers'
 import { Plural, Template } from '../../components/Template'
 import { ButtonLink } from '../../components/ui/Button'
 import { Card } from '../../components/ui/Card'
@@ -18,6 +18,7 @@ import { VerifiedBadge } from '../../components/ui/VerifiedBadge'
 import { StatusBadge } from '../../components/ui/StatusBadge'
 import { getMedicine, getMedicineAvailability, subscribeMedicineAvailability, type Medicine, type PharmacyWithMedicine } from '../../data'
 import { useGeolocation } from '../../hooks/useGeolocation'
+import { useConnection } from '../../hooks/useOnline'
 import { useLiveQuery } from '../../hooks/useLiveQuery'
 import { useBack } from '../../hooks/useBack'
 import { useI18n } from '../../i18n/context'
@@ -35,15 +36,20 @@ function PharmacyResult({
   medicineId,
   medicine,
   onReserve,
+  offline,
 }: {
   row: Row
   nearest: boolean
   medicineId: string
   medicine: Medicine | null
   onReserve: (target: ReserveTarget) => void
+  /** No connection: the call button comes first (it works on the phone network). */
+  offline: boolean
 }) {
   const { t } = useI18n()
   const p = row.pharmacy
+  // Saved on the phone (no connection): faded, with the time it was seen.
+  const cachedAt = p.cached_at ?? null
   return (
     <Card selected={nearest} className="relative focus-within:outline-2 focus-within:outline-teal">
       <div className="flex items-start justify-between gap-3">
@@ -63,7 +69,13 @@ function PharmacyResult({
         </div>
         {nearest && <Tag tone="highlight">{t.medicine.nearest}</Tag>}
       </div>
-      <div className="mt-3 flex flex-wrap items-center gap-2">
+      {cachedAt && (
+        <p className="mt-2 inline-flex items-center gap-1.5 text-xs text-slate">
+          <Clock size={14} aria-hidden="true" />
+          <Template text={t.offline.seen} values={{ ago: <Ago at={cachedAt} /> }} />
+        </p>
+      )}
+      <div className={`mt-3 flex flex-wrap items-center gap-2 ${cachedAt ? '[&>span]:opacity-60 [&>span]:saturate-50' : ''}`}>
         <StatusBadge status={p.level} />
         <StatusBadge
           status="open"
@@ -76,7 +88,17 @@ function PharmacyResult({
         )}
         {p.is_demo && <Tag>{t.citizen.demoBadge}</Tag>}
         {/* Demo pharmacies have nobody to answer: no reservation there. */}
-        {medicine && !p.is_demo && (
+        {offline && p.phone && (
+          <a
+            href={telUrl(p.phone)}
+            aria-label={t.offline.callName.replace('{name}', p.name)}
+            className="relative z-10 ms-auto inline-flex h-11 shrink-0 items-center gap-1.5 rounded-control bg-navy px-4 text-[15px] font-bold text-white hover:brightness-110 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-teal"
+          >
+            <PhoneIcon size={18} strokeWidth={2.2} aria-hidden="true" />
+            {t.offline.call}
+          </a>
+        )}
+        {medicine && !p.is_demo && !offline && (
           <ReserveButton
             className="ms-auto"
             medicine={medicine.name}
@@ -119,6 +141,7 @@ export function MedicinePage() {
   const BackIcon = dir === 'rtl' ? ChevronRight : ChevronLeft
   const goBack = useBack('/')
   const [reserveTarget, setReserveTarget] = useState<ReserveTarget | null>(null)
+  const { stale: offline } = useConnection()
 
   const medicine = useLiveQuery(medicineId, () => getMedicine(medicineId))
   const availability = useLiveQuery(
@@ -142,6 +165,7 @@ export function MedicinePage() {
   const target = rows?.[0]?.pharmacy ?? null // nearest (or first by name): the bottom bar's pharmacy
   const hasNearest = userPos !== null && rows !== null && rows.length > 0 && rows[0].distance !== null
   const directions = target ? directionsUrl(target) : null
+  const cachedAt = rows?.find((r) => r.pharmacy.cached_at)?.pharmacy.cached_at ?? null
   const med = medicine.state === 'ok' ? medicine.data : null
   const subtitle = med ? [med.dci, med.form].filter(Boolean).join(' · ') : ''
 
@@ -207,7 +231,9 @@ export function MedicinePage() {
             <p className="text-[15px] font-semibold">
               {rows ? <Plural n={rows.length} forms={t.medicine.count} /> : availability.state === 'error' ? t.medicine.count.other : t.common.loading}
             </p>
-            <p className="mt-0.5 text-xs text-slate">{t.medicine.live}</p>
+            <p className="mt-0.5 text-xs text-slate">
+              {cachedAt ? <Template text={t.offline.savedInfo} values={{ ago: <Ago at={cachedAt} /> }} /> : t.medicine.live}
+            </p>
           </div>
           <Link
             to={mapPath(medicineId)}
@@ -245,8 +271,8 @@ export function MedicinePage() {
 
         <div className="flex flex-col gap-2.5 px-4 pt-5">
           {availability.state === 'error' && (
-            <p role="alert" className="rounded-card bg-white p-4 text-sm font-medium text-danger">
-              {t.medicine.loadError}
+            <p role="alert" className={`rounded-card bg-white p-4 text-sm font-medium ${offline ? 'text-navy' : 'text-danger'}`}>
+              {offline ? t.offline.noSaved : t.medicine.loadError}
             </p>
           )}
           {rows && rows.length === 0 && <EmptyState />}
@@ -256,7 +282,7 @@ export function MedicinePage() {
               <ul className="flex flex-col gap-2.5" aria-live="polite">
                 {rows.map((r, i) => (
                   <li key={r.pharmacy.id}>
-                    <PharmacyResult row={r} nearest={hasNearest && i === 0} medicineId={medicineId} medicine={med} onReserve={setReserveTarget} />
+                    <PharmacyResult row={r} nearest={hasNearest && i === 0} medicineId={medicineId} medicine={med} onReserve={setReserveTarget} offline={offline} />
                   </li>
                 ))}
               </ul>
@@ -268,6 +294,26 @@ export function MedicinePage() {
       {target && (target.phone || directions) && (
         <div className="fixed inset-x-0 bottom-0 z-30">
           <div className="mx-auto flex max-w-[480px] items-center gap-2.5 rounded-t-[28px] bg-white px-4 pt-3.5 pb-[calc(18px+env(safe-area-inset-bottom))] shadow-sheet">
+            {offline && target.phone ? (
+              <>
+                <ButtonLink href={telUrl(target.phone)} size="lg" variant="dark" icon={PhoneIcon} className="min-w-0 flex-1">
+                  <span className="truncate">{t.offline.callName.replace('{name}', target.name)}</span>
+                </ButtonLink>
+                {directions && (
+                  <a
+                    href={directions}
+                    target="_blank"
+                    rel="noreferrer"
+                    aria-label={t.medicine.directionsTo.replace('{name}', target.name)}
+                    title={t.medicine.directionsTo.replace('{name}', target.name)}
+                    className="flex size-14 shrink-0 items-center justify-center rounded-button bg-mist text-navy hover:bg-edge focus-visible:outline-2 focus-visible:outline-teal"
+                  >
+                    <Navigation size={22} strokeWidth={2} aria-hidden="true" />
+                  </a>
+                )}
+              </>
+            ) : (
+              <>
             {target.phone && (
               <a
                 href={telUrl(target.phone)}
@@ -282,6 +328,8 @@ export function MedicinePage() {
               <ButtonLink href={directions} target="_blank" rel="noreferrer" size="lg" icon={Navigation} className="min-w-0 flex-1">
                 <span className="truncate">{t.medicine.directionsTo.replace('{name}', target.name)}</span>
               </ButtonLink>
+            )}
+              </>
             )}
           </div>
         </div>

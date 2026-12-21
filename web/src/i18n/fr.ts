@@ -992,6 +992,17 @@ const fr: Messages = {
     navAction: 'Ordonnance',
     navHint: 'Touchez un élément pour changer l’élément actif.',
   },
+  offline: {
+    banner: 'Sans internet · dernières données enregistrées ({ago})',
+    bannerWeak: 'Connexion faible · dernières données enregistrées ({ago})',
+    bannerNothing: 'Sans internet · aucune donnée enregistrée sur cet appareil pour l’instant',
+    callWorks: 'L’appel à la pharmacie fonctionne sans internet.',
+    seen: 'Mis à jour {ago}',
+    savedInfo: 'Dernière information enregistrée {ago} · elle a pu changer',
+    noSaved: 'Aucune information enregistrée sur ce médicament sur cet appareil. Appelez la pharmacie pour vérifier.',
+    call: 'Appeler',
+    callName: 'Appeler {name}',
+  },
   reserve: {
     button: 'Réserver',
     buttonFor: 'Réserver {medicine} à {pharmacy}',
