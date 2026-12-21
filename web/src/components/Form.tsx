@@ -97,6 +97,7 @@ export function PhoneField({
   id,
   look = 'form',
   required,
+  onBlur,
   ...input
 }: Omit<FieldProps, 'value' | 'onChange'> & { value: string; onChange: (digits: string) => void; look?: 'form' | 'sheet' }) {
   const { t } = useI18n()
@@ -144,7 +145,10 @@ export function PhoneField({
           value={value}
           ref={(el) => el?.setCustomValidity(message)}
           onChange={(e) => onChange(localDigits(e.target.value))}
-          onBlur={() => setTouched(true)}
+          onBlur={(e) => {
+            setTouched(true)
+            onBlur?.(e)
+          }}
           onInvalid={() => setTouched(true)}
           {...input}
         />

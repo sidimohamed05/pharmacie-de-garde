@@ -31,6 +31,41 @@ export async function signIn(email: string, password: string): Promise<void> {
   if (error) authFail(error)
 }
 
+/** What the person said at sign-up: they own a pharmacy, or they work in one (join code). */
+export type SignupRole = 'owner' | 'worker'
+
+/**
+ * The pharmacy being created, as typed so far (sign-up, then the creation page). Kept in the
+ * account's user metadata until the pharmacy exists, so nothing is ever typed twice, on any device.
+ * Phones are the 8 local digits. Only a draft: create_pharmacy checks everything again.
+ */
+export type PharmacyDraft = {
+  name?: string
+  quartier?: string
+  phone?: string
+  /** Null: same as the phone. */
+  whatsapp?: string | null
+  address?: string
+  lat?: number
+  lng?: number
+  maps_url?: string
+}
+
+/** Role and pharmacy draft saved with the account (null for accounts made before them). */
+export function signupInfo(session: AuthSession | null): { role: SignupRole | null; pharmacy: PharmacyDraft | null; joinCode: string | null } {
+  const meta = (session?.user.user_metadata ?? {}) as { signup_role?: unknown; pharmacy?: unknown; join_code?: unknown }
+  const role = meta.signup_role === 'owner' || meta.signup_role === 'worker' ? meta.signup_role : null
+  const pharmacy = meta.pharmacy && typeof meta.pharmacy === 'object' ? (meta.pharmacy as PharmacyDraft) : null
+  const joinCode = typeof meta.join_code === 'string' && meta.join_code ? meta.join_code : null
+  return { role, pharmacy, joinCode }
+}
+
+/** Saves the draft (null: removes it, once the pharmacy exists). Fails quietly: it is only a convenience. */
+export async function savePharmacyDraft(draft: PharmacyDraft | null): Promise<void> {
+  const { error } = await client().auth.updateUser({ data: { pharmacy: draft } })
+  if (error) console.error('[data:savePharmacyDraft]', error)
+}
+
 /**
  * signedIn = true when email confirmation is off (the account is usable at once).
  * alreadyRegistered = this email already has a confirmed account: Supabase then answers with a user
@@ -41,11 +76,23 @@ export async function signUp(input: {
   email: string
   password: string
   redirectTo: string
+  role: SignupRole
+  pharmacy?: PharmacyDraft
+  /** Code of the invitation link the person came from (worker). */
+  joinCode?: string | null
 }): Promise<{ signedIn: boolean; alreadyRegistered: boolean }> {
   const { data, error } = await client().auth.signUp({
     email: input.email,
     password: input.password,
-    options: { data: { full_name: input.fullName }, emailRedirectTo: input.redirectTo },
+    options: {
+      data: {
+        full_name: input.fullName,
+        signup_role: input.role,
+        ...(input.role === 'owner' && input.pharmacy ? { pharmacy: input.pharmacy } : {}),
+        ...(input.role === 'worker' && input.joinCode ? { join_code: input.joinCode } : {}),
+      },
+      emailRedirectTo: input.redirectTo,
+    },
   })
   if (error && (error.code === 'user_already_exists' || error.code === 'email_exists')) return { signedIn: false, alreadyRegistered: true }
   if (error) authFail(error)

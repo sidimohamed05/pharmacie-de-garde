@@ -45,7 +45,7 @@ export function Login() {
       footer={
         <p>
           {t.proAuth.newPharmacy}{' '}
-          <Link to="/signup" className={linkClass}>
+          <Link to="/signup" state={{ from }} className={linkClass}>
             {t.auth.createAccount}
           </Link>
         </p>

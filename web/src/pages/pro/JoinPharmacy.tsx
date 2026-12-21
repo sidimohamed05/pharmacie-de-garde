@@ -1,10 +1,11 @@
 import { useState, type FormEvent } from 'react'
-import { Navigate, useNavigate, useSearchParams } from 'react-router'
+import { Link, Navigate, useNavigate, useSearchParams } from 'react-router'
+import { useAuth } from '../../auth/context'
 import { Alert, Button, TextField } from '../../components/Form'
 import { Ltr } from '../../components/Numbers'
 import { Template } from '../../components/Template'
 import { useI18n } from '../../i18n/context'
-import { joinPharmacy } from '../../data'
+import { joinPharmacy, signupInfo } from '../../data'
 import { proErrorMessage } from '../../pro/errors'
 import { ProPage } from '../../pro/ProPage'
 import { useMembership } from '../../pro/membership'
@@ -13,9 +14,10 @@ export function JoinPharmacy() {
   const { t } = useI18n()
   const navigate = useNavigate()
   const [params] = useSearchParams()
+  const { session } = useAuth()
   const { membership, loading, refresh } = useMembership()
-  // Pre-filled from the WhatsApp share link (/pro/join?code=PH-4821).
-  const [code, setCode] = useState(params.get('code') ?? '')
+  // Pre-filled from the WhatsApp share link (/pro/join?code=PH-4821), kept with the account at sign-up.
+  const [code, setCode] = useState(params.get('code') ?? signupInfo(session).joinCode ?? '')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -38,7 +40,7 @@ export function JoinPharmacy() {
   }
 
   return (
-    <ProPage title={t.pro.joinTitle} width="narrow">
+    <ProPage title={t.pro.joinTitle} back={signupInfo(session).role === 'worker' ? null : undefined} width="narrow">
       <form onSubmit={submit} className="flex flex-col gap-4 rounded-card border border-edge bg-white p-5">
         <TextField
           label={t.pro.joinCode}
@@ -57,6 +59,12 @@ export function JoinPharmacy() {
           {t.pro.joinSubmit}
         </Button>
       </form>
+      <Link to="/pro/create" className="self-center text-sm font-semibold text-teal-dark hover:underline">
+        {t.pro.joinInsteadCreate}
+      </Link>
+      <Link to="/pro/settings" className="self-center text-sm font-semibold text-teal-dark hover:underline">
+        {t.proNav.settings}
+      </Link>
     </ProPage>
   )
 }

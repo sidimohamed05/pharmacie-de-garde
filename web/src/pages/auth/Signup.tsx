@@ -1,13 +1,15 @@
-import { CircleAlert, KeyRound, LogIn } from 'lucide-react'
+import { CircleAlert, KeyRound, LogIn, Store, UserRound } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
-import { Link, Navigate, useNavigate } from 'react-router'
+import { Link, Navigate, useLocation, useNavigate } from 'react-router'
 import { redirectUrl, useAuth } from '../../auth/context'
 import { MIN_PASSWORD_LENGTH, authErrorMessage } from '../../auth/errors'
-import { Alert, PasswordField, TextField } from '../../components/Form'
-import { Plural } from '../../components/Template'
+import { Alert, PasswordField, PhoneField, SelectField, TextField } from '../../components/Form'
+import { Ltr } from '../../components/Numbers'
+import { Plural, Template } from '../../components/Template'
 import { Button } from '../../components/ui/Button'
-import { signUp } from '../../data'
+import { signUp, type SignupRole } from '../../data'
 import { useI18n } from '../../i18n/context'
+import { QUARTIERS } from '../../lib/quartiers'
 import { AuthCard } from './AuthCard'
 import { linkClass } from './styles'
 
@@ -16,11 +18,27 @@ const takenButton = (tone: 'dark' | 'light') =>
     tone === 'dark' ? 'bg-navy text-white' : 'border border-edge bg-white text-navy'
   }`
 
+/** Code of an invitation link (/pro/join?code=…) the person came from, through /login. */
+function invitationCode(from: string | undefined): string | null {
+  if (!from?.startsWith('/pro/join')) return null
+  return new URLSearchParams(from.split('?')[1] ?? '').get('code')
+}
+
+/**
+ * New pharmacist account. The owner also gives the pharmacy's name, district and phone here: they are
+ * kept with the account and never asked again (/pro/create then asks only for the location).
+ */
 export function Signup() {
   const { t } = useI18n()
   const { session, loading: authLoading } = useAuth()
   const navigate = useNavigate()
+  const from = (useLocation().state as { from?: string } | null)?.from
+  const joinCode = invitationCode(from)
 
+  const [role, setRole] = useState<SignupRole>(from?.startsWith('/pro/join') ? 'worker' : 'owner')
+  const [pharmacyName, setPharmacyName] = useState('')
+  const [quartier, setQuartier] = useState('')
+  const [phone, setPhone] = useState('')
   const [fullName, setFullName] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -36,7 +54,15 @@ export function Signup() {
     setError(null)
     const cleanEmail = email.trim()
     try {
-      const { signedIn, alreadyRegistered } = await signUp({ fullName: fullName.trim(), email: cleanEmail, password, redirectTo: redirectUrl('/pro') })
+      const { signedIn, alreadyRegistered } = await signUp({
+        fullName: fullName.trim(),
+        email: cleanEmail,
+        password,
+        redirectTo: redirectUrl('/pro'),
+        role,
+        pharmacy: { name: pharmacyName.trim(), quartier, phone },
+        joinCode,
+      })
       if (alreadyRegistered) {
         setTaken(cleanEmail)
         setBusy(false)
@@ -83,7 +109,56 @@ export function Signup() {
             </div>
           </div>
         )}
-        <TextField label={t.auth.fullName} autoComplete="name" required minLength={2} value={fullName} onChange={(e) => setFullName(e.target.value)} />
+        <fieldset className="flex flex-col gap-2">
+          <legend className="mb-2 text-sm font-medium">{t.auth.roleQuestion}</legend>
+          <div className="grid grid-cols-2 gap-2">
+            {(
+              [
+                ['owner', Store, t.auth.roleOwner],
+                ['worker', UserRound, t.auth.roleWorker],
+              ] as const
+            ).map(([value, Icon, label]) => (
+              <label
+                key={value}
+                className={`flex min-h-12 cursor-pointer items-center gap-2 rounded-control border px-3 py-2 text-sm font-semibold has-focus-visible:outline-2 has-focus-visible:outline-teal ${
+                  role === value ? 'border-navy bg-navy text-white' : 'border-edge bg-white text-navy'
+                }`}
+              >
+                <input type="radio" name="role" value={value} checked={role === value} onChange={() => setRole(value)} className="sr-only" />
+                <Icon size={18} aria-hidden="true" className="shrink-0" />
+                {label}
+              </label>
+            ))}
+          </div>
+        </fieldset>
+        {role === 'owner' && (
+          <>
+            <TextField label={t.auth.pharmacyName} required minLength={2} maxLength={120} value={pharmacyName} onChange={(e) => setPharmacyName(e.target.value)} />
+            <SelectField
+              label={t.pro.quartier}
+              placeholder={t.pro.chooseQuartier}
+              required
+              value={quartier}
+              onChange={(e) => setQuartier(e.target.value)}
+              options={QUARTIERS.map((q) => ({ value: q, label: t.quartiers[q] }))}
+            />
+            <PhoneField
+              label={t.auth.pharmacyPhone}
+              required
+              hint={<Template text={t.pro.phoneHint} values={{ prefix: <Ltr>+222</Ltr> }} />}
+              value={phone}
+              onChange={setPhone}
+            />
+          </>
+        )}
+        <TextField
+          label={role === 'owner' ? t.auth.ownerName : t.auth.yourName}
+          autoComplete="name"
+          required
+          minLength={2}
+          value={fullName}
+          onChange={(e) => setFullName(e.target.value)}
+        />
         <TextField label={t.auth.email} type="email" dir="ltr" autoComplete="email" placeholder="name@example.com" required value={email} onChange={(e) => {
             setEmail(e.target.value)
             setTaken(null)

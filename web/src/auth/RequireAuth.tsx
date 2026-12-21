@@ -3,7 +3,7 @@ import { Navigate, Outlet, useLocation } from 'react-router'
 import { useI18n } from '../i18n/context'
 import { useAuth } from './context'
 
-/** Guards child routes: visitors without a session go to /login, then come back. */
+/** Guards child routes: visitors without a session go to /login, then come back (query kept: ?code= of an invitation). */
 export function RequireAuth() {
   const { t } = useI18n()
   const { session, loading } = useAuth()
@@ -17,6 +17,6 @@ export function RequireAuth() {
       </p>
     )
   }
-  if (!session) return <Navigate to="/login" replace state={{ from: location.pathname }} />
+  if (!session) return <Navigate to="/login" replace state={{ from: location.pathname + location.search }} />
   return <Outlet />
 }

@@ -23,7 +23,7 @@ import { Alert } from '../../components/Form'
 import { Num, TimeOfDay } from '../../components/Numbers'
 import { Plural, Template } from '../../components/Template'
 import { Button } from '../../components/ui/Button'
-import { acceptReservation, cancelJoinRequest, getMyFullName, getPharmacyStatus, reservationStatusAt, subscribePharmacyStatus, type MySubscription, type Reservation } from '../../data'
+import { acceptReservation, cancelJoinRequest, getMyFullName, signupInfo, getPharmacyStatus, reservationStatusAt, subscribePharmacyStatus, type MySubscription, type Reservation } from '../../data'
 import { useLiveQuery } from '../../hooks/useLiveQuery'
 import { useI18n } from '../../i18n/context'
 import { telUrl } from '../../lib/links'
@@ -432,6 +432,7 @@ function legacyTabPath(tab: string | null, filter: string | null): string | null
 /** /pro — the pharmacist's home (design/mockups/ProHome.dc.html). */
 export function ProHome() {
   const { t } = useI18n()
+  const { session } = useAuth()
   const name = useDisplayName()
   const { membership, loading } = useMembership()
   const [params] = useSearchParams()
@@ -446,7 +447,13 @@ export function ProHome() {
       </p>
     )
   }
-  if (!membership) return <Onboarding name={name} />
+  if (!membership) {
+    // The choice was made at sign-up: straight to the next step (the other one stays one link away).
+    const { role, joinCode } = signupInfo(session)
+    if (role === 'owner') return <Navigate to="/pro/create" replace />
+    if (role === 'worker') return <Navigate to={joinCode ? `/pro/join?code=${encodeURIComponent(joinCode)}` : '/pro/join'} replace />
+    return <Onboarding name={name} />
+  }
   if (membership.status === 'pending') return <Pending membership={membership} name={name} />
   return <ActiveHome membership={membership} name={name} />
 }
