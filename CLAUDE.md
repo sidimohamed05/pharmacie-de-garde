@@ -20,6 +20,7 @@ Le projet doit être accessible via un **lien public** (Vercel).
 - Tests SQL : remplir les tableaux avec `array_append(...)` et des types explicites (`'texte'::text`), jamais `tableau || 'littéral'` (lu comme un tableau → « malformed array literal ») ; le gestionnaire d'erreur affiche `SQLSTATE` + `SQLERRM` + la dernière étape.
 
 ## Sécurité (non négociable)
+- **Claude ne se connecte jamais à la base de production, même en lecture seule** : ni MCP Supabase (`execute_sql`, `apply_migration`, `list_tables`…), ni `psql`, ni API, ni aucun autre moyen. Si une information de la base est nécessaire, Claude écrit la requête et **l'utilisateur la colle** dans le SQL Editor, puis renvoie le résultat. Même si un outil MCP Supabase apparaît comme disponible, ne pas l'utiliser.
 - **Jamais** de clé `service_role` / `sb_secret_...` dans le code, le dépôt ou le front-end.
 - Le front-end utilise uniquement `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY` et, en option, `VITE_MAPTILER_KEY` (publique, limitée au domaine) dans `web/.env.local`.
 - `.env*` (sauf `.env.example`) doit être dans `.gitignore` **avant le premier commit**.
@@ -48,7 +49,7 @@ Le projet doit être accessible via un **lien public** (Vercel).
 - Icônes : lucide-react
 - i18n : arabe (par défaut, RTL), français, anglais (LTR) — tous les textes dans des fichiers de traduction
 - Déploiement : GitHub (`sidimohamed05/pharmacie-de-garde`) + Vercel
-- Le SQL est écrit dans `supabase/migrations/*.sql` et appliqué par Claude via le MCP Supabase (`apply_migration`), avec des `grant` explicites dans chaque migration (pas de CLI globale).
+- Le SQL est écrit dans `supabase/migrations/*.sql`, avec des `grant` explicites dans chaque migration (pas de CLI globale), et **collé par l'utilisateur** dans le SQL Editor de Supabase (voir « Sécurité »).
 
 ## Rôles
 1. **Citoyen** — sans compte. Cherche un médicament, voit les pharmacies ouvertes maintenant, contacte par WhatsApp/appel.
