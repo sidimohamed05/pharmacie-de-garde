@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { BookOpenCheck, CircleAlert, CreditCard, LoaderCircle, LogOut, PackageSearch, RefreshCw, ShieldX, Store } from 'lucide-react'
+import { BookOpenCheck, CircleAlert, CreditCard, LoaderCircle, LogOut, PackageSearch, RefreshCw, ShieldX, Store, Wallet } from 'lucide-react'
 import { Link, Outlet, useLocation, useNavigate } from 'react-router'
 import logoMark from '../assets/logo-mark.svg'
 import { Button } from '../components/Form'
@@ -14,6 +14,7 @@ const PAGES = [
   { to: '/admin/registry', icon: BookOpenCheck, key: 'registry' },
   { to: '/admin/medicines', icon: PackageSearch, key: 'medicines' },
   { to: '/admin/subscriptions', icon: CreditCard, key: 'subscriptions' },
+  { to: '/admin/payments', icon: Wallet, key: 'payments' },
 ] as const
 
 /** Phone: the same pages, as tabs above the page. */

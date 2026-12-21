@@ -47,6 +47,8 @@ export * from './presence'
 export * from './stats'
 // Subscriptions: citizen, pharmacist and supervisor (023).
 export * from './subscriptions'
+// Manual payment of the subscription (031).
+export * from './payments'
 // Supervisor side.
 export * from './registry'
 export * from './salesPartitions'

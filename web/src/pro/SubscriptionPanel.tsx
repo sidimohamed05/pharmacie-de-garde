@@ -2,12 +2,13 @@ import { BadgeCheck, CalendarX, CircleCheck, Gift, KeyRound, MessageCircle, Tria
 import { useId, useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
 import { Alert, Button } from '../components/Form'
-import { DayText, Price, TimeOfDay } from '../components/Numbers'
+import { DayText, TimeOfDay } from '../components/Numbers'
 import { Plural, Template } from '../components/Template'
 import { redeemActivationCode, type MySubscription, type RedeemResult, type SubscriptionStatus } from '../data'
 import { useI18n } from '../i18n/context'
 import { whatsappUrl } from '../lib/links'
 import { proErrorMessage } from './errors'
+import { PaymentPanel } from './PaymentPanel'
 import type { Membership } from './membership'
 import { useReminder } from './subscription'
 
@@ -61,12 +62,20 @@ export function SubscriptionPanel({ s, membership, onActivated }: { s: MySubscri
           </div>
         )}
       </section>
-      {owner ? <CodeForm s={s} membership={membership} onActivated={onActivated} /> : <Alert kind="info">{ts.ownerOnly}</Alert>}
+      {owner ? (
+        <>
+          <PaymentPanel pharmacyId={membership.pharmacy_id} />
+          <CodeForm membership={membership} contactWhatsapp={s.contact_whatsapp} onActivated={onActivated} />
+        </>
+      ) : (
+        <Alert kind="info">{ts.ownerOnly}</Alert>
+      )}
     </>
   )
 }
 
-function CodeForm({ s, membership, onActivated }: { s: MySubscription; membership: Membership; onActivated: () => void }) {
+/** Second way to renew: a code sent by the Dawaï team (023). The price is shown by the payment form above. */
+function CodeForm({ membership, contactWhatsapp, onActivated }: { membership: Membership; contactWhatsapp: string | null; onActivated: () => void }) {
   const { t } = useI18n()
   const ts = t.subscription
   const id = useId()
@@ -96,14 +105,11 @@ function CodeForm({ s, membership, onActivated }: { s: MySubscription; membershi
 
   return (
     <form onSubmit={submit} className="flex flex-col gap-3 rounded-card bg-white p-5">
-      <h2 className="text-lg">{ts.renew}</h2>
-      <p className="font-display text-xl font-extrabold">
-        <Template text={ts.priceLine} values={{ price: <Price value={s.price_mru} />, days: <Plural n={s.period_days} forms={ts.days} /> }} />
-      </p>
+      <h2 className="text-lg">{ts.pay.orCode}</h2>
       <p className="text-sm">{ts.howTo}</p>
-      {s.contact_whatsapp && (
+      {contactWhatsapp && (
         <a
-          href={whatsappUrl(s.contact_whatsapp, ts.contactMessage.replace('{name}', membership.pharmacy.name))}
+          href={whatsappUrl(contactWhatsapp, ts.contactMessage.replace('{name}', membership.pharmacy.name))}
           target="_blank"
           rel="noopener noreferrer"
           className="inline-flex h-11 items-center gap-2 self-start rounded-control border border-edge px-4 font-medium hover:border-teal hover:bg-teal-soft"

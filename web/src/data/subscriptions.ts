@@ -145,6 +145,9 @@ export const ADMIN_ACTIONS = [
   'medicine_hidden',
   'medicine_shown',
   'medicine_merged',
+  'payment_confirmed',
+  'payment_rejected',
+  'payment_settings',
 ] as const
 export type AdminAction = (typeof ADMIN_ACTIONS)[number]
 
