@@ -10,6 +10,7 @@ import {
   ScanFace,
   Settings,
   ShieldAlert,
+  ShieldCheck,
   Users,
   X,
   type LucideIcon,
@@ -22,6 +23,7 @@ import { BottomNav } from '../components/ui/BottomNav'
 import { useAuth } from '../auth/context'
 import { signOut } from '../data'
 import { useI18n } from '../i18n/context'
+import { useIsAdmin } from './adminFlag'
 import { useNewFaceDevices } from './faceDevice'
 import { MembershipContext, useMembershipState, type Membership } from './membership'
 import { useReservationRequests } from './requests'
@@ -55,6 +57,7 @@ function Sidebar({ membership }: { membership: Membership }) {
   const { pendingCount } = useRequests()
   const current = currentKey(pathname)
   const items = NAV.filter((n) => !n.ownerOnly || membership.role === 'owner')
+  const admin = useIsAdmin()
 
   return (
     <aside className="sticky top-0 hidden h-dvh w-64 shrink-0 flex-col bg-navy p-4 text-white lg:flex">
@@ -92,6 +95,15 @@ function Sidebar({ membership }: { membership: Membership }) {
           )
         })}
       </nav>
+      {admin && (
+        <Link
+          to="/admin"
+          className="mb-1 flex h-12 items-center gap-3 rounded-[14px] border border-white/15 px-3 text-[15px] font-semibold text-white hover:bg-white/8 focus-visible:outline-2 focus-visible:outline-lime"
+        >
+          <ShieldCheck size={20} aria-hidden="true" />
+          {t.admin.title}
+        </Link>
+      )}
       <button
         type="button"
         onClick={async () => {
@@ -137,6 +149,22 @@ function MobileNav({ membership }: { membership: Membership }) {
         action={{ label: t.proNav.clock, icon: ScanFace, to: '/pro/clock' }}
       />
     </div>
+  )
+}
+
+/** Phone, supervisors only: the bottom bar is full, so the way to /admin is a slim strip above the page. */
+function MobileAdminLink() {
+  const { t } = useI18n()
+  const admin = useIsAdmin()
+  if (!admin) return null
+  return (
+    <Link
+      to="/admin"
+      className="flex h-10 items-center justify-center gap-2 bg-navy text-sm font-semibold text-lime focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-lime lg:hidden"
+    >
+      <ShieldCheck size={16} aria-hidden="true" />
+      {t.admin.title}
+    </Link>
   )
 }
 
@@ -238,6 +266,7 @@ function ActiveShell({ membership, children }: { membership: Membership; childre
       <div className="lg:flex">
         <Sidebar membership={membership} />
         <div className="pb-bottom-nav min-w-0 flex-1 lg:pb-12">
+          <MobileAdminLink />
           <RequestToast />
           <FaceDeviceAlert />
           {children}

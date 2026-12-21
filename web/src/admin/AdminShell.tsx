@@ -21,16 +21,18 @@ function PhoneTabs() {
   const { t } = useI18n()
   const { pathname } = useLocation()
   return (
-    <nav aria-label={t.admin.title} className="flex gap-2 bg-navy px-4 pt-3 text-white lg:hidden">
+    // Four pages do not fit a phone without cutting their names: the row scrolls sideways instead.
+    <nav aria-label={t.admin.title} className="flex gap-2 overflow-x-auto bg-navy px-4 pt-3 text-white [scrollbar-width:none] lg:hidden">
       {PAGES.map(({ to, icon: Icon, key }) => (
         <Link
           key={to}
           to={to}
           aria-current={pathname === to ? 'page' : undefined}
-          className={`flex h-11 min-w-0 flex-1 items-center justify-center gap-2 rounded-control px-2 text-[13px] focus-visible:outline-2 focus-visible:outline-lime ${pathname === to ? 'bg-lime font-bold text-navy' : 'bg-white/8 font-medium text-on-navy-muted'}`}
+          ref={pathname === to ? (el) => el?.scrollIntoView({ block: 'nearest', inline: 'nearest' }) : undefined}
+          className={`flex h-11 flex-none items-center justify-center gap-2 rounded-control px-3 text-[13px] whitespace-nowrap focus-visible:outline-2 focus-visible:outline-lime ${pathname === to ? 'bg-lime font-bold text-navy' : 'bg-white/8 font-medium text-on-navy-muted'}`}
         >
           <Icon size={18} aria-hidden="true" className="shrink-0" />
-          <span className="truncate">{t.admin[key].title}</span>
+          <span>{t.admin[key].title}</span>
         </Link>
       ))}
     </nav>
