@@ -11,6 +11,7 @@ Le projet doit être accessible via un **lien public** (Vercel).
 ## Règles de travail (obligatoires)
 - **Lis `docs/PLAN.md` au début de chaque session** (plan approuvé, état d'avancement, valeurs mesurées) et mets-le à jour après chaque étape validée.
 - Réponds à l'utilisateur **en arabe** (le code, les commentaires et les commits restent en anglais).
+- « اكتب كل تقاريرك ورسائلك للمستخدم بالعربية » : tous les rapports (`docs/REPORT-*.md` compris) et messages à l'utilisateur sont en arabe.
 - Avance **par petites étapes claires**. Après chaque étape : dis exactement comment tester, puis **arrête-toi** et attends la confirmation.
 - Ne fais **que** l'étape demandée. Ne commence pas l'étape suivante sans accord.
 - **Pas de `sudo npm`, pas d'installation globale.** Utilise `npx` si besoin.
