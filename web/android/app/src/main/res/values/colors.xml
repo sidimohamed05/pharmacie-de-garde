@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Dawaï navy (design/): splash, status bar, behind the system bars. -->
+    <color name="dawai_navy">#0B2E59</color>
+</resources>

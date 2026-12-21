@@ -1,4 +1,5 @@
 import type { AuthSession } from '../data'
+import { publicUrl } from '../lib/native'
 import { createContext, useContext } from 'react'
 
 export type AuthValue = {
@@ -16,7 +17,10 @@ export function useAuth(): AuthValue {
   return value
 }
 
-/** Where Supabase email links come back to: works locally and on Vercel. */
+/**
+ * Where Supabase email links come back to: the current site locally and on Vercel; the public site
+ * from the Android app (a link to the app's https://localhost would open nothing).
+ */
 export function redirectUrl(path: string): string {
-  return `${window.location.origin}${path}`
+  return publicUrl(path)
 }

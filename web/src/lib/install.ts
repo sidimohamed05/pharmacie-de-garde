@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react'
+import { isNativeApp } from './native'
 import { readStorage, writeStorage } from './storage'
 
 // « Install Dawaï on your phone » (PWA).
@@ -64,6 +65,11 @@ async function detectInstalled(): Promise<boolean> {
 
 /** Call once, as early as possible (main.tsx). */
 export function listenForInstall(): void {
+  if (isNativeApp) {
+    status = 'installed' // the Android app: nothing to install
+    emit()
+    return
+  }
   window.addEventListener('beforeinstallprompt', (event) => {
     event.preventDefault() // no mini-infobar: our card offers it
     deferred = event as InstallPromptEvent

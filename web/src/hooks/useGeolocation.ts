@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { LatLng } from '../lib/geo'
+import { canLocate, currentPosition } from '../lib/location'
 
 export type Geo =
   | { state: 'locating' }
@@ -11,14 +12,12 @@ export type Geo =
 
 /** Asks for the position once on mount; `retry` asks again (after a refusal, for example). */
 export function useGeolocation(): { geo: Geo; retry: () => void } {
-  const [geo, setGeo] = useState<Geo>(() => ('geolocation' in navigator ? { state: 'locating' } : { state: 'unavailable' }))
+  const [geo, setGeo] = useState<Geo>(() => (canLocate() ? { state: 'locating' } : { state: 'unavailable' }))
 
   const request = useCallback(() => {
-    if (!('geolocation' in navigator)) return
-    navigator.geolocation.getCurrentPosition(
-      (p) => setGeo({ state: 'ok', pos: { lat: p.coords.latitude, lng: p.coords.longitude } }),
-      (e) => setGeo({ state: e.code === e.PERMISSION_DENIED ? 'denied' : 'unavailable' }),
-      { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 },
+    if (!canLocate()) return
+    void currentPosition({ timeout: 10000, maximumAge: 60000 }).then((r) =>
+      setGeo(r.ok ? { state: 'ok', pos: r.pos } : { state: r.reason === 'denied' ? 'denied' : 'unavailable' }),
     )
   }, [])
 

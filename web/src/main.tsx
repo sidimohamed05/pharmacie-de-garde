@@ -5,6 +5,7 @@ import { AuthProvider } from './auth/AuthProvider'
 import './index.css'
 import { I18nProvider } from './i18n/I18nProvider'
 import { listenForInstall } from './lib/install'
+import { setupNativeApp } from './lib/native-app'
 import { registerServiceWorker } from './lib/service-worker'
 import { router } from './router'
 
@@ -20,3 +21,5 @@ createRoot(document.getElementById('root')!).render(
     </I18nProvider>
   </StrictMode>,
 )
+
+void setupNativeApp(router)

@@ -1,5 +1,6 @@
 import { getFaceStatus, getOpenShift, type FaceStatus, type OpenShift } from '../data'
 import type { LatLng } from '../lib/geo'
+import { currentPosition } from '../lib/location'
 
 export type { ClockCode, ClockResult, FaceStatus, OpenShift } from '../data'
 
@@ -16,16 +17,7 @@ export function fetchOpenShift(pharmacyId: string, userId: string): Promise<Open
 export type PositionResult = { ok: true; pos: LatLng; accuracy: number } | { ok: false; reason: 'denied' | 'unavailable' }
 
 /** One fresh GPS fix. Never rejects. */
-export function getPosition(): Promise<PositionResult> {
-  return new Promise((resolve) => {
-    if (!('geolocation' in navigator)) {
-      resolve({ ok: false, reason: 'unavailable' })
-      return
-    }
-    navigator.geolocation.getCurrentPosition(
-      (p) => resolve({ ok: true, pos: { lat: p.coords.latitude, lng: p.coords.longitude }, accuracy: p.coords.accuracy }),
-      (e) => resolve({ ok: false, reason: e.code === e.PERMISSION_DENIED ? 'denied' : 'unavailable' }),
-      { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 },
-    )
-  })
+export async function getPosition(): Promise<PositionResult> {
+  const r = await currentPosition({ timeout: 15000, maximumAge: 0 })
+  return r.ok ? r : { ok: false, reason: r.reason === 'denied' ? 'denied' : 'unavailable' }
 }

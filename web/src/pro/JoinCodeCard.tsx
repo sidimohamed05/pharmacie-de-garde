@@ -1,10 +1,11 @@
+import { publicUrl } from '../lib/native'
 import { Check, Copy, MessageCircle } from 'lucide-react'
 import { useState } from 'react'
 import { Ltr } from '../components/Numbers'
 import { useI18n } from '../i18n/context'
 
 function shareText(template: string, name: string, code: string): string {
-  const link = `${window.location.origin}/pro/join?code=${encodeURIComponent(code)}`
+  const link = publicUrl(`/pro/join?code=${encodeURIComponent(code)}`)
   return `${template.replace('{name}', name).replace('{code}', code)}\n${link}`
 }
 

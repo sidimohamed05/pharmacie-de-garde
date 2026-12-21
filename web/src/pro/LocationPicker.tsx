@@ -11,6 +11,7 @@ import { Distance } from '../components/Numbers'
 import { Template } from '../components/Template'
 import { useI18n } from '../i18n/context'
 import { resolveMapsLink } from '../data'
+import { canLocate, currentPosition } from '../lib/location'
 import { proErrorMessage } from './errors'
 
 export type PickedLocation = { lat: number; lng: number; mapsUrl: string }
@@ -97,20 +98,13 @@ export function LocationPicker({
   const locate = () => {
     setCandidate(null)
     if (!window.isSecureContext) return setGps({ state: 'failed', reason: 'insecure' })
-    if (!('geolocation' in navigator)) return setGps({ state: 'failed', reason: 'unsupported' })
+    if (!canLocate()) return setGps({ state: 'failed', reason: 'unsupported' })
     setGps({ state: 'locating' })
-    navigator.geolocation.getCurrentPosition(
-      (p) => {
-        setGps({ state: 'idle' })
-        setCandidate({ lat: p.coords.latitude, lng: p.coords.longitude, accuracy: Math.round(p.coords.accuracy), mapsUrl: '' })
-      },
-      (e) =>
-        setGps({
-          state: 'failed',
-          reason: e.code === e.PERMISSION_DENIED ? 'denied' : e.code === e.TIMEOUT ? 'timeout' : 'unavailable',
-        }),
-      { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 },
-    )
+    void currentPosition({ timeout: 20000, maximumAge: 0 }).then((r) => {
+      if (!r.ok) return setGps({ state: 'failed', reason: r.reason })
+      setGps({ state: 'idle' })
+      setCandidate({ lat: r.pos.lat, lng: r.pos.lng, accuracy: Math.round(r.accuracy), mapsUrl: '' })
+    })
   }
 
   const resolve = async () => {

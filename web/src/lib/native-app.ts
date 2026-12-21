@@ -1,0 +1,39 @@
+import type { createBrowserRouter } from 'react-router'
+import { isNativeApp } from './native'
+
+type Router = ReturnType<typeof createBrowserRouter>
+
+/**
+ * Android app only (does nothing on the site): status bar, splash screen, back button.
+ * Plugins are loaded on demand, so the site never downloads them.
+ */
+export async function setupNativeApp(router: Router): Promise<void> {
+  if (!isNativeApp) return
+  const [{ App }, { SplashScreen }, { StatusBar, Style }] = await Promise.all([
+    import('@capacitor/app'),
+    import('@capacitor/splash-screen'),
+    import('@capacitor/status-bar'),
+  ])
+
+  // Navy bar, light icons. Android 15+ draws edge to edge: the colour comes from the theme
+  // (android/app/src/main/res/values/styles.xml) and SystemBars (capacitor.config.ts).
+  await StatusBar.setStyle({ style: Style.Dark }).catch(() => undefined)
+  await StatusBar.setBackgroundColor({ color: '#0B2E59' }).catch(() => undefined)
+
+  // Back button: closes an open sheet first, then the previous screen (react-router), then leaves the app.
+  await App.addListener('backButton', () => {
+    const sheets = document.querySelectorAll<HTMLDialogElement>('dialog[open]')
+    const top = sheets[sheets.length - 1]
+    if (top) {
+      top.close() // BottomSheet listens to "close"
+      return
+    }
+    const idx = (window.history.state as { idx?: number } | null)?.idx ?? 0
+    if (idx > 0) void router.navigate(-1)
+    else if (router.state.location.pathname !== '/') void router.navigate('/', { replace: true })
+    else void App.exitApp()
+  })
+
+  // The page has drawn: hide the splash (it hides by itself after 3 s at most).
+  requestAnimationFrame(() => void SplashScreen.hide().catch(() => undefined))
+}
