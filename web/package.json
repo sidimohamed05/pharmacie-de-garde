@@ -25,6 +25,7 @@
     "@zxing/browser": "^0.2.1",
     "@zxing/library": "^0.23.0",
     "fflate": "^0.8.4",
+    "idb-keyval": "^6.3.0",
     "leaflet": "^1.9.4",
     "lucide-react": "^1.89.0",
     "papaparse": "^5.7.1",

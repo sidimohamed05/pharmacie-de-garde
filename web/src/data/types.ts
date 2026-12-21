@@ -126,13 +126,20 @@ export type PharmacyWithMedicine = Pharmacy & {
   level: StockLevel
   /** End of the current shift (ISO), when a schedule gives it. */
   open_until: string | null
+  /** Set when this comes from the copy saved on the phone (no connection): when it was seen (ISO). */
+  cached_at?: string
 }
 
 /**
  * One medicine in one pharmacy (get_pharmacy_medicine_level, 025): `out` also when the pharmacy
  * does not carry it. level null = the pharmacy does not show its stock (subscription ended, 023).
  */
-export type PharmacyMedicineLevel = { level: StockLevel | 'out' | null; stock_online: boolean }
+export type PharmacyMedicineLevel = {
+  level: StockLevel | 'out' | null
+  stock_online: boolean
+  /** Set when this comes from the copy saved on the phone (no connection): when it was seen (ISO). */
+  cached_at?: string
+}
 
 /** An opening slot of today (get_pharmacy_hours, 025), ISO timestamps. */
 export type OpeningHours = { starts_at: string; ends_at: string; is_garde: boolean }

@@ -2,6 +2,7 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { RouterProvider } from 'react-router/dom'
 import { AuthProvider } from './auth/AuthProvider'
+import { startOfflineSync } from './data'
 import './index.css'
 import { I18nProvider } from './i18n/I18nProvider'
 import { listenForInstall } from './lib/install'
@@ -11,6 +12,8 @@ import { router } from './router'
 
 registerServiceWorker()
 listenForInstall()
+// Public citizen data saved on the phone for use without a connection (IndexedDB, 028).
+startOfflineSync()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
