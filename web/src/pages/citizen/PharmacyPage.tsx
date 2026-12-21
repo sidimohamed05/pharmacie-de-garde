@@ -5,6 +5,7 @@ import { Link, useParams, useSearchParams } from 'react-router'
 import { ReserveButton } from '../../citizen/reserve/ReserveButton'
 import { ReserveSheet, type ReserveTarget } from '../../citizen/reserve/ReserveSheet'
 import { HomeSearch } from '../../citizen/home/HomeSearch'
+import { WayFinder } from '../../citizen/WayFinder'
 import { Breadcrumb } from '../../components/Breadcrumb'
 import { MapPreview } from '../../components/MapPreview'
 import { Ago, Ltr, Phone, TimeOfDay } from '../../components/Numbers'
@@ -232,6 +233,9 @@ function Details({
           canReserve={canReserve}
           onReserve={setReserveTarget}
         />
+        {pharmacy.lat != null && pharmacy.lng != null && (
+          <WayFinder pharmacy={{ name: pharmacy.name, lat: pharmacy.lat, lng: pharmacy.lng, maps_url: pharmacy.maps_url }} />
+        )}
         <Card className="flex flex-col gap-3">
           <h2 className="font-display text-lg font-extrabold">{t.pharmacyPage.info}</h2>
           <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 text-sm">

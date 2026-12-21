@@ -39,3 +39,45 @@ export async function currentPosition({ timeout, maximumAge }: Options): Promise
 
 /** The position can be asked here (always in the app; on the web, if the browser has the API). */
 export const canLocate = (): boolean => isNativeApp || 'geolocation' in navigator
+
+/**
+ * Follows the position (GPS, high accuracy) until the returned function is called. Never throws:
+ * failures come through `onFix` as { ok: false }. Works without a connection (GPS only).
+ */
+export function watchPosition(onFix: (fix: PositionFix | PositionFailure) => void): () => void {
+  let stopped = false
+  let stop = () => {}
+  if (isNativeApp) {
+    void (async () => {
+      const { Geolocation } = await import('@capacitor/geolocation')
+      try {
+        let perm = await Geolocation.checkPermissions()
+        if (perm.location !== 'granted' && perm.coarseLocation !== 'granted') perm = await Geolocation.requestPermissions()
+        if (perm.location !== 'granted' && perm.coarseLocation !== 'granted') return onFix({ ok: false, reason: 'denied' })
+      } catch {
+        return onFix({ ok: false, reason: 'unavailable' })
+      }
+      const id = await Geolocation.watchPosition({ enableHighAccuracy: true, timeout: 20000, maximumAge: 5000 }, (p, error) => {
+        if (stopped) return
+        if (p) onFix({ ok: true, pos: { lat: p.coords.latitude, lng: p.coords.longitude }, accuracy: p.coords.accuracy })
+        else if (error) onFix({ ok: false, reason: /time ?out/i.test(String((error as Error)?.message)) ? 'timeout' : 'unavailable' })
+      })
+      if (stopped) void Geolocation.clearWatch({ id })
+      else stop = () => void Geolocation.clearWatch({ id })
+    })()
+    return () => {
+      stopped = true
+      stop()
+    }
+  }
+  if (!('geolocation' in navigator)) {
+    onFix({ ok: false, reason: 'unavailable' })
+    return () => {}
+  }
+  const id = navigator.geolocation.watchPosition(
+    (p) => onFix({ ok: true, pos: { lat: p.coords.latitude, lng: p.coords.longitude }, accuracy: p.coords.accuracy }),
+    (e) => onFix({ ok: false, reason: e.code === e.PERMISSION_DENIED ? 'denied' : e.code === e.TIMEOUT ? 'timeout' : 'unavailable' }),
+    { enableHighAccuracy: true, timeout: 20000, maximumAge: 5000 },
+  )
+  return () => navigator.geolocation.clearWatch(id)
+}

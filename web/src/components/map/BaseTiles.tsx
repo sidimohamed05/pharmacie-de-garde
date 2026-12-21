@@ -1,6 +1,8 @@
 import { Control, DomUtil } from 'leaflet'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { TileLayer, useMap } from 'react-leaflet'
+import { useOnline } from '../../hooks/useOnline'
+import { useI18n } from '../../i18n/context'
 import { hasMapTiler, mapStyle } from '../../lib/map-style'
 
 /** MapTiler refused our tiles (wrong key, domain not allowed, quota): OpenStreetMap until reload. */
@@ -24,6 +26,11 @@ export function BaseTiles({ night }: { night: boolean }) {
   const map = useMap()
   const [failed, setFailed] = useState(mapTilerFailed)
   const errors = useRef(0)
+  const { t } = useI18n()
+  const online = useOnline()
+  // Without a connection the map shows the tiles the browser still has; missing ones = a short note.
+  const [tilesMissing, setTilesMissing] = useState(false)
+  const showMissing = tilesMissing && !online
   const style = mapStyle(night, hasMapTiler && !failed)
   const logo = style.logo
 
@@ -65,6 +72,20 @@ export function BaseTiles({ night }: { night: boolean }) {
     return () => void box.remove()
   }, [map, logo?.src]) // eslint-disable-line react-hooks/exhaustive-deps -- `logo` is a new object each time
 
+  useEffect(() => {
+    if (!showMissing) return
+    const box = new Control({ position: 'topright' })
+    box.onAdd = () => {
+      const note = DomUtil.create('p', 'map-offline-note')
+      note.setAttribute('role', 'status')
+      note.dir = document.documentElement.dir || 'rtl'
+      note.textContent = t.way.tilesMissing
+      return note
+    }
+    box.addTo(map)
+    return () => void box.remove()
+  }, [map, showMissing, t])
+
   return (
     <TileLayer
       // The class and CORS mode are read once by Leaflet: a new style is a new layer.
@@ -76,9 +97,11 @@ export function BaseTiles({ night }: { night: boolean }) {
       crossOrigin={style.crossOrigin ?? false}
       eventHandlers={{
         tileload: () => {
+          if (navigator.onLine) setTilesMissing(false)
           errors.current = 0
         },
         tileerror: () => {
+          if (!navigator.onLine) setTilesMissing(true)
           errors.current += 1
           if (style.provider === 'maptiler' && errors.current >= MAX_ERRORS) giveUp()
         },
