@@ -1,12 +1,12 @@
 import { CircleX, FileUp, Minus, PackagePlus, Pencil, Plus, ScanBarcode, Search, Tag as TagIcon, Trash2, TriangleAlert } from 'lucide-react'
-import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useDeferredValue, useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
 import { Alert, Button, TextField } from '../components/Form'
 import { BottomSheet } from '../components/ui/BottomSheet'
 import { NotInRegistryBadge } from '../components/ui/NotInRegistryBadge'
 import { BarcodeInput } from './BarcodeInput'
 import { Ltr, Num, Price } from '../components/Numbers'
-import { Plural } from '../components/Template'
+import { Plural, Template } from '../components/Template'
 import { useI18n } from '../i18n/context'
 import { matchesQuery } from '../lib/search'
 import {
@@ -33,6 +33,10 @@ import { PriceField } from './PriceField'
 /** At or below this quantity a medicine is shown as "low". */
 export { LOW_STOCK_THRESHOLD } from './stockLevels'
 const MAX_QUANTITY = 100000
+/** Results of the registry search in the « add » sheet. */
+const REFERENCE_RESULTS = 12
+/** Stock rows shown at once; « show more » adds as many. */
+const STOCK_PAGE = 50
 
 type Medicine = CatalogMedicine
 export type StockFilter = 'all' | 'low' | 'out' | 'noprice'
@@ -388,7 +392,18 @@ function AddMedicineSheet({
   const [step, setStep] = useState<AddStep>({ kind: 'search' })
   const [query, setQuery] = useState('')
   const text = query.trim()
-  const results = useMemo(() => (text.length >= 2 ? catalog.filter((m) => matches(m, text)).slice(0, 12) : []), [catalog, text])
+  // The registry has thousands of lines: stop at the first matches, and let typing stay fluid.
+  const searched = useDeferredValue(text)
+  const { results, hasMore } = useMemo(() => {
+    if (searched.length < 2) return { results: [], hasMore: false }
+    const found: Medicine[] = []
+    for (const m of catalog) {
+      if (!matches(m, searched)) continue
+      if (found.length === REFERENCE_RESULTS) return { results: found, hasMore: true }
+      found.push(m)
+    }
+    return { results: found, hasMore: false }
+  }, [catalog, searched])
 
   const close = () => {
     setStep({ kind: 'search' })
@@ -451,6 +466,7 @@ function AddMedicineSheet({
                   </li>
                 )
               })}
+              {hasMore && <li className="px-3 py-3 text-sm text-slate">{t.pro.stock.moreReferenceMatches}</li>}
             </ul>
           )}
           <button
@@ -784,15 +800,21 @@ export function StockPanel({
   }, [items])
   // The stock list only has shared barcodes; the catalog also has the pharmacy's own.
   const barcodes = useMemo(() => new Map(catalog.map((m) => [m.id, m.barcode])), [catalog])
+  const searched = useDeferredValue(query)
   const visible = useMemo(
     () =>
       (items ?? []).filter(
         (i) =>
           (filter === 'all' || (filter === 'noprice' ? i.sale_price === null : levelOf(i.quantity) === filter)) &&
-          matches({ ...i.medicine, barcode: i.medicine.barcode ?? barcodes.get(i.medicine_id) ?? null }, query),
+          matches({ ...i.medicine, barcode: i.medicine.barcode ?? barcodes.get(i.medicine_id) ?? null }, searched),
       ),
-    [items, filter, query, barcodes],
+    [items, filter, searched, barcodes],
   )
+  // A big stock (after an import) is shown by pages: the rows have several controls each.
+  const listKey = `${filter}|${searched}`
+  const [paging, setPaging] = useState({ key: listKey, shown: STOCK_PAGE })
+  const shown = paging.key === listKey ? paging.shown : STOCK_PAGE
+  const page = visible.slice(0, shown)
 
   const filters: { key: Filter; label: string }[] = [
     { key: 'all', label: t.pro.stock.filterAll },
@@ -893,7 +915,7 @@ export function StockPanel({
           <p className="text-sm text-slate">{t.pro.stock.noMatch}</p>
         ) : (
           <ul className="flex flex-col divide-y divide-edge">
-            {visible.map((item) => (
+            {page.map((item) => (
               <li
                 key={item.medicine_id}
                 className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4"
@@ -941,6 +963,16 @@ export function StockPanel({
               </li>
             ))}
           </ul>
+        )}
+        {visible.length > page.length && (
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-edge pt-3">
+            <span className="text-sm text-slate">
+              <Template text={t.pro.stock.shownOf} values={{ shown: <Num value={page.length} />, total: <Num value={visible.length} /> }} />
+            </span>
+            <Button type="button" variant="secondary" onClick={() => setPaging({ key: listKey, shown: shown + STOCK_PAGE })}>
+              {t.pro.stock.showMore}
+            </Button>
+          </div>
         )}
       </section>
 

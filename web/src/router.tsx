@@ -1,33 +1,48 @@
 import type { ComponentType } from 'react'
 import { createBrowserRouter, redirect } from 'react-router'
-import { RequireAuth } from './auth/RequireAuth'
 import { AppLayout } from './layouts/AppLayout'
-import { CheckEmail } from './pages/auth/CheckEmail'
-import { ForgotPassword } from './pages/auth/ForgotPassword'
-import { Login } from './pages/auth/Login'
-import { ResetPassword } from './pages/auth/ResetPassword'
-import { Signup } from './pages/auth/Signup'
 import { CitizenHome } from './pages/citizen/Home'
-import { MapPage } from './pages/citizen/MapPage'
-import { MedicinePage } from './pages/citizen/MedicinePage'
-import { PharmacyPage } from './pages/citizen/PharmacyPage'
-import { BookingsPage } from './pages/citizen/BookingsPage'
-import { AccountPage } from './pages/citizen/AccountPage'
-import { TrackingPage } from './pages/citizen/TrackingPage'
 import { NotFound } from './pages/NotFound'
-import { CreatePharmacy } from './pages/pro/CreatePharmacy'
-import { JoinPharmacy } from './pages/pro/JoinPharmacy'
-import { PharmacyCreated } from './pages/pro/PharmacyCreated'
-import { ProHome } from './pages/pro/ProHome'
-import { AttendancePage, RequestsPage, SettingsPage, StockPage, TeamPage } from './pages/pro/ProSections'
-import { SubscriptionPage } from './pages/pro/SubscriptionPage'
-import { ProShell } from './pro/ProShell'
 import { RouteError } from './pages/RouteError'
 
-// Dev pages are code-split (Human/TensorFlow stays out of the main bundle).
+/*
+ * Only the citizen home is in the first download. Every other page is its own file, fetched when it is
+ * opened (and kept by the service worker for use offline): the map (Leaflet), the pharmacist side,
+ * the supervisor side, the face (Human / TensorFlow) and barcode (ZXing) screens.
+ */
+
+const RELOADED_AT = 'dawai-chunk-reload'
+
+/**
+ * A new version was published while this tab was open: the old page asks for files that no longer
+ * exist. Reload once to get the new version; if it fails again right after, show the error page.
+ */
+async function importOrReload<T>(load: () => Promise<T>): Promise<T> {
+  try {
+    return await load()
+  } catch (error) {
+    let last = 0
+    try {
+      last = Number(sessionStorage.getItem(RELOADED_AT) ?? 0)
+      if (Date.now() - last > 10_000) sessionStorage.setItem(RELOADED_AT, String(Date.now()))
+    } catch {
+      last = Date.now() // no storage: never loop
+    }
+    if (Date.now() - last > 10_000 && navigator.onLine) {
+      window.location.reload()
+      return new Promise<T>(() => undefined)
+    }
+    throw error
+  }
+}
+
 const lazyDefault = (load: () => Promise<{ default: ComponentType }>) => async () => ({
-  Component: (await load()).default,
+  Component: (await importOrReload(load)).default,
 })
+/** Same for a page exported by name: `lazyNamed(() => import('./x'), 'Page')`. */
+const lazyNamed =
+  <M extends Record<string, unknown>>(load: () => Promise<M>, name: keyof M & string) =>
+  async () => ({ Component: (await importOrReload(load))[name] as ComponentType })
 
 // Development pages exist only with `npm run dev`: in a production build this is an empty
 // array and the bundler drops the pages entirely (/dev/* then shows "page not found").
@@ -48,38 +63,38 @@ export const router = createBrowserRouter([
       // Old addresses: the app opens on the citizen home, without a role choice.
       { path: '/welcome', loader: () => redirect('/') },
       { path: '/citizen', loader: () => redirect('/') },
-      { path: '/map', Component: MapPage },
+      { path: '/map', lazy: lazyNamed(() => import('./pages/citizen/MapPage'), 'MapPage') },
       // Old address of the map (links already shared): same medicine, new page.
       { path: '/citizen-old', loader: ({ request }) => redirect(`/map${new URL(request.url).search}`) },
-      { path: '/m/:medicineId', Component: MedicinePage },
-      { path: '/p/:id', Component: PharmacyPage },
-      { path: '/r', Component: BookingsPage },
-      { path: '/r/:id', Component: TrackingPage },
-      { path: '/account', Component: AccountPage },
-      { path: '/login', Component: Login },
-      { path: '/signup', Component: Signup },
-      { path: '/check-email', Component: CheckEmail },
-      { path: '/forgot-password', Component: ForgotPassword },
-      { path: '/reset-password', Component: ResetPassword },
+      { path: '/m/:medicineId', lazy: lazyNamed(() => import('./pages/citizen/MedicinePage'), 'MedicinePage') },
+      { path: '/p/:id', lazy: lazyNamed(() => import('./pages/citizen/PharmacyPage'), 'PharmacyPage') },
+      { path: '/r', lazy: lazyNamed(() => import('./pages/citizen/BookingsPage'), 'BookingsPage') },
+      { path: '/r/:id', lazy: lazyNamed(() => import('./pages/citizen/TrackingPage'), 'TrackingPage') },
+      { path: '/account', lazy: lazyNamed(() => import('./pages/citizen/AccountPage'), 'AccountPage') },
+      { path: '/login', lazy: lazyNamed(() => import('./pages/auth/Login'), 'Login') },
+      { path: '/signup', lazy: lazyNamed(() => import('./pages/auth/Signup'), 'Signup') },
+      { path: '/check-email', lazy: lazyNamed(() => import('./pages/auth/CheckEmail'), 'CheckEmail') },
+      { path: '/forgot-password', lazy: lazyNamed(() => import('./pages/auth/ForgotPassword'), 'ForgotPassword') },
+      { path: '/reset-password', lazy: lazyNamed(() => import('./pages/auth/ResetPassword'), 'ResetPassword') },
       {
-        Component: RequireAuth,
+        lazy: lazyNamed(() => import('./auth/RequireAuth'), 'RequireAuth'),
         children: [
           {
             // Pharmacist shell (v2.6): membership, navigation, request alerts.
-            Component: ProShell,
+            lazy: lazyNamed(() => import('./pro/ProShell'), 'ProShell'),
             children: [
-              { path: '/pro', Component: ProHome },
-              { path: '/pro/requests', Component: RequestsPage },
-              { path: '/pro/stock', Component: StockPage },
+              { path: '/pro', lazy: lazyNamed(() => import('./pages/pro/ProHome'), 'ProHome') },
+              { path: '/pro/requests', lazy: lazyNamed(() => import('./pages/pro/ProSections'), 'RequestsPage') },
+              { path: '/pro/stock', lazy: lazyNamed(() => import('./pages/pro/ProSections'), 'StockPage') },
               { path: '/pro/stock/import', lazy: lazyDefault(() => import('./pages/pro/ImportPage')) },
               { path: '/pro/stats', lazy: lazyDefault(() => import('./pages/pro/StatsPage')) },
-              { path: '/pro/team', Component: TeamPage },
-              { path: '/pro/attendance', Component: AttendancePage },
-              { path: '/pro/settings', Component: SettingsPage },
-              { path: '/pro/subscription', Component: SubscriptionPage },
-              { path: '/pro/create', Component: CreatePharmacy },
-              { path: '/pro/created', Component: PharmacyCreated },
-              { path: '/pro/join', Component: JoinPharmacy },
+              { path: '/pro/team', lazy: lazyNamed(() => import('./pages/pro/ProSections'), 'TeamPage') },
+              { path: '/pro/attendance', lazy: lazyNamed(() => import('./pages/pro/ProSections'), 'AttendancePage') },
+              { path: '/pro/settings', lazy: lazyNamed(() => import('./pages/pro/ProSections'), 'SettingsPage') },
+              { path: '/pro/subscription', lazy: lazyNamed(() => import('./pages/pro/SubscriptionPage'), 'SubscriptionPage') },
+              { path: '/pro/create', lazy: lazyNamed(() => import('./pages/pro/CreatePharmacy'), 'CreatePharmacy') },
+              { path: '/pro/created', lazy: lazyNamed(() => import('./pages/pro/PharmacyCreated'), 'PharmacyCreated') },
+              { path: '/pro/join', lazy: lazyNamed(() => import('./pages/pro/JoinPharmacy'), 'JoinPharmacy') },
               // Face screens are code-split: they load Human (TensorFlow) only when opened.
               { path: '/pro/face', lazy: lazyDefault(() => import('./pages/pro/FaceEnroll')) },
               { path: '/pro/clock', lazy: lazyDefault(() => import('./pages/pro/ClockPage')) },
