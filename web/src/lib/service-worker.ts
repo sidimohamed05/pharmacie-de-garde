@@ -1,7 +1,7 @@
 import { isNativeApp } from './native'
 
 /**
- * Offline page (public/sw.js). Production site only: in dev it would get in the way of Vite's reloads,
+ * App files kept for use without a connection (public/sw.js, never data). Production site only: in dev it would get in the way of Vite's reloads,
  * and the Android app has its files on the phone (no service worker there).
  */
 export function registerServiceWorker(): void {
