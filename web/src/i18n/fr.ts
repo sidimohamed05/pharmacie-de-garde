@@ -1241,6 +1241,15 @@ const fr: Messages = {
     refusedTitle: 'Page réservée aux superviseurs',
     refused: 'Votre compte n’a pas les droits de superviseur.',
     retry: 'Réessayer',
+    salesPartitions: {
+      title: 'Le registre des ventes a besoin de nouveaux mois',
+      until: 'Les mois prêts s’arrêtent en {month} (encore {left}).',
+      thisMonthMissing: 'Le mois en cours n’est pas prêt dans le registre des ventes.',
+      why: 'Aucune vente ne se perd, mais ajoutez les mois suivants avant pour que le registre reste rapide.',
+      months: { one: '{n} mois', two: '{n} mois', few: '{n} mois', many: '{n} mois', other: '{n} mois' },
+      add: { one: 'Ajouter {n} mois', two: 'Ajouter {n} mois', few: 'Ajouter {n} mois', many: 'Ajouter {n} mois', other: 'Ajouter {n} mois' },
+      added: 'C’est fait : les mois sont prêts jusqu’en {month}.',
+    },
     medicines: {
       title: 'Médicaments des pharmacies',
       subtitle: 'Ajoutés par les pharmacies, absents du répertoire national',

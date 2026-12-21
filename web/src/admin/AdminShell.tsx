@@ -5,6 +5,7 @@ import logoMark from '../assets/logo-mark.svg'
 import { Button } from '../components/Form'
 import { isAdmin, signOut } from '../data'
 import { useI18n } from '../i18n/context'
+import { SalesPartitionsAlert } from './SalesPartitionsAlert'
 
 const item = 'flex h-12 items-center gap-3 rounded-[14px] px-3 text-[15px] focus-visible:outline-2 focus-visible:outline-lime'
 const idle = 'font-medium text-on-navy-muted hover:bg-white/8 hover:text-white'
@@ -101,6 +102,7 @@ export default function AdminShell() {
         <Sidebar />
         <div className="min-w-0 flex-1 pb-12">
           <PhoneTabs />
+          <SalesPartitionsAlert />
           <Outlet />
         </div>
       </div>

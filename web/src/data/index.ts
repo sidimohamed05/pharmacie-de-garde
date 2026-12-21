@@ -49,3 +49,4 @@ export * from './stats'
 export * from './subscriptions'
 // Supervisor side.
 export * from './registry'
+export * from './salesPartitions'

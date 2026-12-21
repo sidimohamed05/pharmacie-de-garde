@@ -1241,6 +1241,15 @@ const en: Messages = {
     refusedTitle: 'Supervisors only',
     refused: 'Your account does not have supervisor rights.',
     retry: 'Try again',
+    salesPartitions: {
+      title: 'The sales record needs new months',
+      until: 'The months ready end in {month} ({left} left).',
+      thisMonthMissing: 'This month is not ready in the sales record.',
+      why: 'No sale is lost, but add the next months before then so the record stays fast.',
+      months: { one: '{n} month', two: '{n} months', few: '{n} months', many: '{n} months', other: '{n} months' },
+      add: { one: 'Add {n} month', two: 'Add {n} months', few: 'Add {n} months', many: 'Add {n} months', other: 'Add {n} months' },
+      added: 'Done: the months are ready until {month}.',
+    },
     medicines: {
       title: 'Pharmacy medicines',
       subtitle: 'Added by pharmacies, not in the national registry',
