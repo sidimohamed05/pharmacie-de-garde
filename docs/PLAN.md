@@ -170,6 +170,7 @@ Demandé par l'utilisateur le 2026-12-20, **à ne pas exécuter maintenant** :
 - i18n sans bibliothèque : `useI18n()` → `t.section.key`, dictionnaires typés (une clé manquante en fr/en casse le build).
 - Supabase : `src/lib/supabase.ts` refuse une clé secrète ou `service_role`. Test de connexion sans table : `GET /auth/v1/settings` (200 = URL + clé OK, 401 = mauvaise clé).
 - Vercel : les variables `VITE_*` sont injectées au build → **Redeploy** après tout changement. `vercel.json` réécrit toutes les routes vers `index.html` (les fichiers statiques sont servis d'abord).
+- **`.vercelignore` (dans `web/`)** : ancrer chaque règle avec `/` (`/android`, `/assets`). Une règle nue (`assets`) supprime aussi `src/assets` → logo introuvable, tous les builds Vercel en échec de `4583828` à `61e9370` (corrigé `168addf`, 2026-12-21).
 - MCP Supabase : `.mcp.json` (portée projet, `project_ref=rrvszizvxxmqemrpjgid`, `features=database,docs,debugging,development,functions`, sans `read_only` pour pouvoir appliquer les migrations), authentification OAuth, aucun secret dans le dépôt. Chaque appel d'outil reste soumis à l'approbation de l'utilisateur.
 - **Pharmacies (002)** :
   - `quartier` = une des 9 moughataas (clé stable : `tevragh_zeina`, `ksar`, `teyarett`, `dar_naim`, `toujounine`, `sebkha`, `el_mina`, `arafat`, `riyad`), libellés dans les traductions.
