@@ -2,4 +2,6 @@
 <resources>
     <!-- Dawaï navy (design/): splash, status bar, behind the system bars. -->
     <color name="dawai_navy">#0B2E59</color>
+    <!-- Splash: white, like the icon (the navy parts of the logo stay visible). -->
+    <color name="splash_background">#FFFFFF</color>
 </resources>

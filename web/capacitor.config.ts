@@ -14,7 +14,7 @@ const config: CapacitorConfig = {
     SplashScreen: {
       launchShowDuration: 3000, // at most; hidden as soon as the app has drawn (main.tsx)
       launchAutoHide: true,
-      backgroundColor: '#0B2E59',
+      backgroundColor: '#FFFFFF',
       showSpinner: false,
       androidScaleType: 'CENTER_INSIDE',
     },

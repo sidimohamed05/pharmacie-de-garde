@@ -6,9 +6,10 @@ No Android Studio and no Android SDK on the laptop: **GitHub Actions** builds th
 (Actions → *Android APK* → *Run workflow*).
 
 - appId `mr.dawai.app`, name « دوائي », minSdk 26 (Android 8), target/compile SDK 37, Java 21, Node ≥ 24.
-- Icons and splash: `web/assets/*.png` (logo of `design/` in a white tile on navy `#0B2E59`) →
-  `npx @capacitor/assets@4.0.0 generate --android --iconBackgroundColor '#0B2E59' --splashBackgroundColor '#0B2E59'`
-  (run from `web/`, writes into `android/app/src/main/res`).
+- Icons and splash: same as the PWA icon (white background, logo ≈ 52 % of the height), drawn from
+  `design/logo-mark.svg` at the exact size of each density by `web/scripts/android-icons.mjs`
+  (adaptive foreground + monochrome for Android 13+, Android 12+ splash icon 288 dp on white, older
+  splash images). Previews: `design/android-preview/`. Never `@capacitor/assets` again (it shrinks the logo).
 - Plugins: app (back button), status-bar, splash-screen, geolocation. Code: `web/src/lib/native.ts`,
   `native-app.ts`, `location.ts`. In the app: no service worker, no install card; email and shared
   links point to the site (`VITE_PUBLIC_SITE_URL`, default https://dawai-mr.vercel.app).
