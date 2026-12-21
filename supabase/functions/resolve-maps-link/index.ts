@@ -1,5 +1,8 @@
 // resolve-maps-link: short Google Maps link (share button) -> { lat, lng }.
-// Called by a signed-in pharmacist through supabase.functions.invoke (verify_jwt = true).
+// Called by a signed-in pharmacist through supabase.functions.invoke.
+// The caller is checked HERE, by Supabase Auth itself (GET /auth/v1/user with the request's token):
+// works with the legacy HS256 secret and with the new ECC (P-256) signing keys alike, so the
+// platform option « Verify JWT with legacy secret » can be off (it refuses ECC-signed tokens).
 // Long links are read in the browser with the same code (resolve.ts); this only adds what a browser
 // cannot do: follow the goo.gl redirect (CORS).
 import { expandUrl, extractCoordinates, isAllowedUrl } from './resolve.ts'
@@ -14,18 +17,30 @@ function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: { ...CORS, 'Content-Type': 'application/json' } })
 }
 
+export type Env = { supabaseUrl?: string; anonKey?: string }
+
 /**
- * Claims of the caller's JWT. The platform (verify_jwt = true) has already checked its signature;
- * a request carrying only the publishable key arrives with role "anon".
+ * The signed-in, non-anonymous account behind the request, or null. Asks Supabase Auth, which checks
+ * the signature (any key), the expiry and that the account still exists. The publishable key alone,
+ * an anonymous citizen, a forged or expired token: null.
  */
-function caller(req: Request): { role?: string; sub?: string; is_anonymous?: boolean } {
-  const token = req.headers.get('authorization')?.replace(/^Bearer\s+/i, '')
-  const payload = token?.split('.')[1]
-  if (!payload) return {}
+async function signedInUser(req: Request, env: Env, fetchImpl: typeof fetch): Promise<string | null> {
+  const token = req.headers.get('authorization')?.replace(/^Bearer\s+/i, '').trim()
+  // A token of a user has 3 parts; sb_publishable_… keys have none.
+  if (!token || token.split('.').length !== 3 || !env.supabaseUrl) return null
+  const apikey = req.headers.get('apikey') ?? env.anonKey
+  if (!apikey) return null
   try {
-    return JSON.parse(atob(payload.replace(/-/g, '+').replace(/_/g, '/')))
+    const res = await fetchImpl(`${env.supabaseUrl}/auth/v1/user`, { headers: { authorization: `Bearer ${token}`, apikey } })
+    if (!res.ok) {
+      await res.body?.cancel()
+      return null
+    }
+    const user = (await res.json()) as { id?: string; is_anonymous?: boolean; role?: string }
+    if (!user.id || user.is_anonymous || (user.role && user.role !== 'authenticated')) return null
+    return user.id
   } catch {
-    return {}
+    return null
   }
 }
 
@@ -48,13 +63,13 @@ function tooMany(user: string): boolean {
   return false
 }
 
-export async function handle(req: Request, fetchImpl: typeof fetch = fetch): Promise<Response> {
+export async function handle(req: Request, env: Env, fetchImpl: typeof fetch = fetch): Promise<Response> {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS })
   if (req.method !== 'POST') return json({ error: 'method_not_allowed' }, 405)
   // Signed-in pharmacists only (not anonymous citizens): not an open URL resolver.
-  const who = caller(req)
-  if (who.role !== 'authenticated' || who.is_anonymous || !who.sub) return json({ error: 'sign_in_required' }, 401)
-  if (tooMany(who.sub)) return json({ error: 'too_many_requests' }, 429)
+  const userId = await signedInUser(req, env, fetchImpl)
+  if (!userId) return json({ error: 'sign_in_required' }, 401)
+  if (tooMany(userId)) return json({ error: 'too_many_requests' }, 429)
 
   let url: unknown
   try {
@@ -77,6 +92,11 @@ export async function handle(req: Request, fetchImpl: typeof fetch = fetch): Pro
   }
 }
 
-// Deno (Supabase): serve. Under Node (local tests) the handler is imported, not served.
-const deno = (globalThis as { Deno?: { serve: (h: (req: Request) => Promise<Response>) => void } }).Deno
-if (deno) deno.serve((req) => handle(req))
+// Deno (Supabase): serve. SUPABASE_URL and SUPABASE_ANON_KEY are given to every function by the platform.
+// Under Node (local tests) the handler is imported, not served.
+type DenoLike = { serve: (h: (req: Request) => Promise<Response>) => void; env: { get: (name: string) => string | undefined } }
+const deno = (globalThis as { Deno?: DenoLike }).Deno
+if (deno) {
+  const env: Env = { supabaseUrl: deno.env.get('SUPABASE_URL'), anonKey: deno.env.get('SUPABASE_ANON_KEY') }
+  deno.serve((req) => handle(req, env))
+}
