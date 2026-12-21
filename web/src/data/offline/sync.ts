@@ -3,6 +3,7 @@ import { getPharmacies, getPharmacyStatuses } from '../pharmacies'
 import { saveAllHours, type SavedHours } from './cache'
 import { syncCatalog } from './catalog'
 import { isOffline } from './network'
+import { flushOutbox } from './outbox'
 
 /*
  * Silent background update of the local copy, each time a connection is there: at start, when the
@@ -45,9 +46,17 @@ export function startOfflineSync(): void {
   const maybeSync = (force: boolean) => {
     if (force || Date.now() - lastRun >= MIN_GAP_MS) void syncOfflineData()
   }
-  window.setTimeout(() => maybeSync(true), START_DELAY_MS)
-  window.addEventListener('online', () => maybeSync(true))
+  window.setTimeout(() => {
+    maybeSync(true)
+    void flushOutbox() // reservations saved without a connection
+  }, START_DELAY_MS)
+  window.addEventListener('online', () => {
+    void flushOutbox()
+    maybeSync(true)
+  })
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') maybeSync(false)
+    if (document.visibilityState !== 'visible') return
+    maybeSync(false)
+    void flushOutbox()
   })
 }

@@ -37,7 +37,7 @@ export {
   subscribeReservation,
 } from './reservations'
 // Offline copy of public citizen data (028).
-export { getOfflineSavedAt, isOffline, isUsingSavedData, startOfflineSync, subscribeUsingSavedData, syncOfflineData } from './offline'
+export * from './offline'
 // Pharmacist side.
 export * from './auth'
 export * from './pharmacy'

@@ -1,6 +1,9 @@
+import { useEffect, useRef } from 'react'
 import { CalendarCheck, Check, ChevronLeft, ChevronRight, CircleX, Clock, LoaderCircle, Search, type LucideIcon } from 'lucide-react'
 import { Link } from 'react-router'
 import { MinutesLeft } from '../../citizen/reserve/MinutesLeft'
+import { PendingReservations } from '../../citizen/reserve/PendingReservations'
+import { usePendingReservations } from '../../hooks/usePendingReservations'
 import { Ltr, TimeOfDay } from '../../components/Numbers'
 import { Plural } from '../../components/Template'
 import { Card } from '../../components/ui/Card'
@@ -8,6 +11,7 @@ import { IconButton } from '../../components/ui/IconButton'
 import { getMyReservations, isActiveReservation, reservationStatusAt, subscribeMyReservations, type Reservation, type ReservationStatus } from '../../data'
 import { useLiveQuery } from '../../hooks/useLiveQuery'
 import { useNow } from '../../hooks/useNow'
+import { useOnline } from '../../hooks/useOnline'
 import { useBack } from '../../hooks/useBack'
 import { useI18n } from '../../i18n/context'
 
@@ -73,6 +77,17 @@ export function BookingsPage() {
   const goBack = useBack('/')
   const list = useLiveQuery('mine', getMyReservations, subscribeMyReservations)
   const rows = list.state === 'ok' ? list.data : null
+  const online = useOnline()
+  const pending = usePendingReservations()
+  // A request of the queue was sent (it left the queue): read the list again to show it.
+  const pendingCount = useRef<number | null>(null)
+  const { reload } = list
+  useEffect(() => {
+    if (pending === null) return
+    if (pendingCount.current !== null && pending.length < pendingCount.current) void reload()
+    pendingCount.current = pending.length
+  }, [pending, reload])
+  const hasPending = (pending?.length ?? 0) > 0
   const active = rows?.filter((r) => isActiveReservation(reservationStatusAt(r, now))) ?? []
   const past = rows?.filter((r) => !isActiveReservation(reservationStatusAt(r, now))) ?? []
 
@@ -90,9 +105,16 @@ export function BookingsPage() {
             {t.common.loading}
           </p>
         )}
-        {list.state === 'error' && <p className="mt-6 rounded-card bg-white p-4 text-sm font-medium text-danger">{t.bookings.loadError}</p>}
+        <PendingReservations list={pending ?? []} />
 
-        {rows && rows.length === 0 && (
+        {list.state === 'error' &&
+          (online ? (
+            <p className="mt-6 rounded-card bg-white p-4 text-sm font-medium text-danger">{t.bookings.loadError}</p>
+          ) : (
+            <p className="mt-6 rounded-card bg-white p-4 text-sm font-medium">{t.offline.bookingsOffline}</p>
+          ))}
+
+        {rows && rows.length === 0 && !hasPending && (
           <Card className="mt-6 flex flex-col items-center gap-3 px-6 py-8 text-center">
             <span className="flex size-16 items-center justify-center rounded-[20px] bg-mist text-navy">
               <CalendarCheck size={30} aria-hidden="true" />

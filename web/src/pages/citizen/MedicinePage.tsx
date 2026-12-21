@@ -98,12 +98,12 @@ function PharmacyResult({
             {t.offline.call}
           </a>
         )}
-        {medicine && !p.is_demo && !offline && (
+        {medicine && !p.is_demo && (
           <ReserveButton
-            className="ms-auto"
+            className={offline && p.phone ? '' : 'ms-auto'}
             medicine={medicine.name}
             pharmacy={p.name}
-            onClick={() => onReserve({ pharmacy: { id: p.id, name: p.name }, medicine })}
+            onClick={() => onReserve({ pharmacy: { id: p.id, name: p.name, phone: p.phone }, medicine })}
           />
         )}
       </div>

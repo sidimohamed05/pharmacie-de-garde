@@ -3,6 +3,18 @@ import { pharmaciesSavedAt } from './cache'
 import { catalogSavedAt } from './catalog'
 
 export { startOfflineSync, syncOfflineData } from './sync'
+export {
+  confirmPendingReservation,
+  discardPendingReservation,
+  flushOutbox,
+  getPendingReservations,
+  needsConfirmation,
+  PENDING_CONFIRM_AFTER_MS,
+  reserveOrQueue,
+  sentReservation,
+  subscribeOutbox,
+  type PendingReservation,
+} from './outbox'
 export { isOffline, isUsingSavedData, subscribeUsingSavedData } from './network'
 
 /** When the local copy was last updated (ms), per part; null = never saved on this phone. */

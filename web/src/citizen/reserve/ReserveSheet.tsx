@@ -1,13 +1,15 @@
 import { useId, useState, type FormEvent } from 'react'
-import { CalendarCheck, CircleAlert, Minus, Plus } from 'lucide-react'
+import { CalendarCheck, CircleAlert, Minus, Phone as PhoneIcon, Plus, WifiOff } from 'lucide-react'
 import { useNavigate } from 'react-router'
 import { PhoneField } from '../../components/Form'
 import { Num } from '../../components/Numbers'
 import { Template } from '../../components/Template'
 import { BottomSheet } from '../../components/ui/BottomSheet'
-import { Button } from '../../components/ui/Button'
+import { Button, ButtonLink } from '../../components/ui/Button'
 import { IconButton } from '../../components/ui/IconButton'
-import { createReservation, RESERVATION_ANSWER_MINUTES, RESERVATION_HOLD_MINUTES, RESERVATION_MAX_QUANTITY } from '../../data'
+import { RESERVATION_ANSWER_MINUTES, RESERVATION_HOLD_MINUTES, RESERVATION_MAX_QUANTITY, reserveOrQueue } from '../../data'
+import { useOnline } from '../../hooks/useOnline'
+import { telUrl } from '../../lib/links'
 import { useI18n } from '../../i18n/context'
 import { reservationErrorMessage } from '../../lib/reservationErrors'
 import { isMrPhone, localDigits, toE164 } from '../../lib/phone'
@@ -18,7 +20,8 @@ const NAME_KEY = 'dawai.reserve.name'
 const PHONE_KEY = 'dawai.reserve.phone'
 
 export type ReserveTarget = {
-  pharmacy: { id: string; name: string }
+  /** phone: for « if it's urgent, call » when there is no connection. */
+  pharmacy: { id: string; name: string; phone?: string | null }
   medicine: { id: string; name: string; form: string | null }
 }
 
@@ -35,23 +38,21 @@ function ReserveForm({ target }: { target: ReserveTarget }) {
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const online = useOnline()
 
   const submit = async (event: FormEvent) => {
     event.preventDefault()
     setBusy(true)
     setError(null)
     try {
-      const created = await createReservation({
-        pharmacyId: target.pharmacy.id,
-        medicineId: target.medicine.id,
-        quantity,
-        name: name.trim(),
-        phone: toE164(phone),
-        note,
-      })
+      // Without a connection (or if it drops while sending): saved on the phone, sent once later.
+      const result = await reserveOrQueue(
+        { pharmacyId: target.pharmacy.id, medicineId: target.medicine.id, quantity, name: name.trim(), phone: toE164(phone), note },
+        { pharmacy: { id: target.pharmacy.id, name: target.pharmacy.name, phone: target.pharmacy.phone ?? null }, medicine: target.medicine },
+      )
       writeStorage(NAME_KEY, name.trim())
       writeStorage(PHONE_KEY, phone)
-      navigate(`/r/${created.id}`)
+      navigate(result.queued ? '/r' : `/r/${result.id}`)
     } catch (e) {
       setError(reservationErrorMessage(e, t))
       setBusy(false)
@@ -133,6 +134,21 @@ function ReserveForm({ target }: { target: ReserveTarget }) {
 
       <p className="text-xs text-slate">{t.reserve.noPhoto}</p>
 
+      {!online && (
+        <div role="status" className="flex flex-col gap-2.5 rounded-2xl bg-warn-soft p-3.5 text-sm text-warn-ink">
+          <p className="flex items-start gap-2 font-medium">
+            <WifiOff size={18} aria-hidden="true" className="mt-px shrink-0" />
+            {t.offline.reserveOfflineNote}
+          </p>
+          <p className="font-semibold">{t.offline.urgent}</p>
+          {target.pharmacy.phone && (
+            <ButtonLink variant="dark" icon={PhoneIcon} href={telUrl(target.pharmacy.phone)} fullWidth>
+              {t.offline.callName.replace('{name}', target.pharmacy.name)}
+            </ButtonLink>
+          )}
+        </div>
+      )}
+
       {error && (
         <p role="alert" className="flex items-start gap-2 rounded-control bg-danger-soft p-3 text-sm font-medium text-danger">
           <CircleAlert size={18} aria-hidden="true" className="mt-px shrink-0" />
@@ -141,7 +157,7 @@ function ReserveForm({ target }: { target: ReserveTarget }) {
       )}
 
       <Button type="submit" size="lg" fullWidth icon={CalendarCheck} loading={busy} disabled={!isMrPhone(phone) || name.trim().length < 2}>
-        {busy ? t.reserve.sending : t.reserve.submit}
+        {busy ? t.reserve.sending : online ? t.reserve.submit : t.offline.saveForLater}
       </Button>
     </form>
   )

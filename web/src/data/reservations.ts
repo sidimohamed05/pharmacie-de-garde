@@ -123,8 +123,12 @@ async function ensureSession(): Promise<string> {
 
 // ---------------------------------------------------------------------------- citizen
 
-/** Sends a reservation request to an open pharmacy. Returns its id and code (DW-XXXX). */
-export async function createReservation(input: NewReservation): Promise<{ id: string; code: string }> {
+/**
+ * Sends a reservation request to an open pharmacy. Returns its id and code (DW-XXXX).
+ * `clientKey` (028): the same key sent again returns the first reservation instead of a new one
+ * (requests saved without a connection, see offline/outbox.ts).
+ */
+export async function createReservation(input: NewReservation, clientKey?: string): Promise<{ id: string; code: string }> {
   await ensureSession()
   const { data, error } = await client().rpc('create_reservation', {
     p_pharmacy_id: input.pharmacyId,
@@ -133,9 +137,11 @@ export async function createReservation(input: NewReservation): Promise<{ id: st
     p_name: input.name,
     p_phone: input.phone,
     p_note: input.note?.trim() ? input.note.trim() : null,
+    ...(clientKey ? { p_client_key: clientKey } : {}),
   })
   if (error) failRpc('createReservation', error, RESERVATION_ERROR_CODES)
-  return data as { id: string; code: string }
+  const { id, code } = data as { id: string; code: string }
+  return { id, code }
 }
 
 /** The citizen cancels their own reservation (pending, or accepted and not expired). */

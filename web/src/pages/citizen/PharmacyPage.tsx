@@ -111,7 +111,7 @@ function MedicineLookup({
             <ReserveButton
               medicine={wanted.name}
               pharmacy={pharmacy.name}
-              onClick={() => onReserve({ pharmacy: { id: pharmacy.id, name: pharmacy.name }, medicine: wanted })}
+              onClick={() => onReserve({ pharmacy: { id: pharmacy.id, name: pharmacy.name, phone: pharmacy.phone }, medicine: wanted })}
             />
           )}
         </div>
