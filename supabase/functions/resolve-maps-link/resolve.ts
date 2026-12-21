@@ -1,18 +1,40 @@
-// Pure logic for resolve-maps-link (no Deno APIs: also runs under Node for local tests).
+// Pure logic for resolve-maps-link (no Deno APIs). Shared: the web app imports this same file to read
+// long links in the browser (web/src/lib/mapsLink.ts); tests: resolve.test.ts (node --test).
 
 export type Coordinates = { lat: number; lng: number; source: 'pin' | 'plus_code' | 'viewport' | 'query' }
 
-// Only Google Maps hosts are ever fetched (no open proxy / SSRF).
-const ALLOWED_HOST = /^(maps\.app\.goo\.gl|goo\.gl|(www\.|maps\.)?google\.[a-z]{2,3}(\.[a-z]{2})?)$/i
-const MAX_REDIRECTS = 5
+// Strict allowlist (never an open proxy / SSRF): https only, and only
+//   maps.app.goo.gl/…            (share button)
+//   goo.gl/maps/…                (older short links)
+//   [www.]google.<tld>/maps…     and maps.google.<tld>/…
+// Only the goo.gl ones are ever fetched; a google.* link is read as it is.
+const GOOGLE = /^(www\.)?google\.[a-z]{2,3}(\.[a-z]{2})?$/i
+const MAPS_GOOGLE = /^maps\.google\.[a-z]{2,3}(\.[a-z]{2})?$/i
+export const MAX_REDIRECTS = 5
 
 // Short plus codes ("4259+FWC") are relative to a locality: Dawaï works in Nouakchott.
 const NOUAKCHOTT = { lat: 18.0858, lng: -15.9785 }
 
 export function isAllowedUrl(raw: string): boolean {
+  let url: URL
   try {
-    const url = new URL(raw)
-    return url.protocol === 'https:' && ALLOWED_HOST.test(url.hostname)
+    url = new URL(raw)
+  } catch {
+    return false
+  }
+  if (url.protocol !== 'https:' || url.username || url.password || url.port) return false
+  const host = url.hostname.toLowerCase()
+  if (host === 'maps.app.goo.gl') return url.pathname.length > 1
+  if (host === 'goo.gl') return /^\/maps\/./.test(url.pathname)
+  if (MAPS_GOOGLE.test(host)) return true
+  if (GOOGLE.test(host)) return url.pathname === '/maps' || url.pathname.startsWith('/maps/')
+  return false
+}
+
+/** A short link that only the server can open (redirect, blocked by CORS in a browser). */
+export function isShortLink(raw: string): boolean {
+  try {
+    return isAllowedUrl(raw) && /(^|\.)goo\.gl$/i.test(new URL(raw).hostname)
   } catch {
     return false
   }
@@ -145,11 +167,16 @@ export function extractCoordinates(rawUrl: string): Coordinates | null {
   const query = text.match(new RegExp(`[?&](?:q|query|ll|destination|center)=(?:loc:)?${NUM},\\s*${NUM}`))
   if (query && valid(+query[1], +query[2])) return { lat: +query[1], lng: +query[2], source: 'query' }
 
-  // 4. Map viewport: /@18.08,-15.97,17z (centre of the map, less precise than a pin)
+  // 4. Coordinates as the searched place (what the share button gives since 2026):
+  //    /maps/search/18.053518,+-15.931543/…  or  /maps/place/18.05,-15.93/…
+  const searched = path.match(new RegExp(`/(?:search|place)/${NUM},[\\s+]*${NUM}(?:/|$)`))
+  if (searched && valid(+searched[1], +searched[2])) return { lat: +searched[1], lng: +searched[2], source: 'query' }
+
+  // 5. Map viewport: /@18.08,-15.97,17z (centre of the map, less precise than a pin)
   const at = text.match(new RegExp(`@${NUM},${NUM}`))
   if (at && valid(+at[1], +at[2])) return { lat: +at[1], lng: +at[2], source: 'viewport' }
 
-  // 5. Bare "lat,lng" pasted by hand.
+  // 6. Bare "lat,lng" pasted by hand.
   const bare = text.trim().match(new RegExp(`^${NUM},\\s*${NUM}$`))
   if (bare && valid(+bare[1], +bare[2])) return { lat: +bare[1], lng: +bare[2], source: 'query' }
 

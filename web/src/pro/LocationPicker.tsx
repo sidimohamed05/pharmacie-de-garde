@@ -10,7 +10,8 @@ import { pinIcon } from '../components/map/pins'
 import { Distance } from '../components/Numbers'
 import { Template } from '../components/Template'
 import { useI18n } from '../i18n/context'
-import { resolveMapsLink } from '../data'
+import { DataError, resolveMapsLink } from '../data'
+import { extractCoordinates, isAllowedUrl, isShortLink } from '../lib/mapsLink'
 import { canLocate, currentPosition } from '../lib/location'
 import { proErrorMessage } from './errors'
 
@@ -108,12 +109,21 @@ export function LocationPicker({
   }
 
   const resolve = async () => {
-    setBusy(true)
+    const link = url.trim()
     setLinkError(null)
     setCandidate(null)
+    // A long link (or a pasted "lat, lng") is read here, at once; only a short link goes to the server.
+    if (!isShortLink(link)) {
+      const isUrl = /^https?:/i.test(link)
+      const point = !isUrl || isAllowedUrl(link) ? extractCoordinates(link) : null
+      if (point) setCandidate({ lat: point.lat, lng: point.lng, accuracy: null, mapsUrl: isUrl ? link : '' })
+      else setLinkError(proErrorMessage(new DataError('rejected', null, isUrl && !isAllowedUrl(link) ? 'not_google_maps' : 'no_coordinates'), t))
+      return
+    }
+    setBusy(true)
     try {
-      const point = await resolveMapsLink(url.trim())
-      setCandidate({ lat: point.lat, lng: point.lng, accuracy: null, mapsUrl: url.trim() })
+      const point = await resolveMapsLink(link)
+      setCandidate({ lat: point.lat, lng: point.lng, accuracy: null, mapsUrl: link })
     } catch (error) {
       // The function answers { error: 'no_coordinates' | ... } → translated key.
       setLinkError(proErrorMessage(error, t))
@@ -225,7 +235,16 @@ export function LocationPicker({
             <MapPin size={18} aria-hidden="true" />
             {t.pro.checkLocation}
           </Button>
-          {linkError && <Alert kind="error">{linkError}</Alert>}
+          {linkError && (
+            <>
+              <Alert kind="error">{linkError}</Alert>
+              {/* Whatever went wrong, the pin always works. */}
+              <Button type="button" variant="secondary" onClick={() => start('pin')}>
+                <MapPin size={18} aria-hidden="true" />
+                {tl.placePinInstead}
+              </Button>
+            </>
+          )}
         </div>
       )}
 
