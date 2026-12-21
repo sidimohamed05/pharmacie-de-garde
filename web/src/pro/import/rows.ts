@@ -1,6 +1,6 @@
 import { normalizeBarcode } from '../../sell/scan'
 import { cip7to13, isCipTitle, signatureOf, type Analysis } from './analyze'
-import { isGtin, latinDigits, normalize, parseQuantity, plainNumber } from './text'
+import { isGtin, latinDigits, normalize, parsePriceCell, parseQuantity, plainNumber } from './text'
 import type { Role, Table } from './types'
 
 export type RowWarning = 'barcodeIgnored' | 'negative'
@@ -15,6 +15,8 @@ export type FileRow = {
   barcode: string
   /** Null when the cell is empty or not a quantity. */
   quantity: number | null
+  /** Sale price (MRU) from the file; null when there is no price column or the cell is not a price. */
+  price: number | null
   /** What was in the file. */
   quantityText: string
   barcodeText: string
@@ -64,6 +66,7 @@ export function toFileRows(table: Table, { headerRow, start, columns }: Analysis
       form: dosage && !normalize(form).includes(normalize(dosage)) ? `${form} ${dosage}`.trim() : form,
       barcode,
       quantity: quantity?.value ?? null,
+      price: parsePriceCell(get('price')),
       quantityText,
       barcodeText,
       warnings,

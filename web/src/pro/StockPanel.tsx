@@ -1,11 +1,11 @@
-import { CircleX, FileUp, Minus, PackagePlus, Plus, ScanBarcode, Search, Trash2, TriangleAlert } from 'lucide-react'
+import { CircleX, FileUp, Minus, PackagePlus, Pencil, Plus, ScanBarcode, Search, Tag as TagIcon, Trash2, TriangleAlert } from 'lucide-react'
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
 import { Alert, Button, TextField } from '../components/Form'
 import { BottomSheet } from '../components/ui/BottomSheet'
 import { NotInRegistryBadge } from '../components/ui/NotInRegistryBadge'
 import { BarcodeInput } from './BarcodeInput'
-import { Ltr, Num } from '../components/Numbers'
+import { Ltr, Num, Price } from '../components/Numbers'
 import { Plural } from '../components/Template'
 import { useI18n } from '../i18n/context'
 import { matchesQuery } from '../lib/search'
@@ -17,6 +17,7 @@ import {
   getStock,
   linkBarcode,
   removeFromStock,
+  setSalePrice,
   setStock as setStockQuantity,
   subscribeStock,
   type CatalogMedicine,
@@ -26,13 +27,15 @@ import {
 import { settle } from '../lib/settle'
 import { proErrorMessage } from './errors'
 import { LOW_STOCK_THRESHOLD } from './stockLevels'
+import { parsePrice, priceText } from './price'
+import { PriceField } from './PriceField'
 
 /** At or below this quantity a medicine is shown as "low". */
 export { LOW_STOCK_THRESHOLD } from './stockLevels'
 const MAX_QUANTITY = 100000
 
 type Medicine = CatalogMedicine
-export type StockFilter = 'all' | 'low' | 'out'
+export type StockFilter = 'all' | 'low' | 'out' | 'noprice'
 type Filter = StockFilter
 
 // Errors are logged by the data layer; the list stays as it was (empty on first load).
@@ -164,11 +167,13 @@ function ChosenMedicineForm({
   onBack,
 }: {
   medicine: Medicine
-  onAdd: (input: { quantity: number; barcode: string }) => Promise<AddResult>
+  onAdd: (input: { quantity: number; barcode: string; price: number }) => Promise<AddResult>
   onBack: () => void
 }) {
   const { t } = useI18n()
   const [quantity, setQuantity] = useState('')
+  // Pre-filled with the official price of the national registry; the pharmacy may change it.
+  const [price, setPrice] = useState(priceText(medicine.official_price))
   const [barcode, setBarcode] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -176,9 +181,10 @@ function ChosenMedicineForm({
   const submit = async (event: FormEvent) => {
     event.preventDefault()
     const n = parseQuantity(quantity)
-    if (n === null) return
+    const p = parsePrice(price)
+    if (n === null || p === null) return
     setBusy(true)
-    setError(await onAdd({ quantity: n, barcode: barcode.trim() }))
+    setError(await onAdd({ quantity: n, barcode: barcode.trim(), price: p }))
     setBusy(false)
   }
 
@@ -199,11 +205,12 @@ function ChosenMedicineForm({
         value={quantity}
         onChange={(e) => setQuantity(e.target.value.replace(/\D/g, '').slice(0, 6))}
       />
+      <PriceField value={price} onChange={setPrice} official={medicine.official_price} />
       {!medicine.barcode && (
         <BarcodeInput value={barcode} onChange={setBarcode} hint={t.pro.stock.barcodeHint} />
       )}
       {error && <Alert kind="error">{error}</Alert>}
-      <Button type="submit" loading={busy} loadingLabel={t.pro.adding} disabled={parseQuantity(quantity) === null}>
+      <Button type="submit" loading={busy} loadingLabel={t.pro.adding} disabled={parseQuantity(quantity) === null || parsePrice(price) === null}>
         <PackagePlus size={18} aria-hidden="true" />
         {t.pro.stock.addToStock}
       </Button>
@@ -281,6 +288,79 @@ function BarcodeSheet({
   )
 }
 
+/** Owner: the sale price of a medicine in stock (027). Pre-filled with its price, else the official one. */
+function PriceSheet({
+  item,
+  onClose,
+  onSave,
+}: {
+  item: StockItem | null
+  onClose: () => void
+  onSave: (medicineId: string, price: number) => Promise<AddResult>
+}) {
+  const { t } = useI18n()
+  return (
+    <BottomSheet open={item !== null} onClose={onClose} title={item ? t.pro.stock.priceTitle.replace('{name}', item.medicine.name) : ''}>
+      {item && <PriceForm key={item.medicine_id} item={item} onSave={onSave} onDone={onClose} />}
+    </BottomSheet>
+  )
+}
+
+function PriceForm({ item, onSave, onDone }: { item: StockItem; onSave: (medicineId: string, price: number) => Promise<AddResult>; onDone: () => void }) {
+  const { t } = useI18n()
+  const [price, setPrice] = useState(priceText(item.sale_price ?? item.medicine.official_price))
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const submit = async (event: FormEvent) => {
+    event.preventDefault()
+    const p = parsePrice(price)
+    if (p === null) return
+    setBusy(true)
+    const failed = await onSave(item.medicine_id, p)
+    setBusy(false)
+    if (failed === null) onDone()
+    else setError(failed)
+  }
+  return (
+    <form onSubmit={submit} className="flex flex-col gap-3">
+      <PriceField value={price} onChange={setPrice} official={item.medicine.official_price} autoFocus />
+      {error && <Alert kind="error">{error}</Alert>}
+      <Button type="submit" loading={busy} loadingLabel={t.presence.saving} disabled={parsePrice(price) === null}>
+        <TagIcon size={18} aria-hidden="true" />
+        {t.pro.stock.priceSave}
+      </Button>
+    </form>
+  )
+}
+
+/** Sale price on a stock row: the price, or « no price » (word + icon). The owner taps it to change it. */
+function PriceLabel({ item, onEdit }: { item: StockItem; onEdit?: () => void }) {
+  const { t } = useI18n()
+  const body =
+    item.sale_price === null ? (
+      <span className="inline-flex items-center gap-1 font-semibold text-warn-ink">
+        <TriangleAlert size={14} aria-hidden="true" />
+        {t.pro.stock.noPrice}
+      </span>
+    ) : (
+      <span className="text-navy">
+        <Price value={item.sale_price} />
+      </span>
+    )
+  if (!onEdit) return <span className="text-xs">{body}</span>
+  return (
+    <button
+      type="button"
+      onClick={onEdit}
+      aria-label={`${t.pro.stock.priceAction} — ${item.medicine.name}`}
+      className="-my-1 inline-flex min-h-8 items-center gap-1.5 rounded-control px-1 text-xs hover:bg-teal-soft focus-visible:outline-2 focus-visible:outline-teal"
+    >
+      {body}
+      <Pencil size={12} aria-hidden="true" className="text-slate" />
+    </button>
+  )
+}
+
 type AddStep = { kind: 'search' } | { kind: 'chosen'; medicine: Medicine } | { kind: 'new' }
 
 /**
@@ -300,7 +380,7 @@ function AddMedicineSheet({
   onClose: () => void
   catalog: Medicine[]
   stockIds: Set<string>
-  onAdd: (medicineId: string, input: { quantity: number; barcode: string }) => Promise<AddResult>
+  onAdd: (medicineId: string, input: { quantity: number; barcode: string; price: number }) => Promise<AddResult>
   onCreate: (input: NewMedicineInput) => Promise<AddResult>
   findSimilar: (name: string, form: string) => Promise<SimilarMedicine[]>
 }) {
@@ -387,7 +467,7 @@ function AddMedicineSheet({
   )
 }
 
-type NewMedicineInput = { name: string; dci: string; form: string; barcode: string; quantity: number }
+type NewMedicineInput = { name: string; dci: string; form: string; barcode: string; quantity: number; price: number }
 
 /** « Did you mean…? »: close medicines, before a new one is created. */
 function SimilarList({
@@ -469,19 +549,21 @@ function NewMedicineForm({
   const [form, setForm] = useState('')
   const [barcode, setBarcode] = useState('')
   const [quantity, setQuantity] = useState('')
+  const [price, setPrice] = useState('')
   const [busy, setBusy] = useState(false)
   const [similar, setSimilar] = useState<SimilarMedicine[] | null>(null)
 
-  const create = async (n: number) => {
+  const create = async (n: number, p: number) => {
     setBusy(true)
-    setError(await onCreate({ name, dci, form, barcode, quantity: n }))
+    setError(await onCreate({ name, dci, form, barcode, quantity: n, price: p }))
     setBusy(false)
   }
 
   const submit = async (event: FormEvent) => {
     event.preventDefault()
     const n = parseQuantity(quantity)
-    if (n === null) return
+    const p = parsePrice(price)
+    if (n === null || p === null) return
     setBusy(true)
     setError(null)
     const found = await settle(findSimilar(name.trim(), form.trim()))
@@ -495,7 +577,7 @@ function NewMedicineForm({
       setSimilar(list)
       return
     }
-    await create(n)
+    await create(n, p)
   }
 
   if (similar) {
@@ -505,7 +587,8 @@ function NewMedicineForm({
         onChoose={onChoose}
         onCreateAnyway={() => {
           const n = parseQuantity(quantity)
-          if (n !== null) void create(n)
+          const p = parsePrice(price)
+          if (n !== null && p !== null) void create(n, p)
         }}
         onEdit={() => {
           setSimilar(null)
@@ -532,9 +615,10 @@ function NewMedicineForm({
         value={quantity}
         onChange={(e) => setQuantity(e.target.value.replace(/\D/g, '').slice(0, 6))}
       />
+      <PriceField value={price} onChange={setPrice} />
       {error && <Alert kind="error">{error}</Alert>}
       <div className="flex flex-wrap gap-2">
-        <Button type="submit" loading={busy} loadingLabel={t.pro.stock.checkingSimilar} disabled={parseQuantity(quantity) === null}>
+        <Button type="submit" loading={busy} loadingLabel={t.pro.stock.checkingSimilar} disabled={parseQuantity(quantity) === null || parsePrice(price) === null}>
           <PackagePlus size={18} aria-hidden="true" />
           {t.pro.stock.addToStock}
         </Button>
@@ -571,6 +655,7 @@ export function StockPanel({
   const [notice, setNotice] = useState<string | null>(null)
   const [adding, setAdding] = useState(false)
   const [barcodeItem, setBarcodeItem] = useState<StockItem | null>(null)
+  const [priceItem, setPriceItem] = useState<StockItem | null>(null)
 
   useEffect(() => {
     let active = true
@@ -637,10 +722,10 @@ export function StockPanel({
     if (res !== undefined) setItems((list) => list?.filter((i) => i.medicine_id !== item.medicine_id) ?? null)
   }
 
-  const addFromCatalog = async (medicineId: string, input: { quantity: number; barcode: string }): Promise<AddResult> => {
+  const addFromCatalog = async (medicineId: string, input: { quantity: number; barcode: string; price: number }): Promise<AddResult> => {
     setError(null)
     setNotice(null)
-    const added = await settle(setStockQuantity(pharmacyId, medicineId, input.quantity))
+    const added = await settle(setStockQuantity(pharmacyId, medicineId, input.quantity, input.price))
     if (added.error) return proErrorMessage(added.error, t)
     const m = catalog.find((c) => c.id === medicineId)
     setNotice(t.pro.stock.addedNotice.replace('{name}', m?.name ?? ''))
@@ -676,6 +761,17 @@ export function StockPanel({
     return null
   }
 
+  const savePrice = async (medicineId: string, price: number): Promise<AddResult> => {
+    setError(null)
+    setNotice(null)
+    const saved = await settle(setSalePrice(pharmacyId, medicineId, price))
+    if (saved.error) return proErrorMessage(saved.error, t)
+    const m = items?.find((i) => i.medicine_id === medicineId)
+    setItems((list) => list?.map((i) => (i.medicine_id === medicineId ? { ...i, sale_price: saved.data } : i)) ?? null)
+    setNotice(t.pro.stock.priceSaved.replace('{name}', m?.medicine.name ?? ''))
+    return null
+  }
+
   const stockIds = useMemo(() => new Set((items ?? []).map((i) => i.medicine_id)), [items])
   const counts = useMemo(() => {
     const list = items ?? []
@@ -683,6 +779,7 @@ export function StockPanel({
       all: list.length,
       low: list.filter((i) => levelOf(i.quantity) === 'low').length,
       out: list.filter((i) => levelOf(i.quantity) === 'out').length,
+      noprice: list.filter((i) => i.sale_price === null).length,
     }
   }, [items])
   // The stock list only has shared barcodes; the catalog also has the pharmacy's own.
@@ -691,7 +788,7 @@ export function StockPanel({
     () =>
       (items ?? []).filter(
         (i) =>
-          (filter === 'all' || levelOf(i.quantity) === filter) &&
+          (filter === 'all' || (filter === 'noprice' ? i.sale_price === null : levelOf(i.quantity) === filter)) &&
           matches({ ...i.medicine, barcode: i.medicine.barcode ?? barcodes.get(i.medicine_id) ?? null }, query),
       ),
     [items, filter, query, barcodes],
@@ -701,6 +798,8 @@ export function StockPanel({
     { key: 'all', label: t.pro.stock.filterAll },
     { key: 'low', label: t.pro.stock.filterLow },
     { key: 'out', label: t.pro.stock.filterOut },
+    // Shown while some medicines have no price (or while it is the chosen filter).
+    ...(counts.noprice > 0 || filter === 'noprice' ? [{ key: 'noprice' as const, label: t.pro.stock.filterNoPrice }] : []),
   ]
 
   return (
@@ -721,6 +820,21 @@ export function StockPanel({
       {!canEdit && <Alert kind="info">{t.pro.stock.readOnly}</Alert>}
       {error && <Alert kind="error">{error}</Alert>}
       {notice && <Alert kind="success">{notice}</Alert>}
+      {canEdit && counts.noprice > 0 && filter !== 'noprice' && (
+        <section role="status" className="flex flex-wrap items-center gap-3 rounded-card bg-warn-soft p-4 text-warn-ink">
+          <TriangleAlert size={20} aria-hidden="true" className="shrink-0" />
+          <p className="min-w-48 flex-1 text-sm">
+            <span className="font-bold">
+              <Plural n={counts.noprice} forms={t.pro.stock.missingPrices} />
+            </span>
+            {' · '}
+            {t.pro.stock.missingPricesText}
+          </p>
+          <Button type="button" variant="secondary" onClick={() => setFilter('noprice')}>
+            {t.pro.stock.completePrices}
+          </Button>
+        </section>
+      )}
 
       <section className="flex flex-col gap-3 rounded-card border border-edge bg-white p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -786,7 +900,10 @@ export function StockPanel({
               >
                 <div className="flex w-full min-w-0 flex-col items-start gap-1 sm:w-auto sm:flex-1">
                   <MedicineLabel m={item.medicine} />
-                  <StockBadge quantity={item.quantity} />
+                  <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                    <PriceLabel item={item} onEdit={canEdit ? () => setPriceItem(item) : undefined} />
+                    <StockBadge quantity={item.quantity} />
+                  </span>
                 </div>
                 {canEdit ? (
                   <div className="flex items-center gap-2">
@@ -846,6 +963,7 @@ export function StockPanel({
           onSave={saveBarcode}
         />
       )}
+      {canEdit && <PriceSheet item={priceItem} onClose={() => setPriceItem(null)} onSave={savePrice} />}
     </div>
   )
 }

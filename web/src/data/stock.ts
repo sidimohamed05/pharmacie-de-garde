@@ -15,8 +15,11 @@ export type CatalogMedicine = {
   holder?: string | null
   /** 'pharmacy': added by a pharmacy, not in the national registry (026). */
   source?: MedicineSource
+  /** Official price of the national registry (MRU), from the pharmacy's catalog (027). */
+  official_price?: number | null
 }
-export type StockItem = { medicine_id: string; quantity: number; medicine: CatalogMedicine }
+/** sale_price: the pharmacy's own price (MRU, 027), null until the owner sets it. Never shown to citizens. */
+export type StockItem = { medicine_id: string; quantity: number; sale_price: number | null; medicine: CatalogMedicine }
 
 const byName = (a: CatalogMedicine, b: CatalogMedicine) => a.name.localeCompare(b.name) || (a.form ?? '').localeCompare(b.form ?? '')
 
@@ -39,7 +42,7 @@ export async function getStock(pharmacyId: string): Promise<StockItem[]> {
   const items = await allPages<StockItem>('getStock', (from, to) =>
     client()
       .from('inventory')
-      .select('medicine_id, quantity, medicine:medicines(id, name, dci, form, barcode, holder, source)')
+      .select('medicine_id, quantity, sale_price, medicine:medicines(id, name, dci, form, barcode, holder, source, official_price)')
       .eq('pharmacy_id', pharmacyId)
       .order('medicine_id')
       .range(from, to),
@@ -92,11 +95,26 @@ export async function adjustStock(pharmacyId: string, medicineId: string, delta:
   return data as number
 }
 
-/** Owner: sets the quantity (adds the medicine to the list if needed). Returns it. */
-export async function setStock(pharmacyId: string, medicineId: string, quantity: number): Promise<number> {
-  const { data, error } = await client().rpc('set_stock', { p_pharmacy_id: pharmacyId, p_medicine_id: medicineId, p_quantity: quantity })
+/**
+ * Owner: sets the quantity (adds the medicine to the list if needed). Returns it.
+ * `salePrice` (MRU): sets the price too; left out, the price already set is kept (027).
+ */
+export async function setStock(pharmacyId: string, medicineId: string, quantity: number, salePrice?: number): Promise<number> {
+  const { data, error } = await client().rpc('set_stock', {
+    p_pharmacy_id: pharmacyId,
+    p_medicine_id: medicineId,
+    p_quantity: quantity,
+    ...(salePrice === undefined ? {} : { p_sale_price: salePrice }),
+  })
   if (error) failServer('setStock', error)
   return data as number
+}
+
+/** Owner: the sale price (MRU) of a medicine already in the stock list (027). invalid_price, not_in_stock_list. */
+export async function setSalePrice(pharmacyId: string, medicineId: string, price: number): Promise<number> {
+  const { data, error } = await client().rpc('set_sale_price', { p_pharmacy_id: pharmacyId, p_medicine_id: medicineId, p_sale_price: price })
+  if (error) failServer('setSalePrice', error)
+  return Number(data)
 }
 
 /** Owner: takes the medicine out of the stock list. */
@@ -123,7 +141,7 @@ export async function findSimilarMedicines(pharmacyId: string, name: string, for
  */
 export async function addMedicine(
   pharmacyId: string,
-  input: { name: string; dci: string; form: string; barcode: string; quantity: number },
+  input: { name: string; dci: string; form: string; barcode: string; quantity: number; price: number },
 ): Promise<{ id: string; name: string }> {
   const { data, error } = await client().rpc('add_medicine', {
     p_pharmacy_id: pharmacyId,
@@ -132,6 +150,7 @@ export async function addMedicine(
     p_form: input.form,
     p_barcode: input.barcode,
     p_quantity: input.quantity,
+    p_sale_price: input.price,
   })
   if (error) failServer('addMedicine', error)
   return data as { id: string; name: string }
@@ -181,7 +200,8 @@ export async function startStockImport(pharmacyId: string, mode: ImportMode, fil
   return data as string
 }
 
-export type ImportBatchRow = { barcode: string | null; quantity: number } & (
+/** price (MRU): null = keep the price already set, else the official price (027). */
+export type ImportBatchRow = { barcode: string | null; quantity: number; price: number | null } & (
   | { medicine_id: string }
   | { name: string; dci: string | null; form: string | null }
 )
@@ -233,7 +253,7 @@ export async function saveImportLayout(pharmacyId: string, signature: string, co
   if (error) failServer('saveImportLayout', error)
 }
 
-/** Any member: sells boxes (stock − n, atomic). Returns the quantity left. */
+/** Any member: sells boxes (stock − n, atomic; recorded with the unit price of the moment, 027). Returns the quantity left. */
 export async function sellMedicine(pharmacyId: string, medicineId: string, quantity: number): Promise<{ quantity: number }> {
   const { data, error } = await client().rpc('sell_medicine', { p_pharmacy_id: pharmacyId, p_medicine_id: medicineId, p_quantity: quantity })
   if (error) failServer('sellMedicine', error)

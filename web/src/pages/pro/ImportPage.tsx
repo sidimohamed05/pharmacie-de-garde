@@ -20,14 +20,21 @@ import { toFileRows } from '../../pro/import/rows'
 import { buildTemplate, downloadBlob } from '../../pro/import/template'
 import { ImportFileError, MAX_IMPORT_ROWS, type Columns, type ImportFileErrorCode, type Table } from '../../pro/import/types'
 
-/** Example rows of the template: two medicines of the initial catalog (003). */
-const TEMPLATE_EXAMPLES: [string, string, string, string, number][] = [
-  ['Doliprane', 'Paracétamol', 'Comprimé 500 mg', '', 40],
-  ['Augmentin', 'Amoxicilline + acide clavulanique', 'Comprimé 1 g/125 mg', '', 12],
+/** Example rows of the template: two medicines of the initial catalog (003), with a sale price (MRU). */
+const TEMPLATE_EXAMPLES: [string, string, string, string, number, number][] = [
+  ['Doliprane', 'Paracétamol', 'Comprimé 500 mg', '', 40, 60],
+  ['Augmentin', 'Amoxicilline + acide clavulanique', 'Comprimé 1 g/125 mg', '', 12, 350],
 ]
 
 type FileInfo = { name: string; tables: Table[]; best: number; layouts: Record<string, Columns> }
-type Review = { rows: ReviewRow[]; ignored: number; catalog: CatalogMedicine[]; stock: Map<string, number> }
+type Review = {
+  rows: ReviewRow[]
+  ignored: number
+  catalog: CatalogMedicine[]
+  stock: Map<string, number>
+  stockPrices: Map<string, number | null>
+  official: Map<string, number | null>
+}
 type Step =
   | { kind: 'file' }
   | { kind: 'columns' }
@@ -115,6 +122,8 @@ function Wizard({ pharmacyId }: { pharmacyId: string }) {
         ignored,
         catalog,
         stock: new Map(stock.map((s) => [s.medicine_id, s.quantity])),
+        stockPrices: new Map(stock.map((s) => [s.medicine_id, s.sale_price])),
+        official: new Map(catalog.map((m) => [m.id, m.official_price ?? null])),
       })
       setStep({ kind: 'review' })
     } catch (e) {
@@ -203,6 +212,8 @@ function Wizard({ pharmacyId }: { pharmacyId: string }) {
           fileName={file.name}
           rows={review.rows}
           stock={review.stock}
+          stockPrices={review.stockPrices}
+          official={review.official}
           onDone={(result) => setStep({ kind: 'done', ...result })}
           onBack={() => setStep({ kind: 'review' })}
         />

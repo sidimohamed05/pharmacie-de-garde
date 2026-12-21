@@ -7,14 +7,14 @@
 export type TemplateContent = {
   sheetName: string
   headers: string[]
-  examples: [string, string, string, string, number][]
+  examples: [string, string, string, string, number, number][]
   rightToLeft: boolean
 }
 
 const escapeXml = (s: string) =>
   s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 
-const COLS = ['A', 'B', 'C', 'D', 'E']
+const COLS = ['A', 'B', 'C', 'D', 'E', 'F']
 
 function cell(ref: string, value: string | number, style: number): string {
   if (typeof value === 'number') return `<c r="${ref}" s="${style}"><v>${value}</v></c>`
@@ -41,6 +41,7 @@ function sheetXml(content: TemplateContent): string {
     '<col min="3" max="3" width="28" customWidth="1"/>' +
     '<col min="4" max="4" width="18" style="2" customWidth="1"/>' +
     '<col min="5" max="5" width="12" customWidth="1"/>' +
+    '<col min="6" max="6" width="16" customWidth="1"/>' +
     '</cols>' +
     `<sheetData>${rows.join('')}</sheetData>` +
     '</worksheet>'

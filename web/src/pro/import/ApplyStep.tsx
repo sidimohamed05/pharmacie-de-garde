@@ -1,4 +1,4 @@
-import { CircleX, PackageCheck, PackagePlus, RefreshCw } from 'lucide-react'
+import { CircleX, PackageCheck, PackagePlus, RefreshCw, TriangleAlert } from 'lucide-react'
 import { useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Alert, Button } from '../../components/Form'
 import { Ltr, Num } from '../../components/Numbers'
@@ -6,7 +6,8 @@ import { Plural, Template } from '../../components/Template'
 import { importStockBatch, DataError, startStockImport, type ImportMode } from '../../data'
 import { useI18n } from '../../i18n/context'
 import { proErrorMessage } from '../errors'
-import { BATCH_SIZE, buildPlan, toBatches, type ReviewRow } from './review'
+import { parsePrice, priceDraft } from '../price'
+import { BATCH_SIZE, buildPlan, priceOf, toBatches, type PriceContext, type PriceSource, type ReviewRow } from './review'
 
 const SHOWN = 100
 
@@ -33,6 +34,8 @@ export function ApplyStep({
   fileName,
   rows,
   stock,
+  stockPrices,
+  official,
   onDone,
   onBack,
 }: {
@@ -40,6 +43,10 @@ export function ApplyStep({
   fileName: string
   rows: ReviewRow[]
   stock: Map<string, number>
+  /** Sale prices in the stock now (027). */
+  stockPrices: Map<string, number | null>
+  /** Official prices of the registry. */
+  official: Map<string, number | null>
   onDone: (result: { added: number; updated: number }) => void
   onBack: () => void
 }) {
@@ -53,7 +60,24 @@ export function ApplyStep({
   const [failure, setFailure] = useState<Failure | null>(null)
   // Kept between attempts: a batch already applied is never applied twice.
   const session = useRef<{ importId: string; done: number } | null>(null)
-  const batches = useMemo(() => toBatches(plan.items), [plan])
+  // Prices typed by the owner for the lines with none (first line of the item → text).
+  const [typedText, setTypedText] = useState<Record<number, string>>({})
+  const ctx = useMemo<PriceContext>(() => {
+    const typed = new Map<number, number>()
+    for (const [line, text] of Object.entries(typedText)) {
+      const p = parsePrice(text)
+      if (p !== null) typed.set(Number(line), p)
+    }
+    return { stockPrices, official, typed }
+  }, [stockPrices, official, typedText])
+  const sources = useMemo(() => {
+    const count: Record<PriceSource, number> = { file: 0, kept: 0, official: 0, typed: 0, missing: 0 }
+    for (const i of plan.items) count[priceOf(i, ctx).source] += 1
+    return count
+  }, [plan, ctx])
+  // Asked once: an item stays in this list while its price is typed (it does not jump away).
+  const toAsk = useMemo(() => plan.items.filter((i) => priceOf(i, { ...ctx, typed: new Map() }).source === 'missing'), [plan, ctx])
+  const batches = useMemo(() => toBatches(plan.items, ctx), [plan, ctx])
   const started = failure?.locked ?? false
 
   const apply = async () => {
@@ -177,6 +201,62 @@ export function ApplyStep({
         </ul>
       </details>
 
+      {plan.items.length > 0 && (
+        <p className="text-sm text-slate">
+          <Template
+            text={ta.priceSources}
+            values={{ file: <Num value={sources.file} />, kept: <Num value={sources.kept} />, official: <Num value={sources.official} />, typed: <Num value={sources.typed} /> }}
+          />
+        </p>
+      )}
+
+      {toAsk.length > 0 && (
+        <fieldset className="flex flex-col gap-3 rounded-control border border-warn-ink/40 bg-warn-soft p-3" disabled={started}>
+          <legend className="sr-only">{ta.pricesTitle}</legend>
+          <p className="flex items-start gap-2 text-sm text-warn-ink">
+            <TriangleAlert size={18} aria-hidden="true" className="mt-0.5 shrink-0" />
+            <span>
+              <span className="font-bold">{ta.pricesTitle}</span> · {ta.pricesText}
+            </span>
+          </p>
+          <ul className="flex max-h-96 flex-col divide-y divide-edge overflow-y-auto rounded-control bg-white">
+            {toAsk.map((i) => {
+              const text = typedText[i.lines[0]] ?? ''
+              const invalid = text !== '' && parsePrice(text) === null
+              return (
+                <li key={i.lines[0]} className="flex flex-wrap items-center gap-3 px-3 py-2 text-sm">
+                  <label htmlFor={`${id}-p-${i.lines[0]}`} className="min-w-40 flex-1">
+                    <bdi>
+                      <span className="font-medium">{i.name}</span>
+                      {i.form && <span className="text-slate"> · {i.form}</span>}
+                    </bdi>
+                  </label>
+                  <span className="flex items-center gap-1.5">
+                    <input
+                      id={`${id}-p-${i.lines[0]}`}
+                      inputMode="decimal"
+                      dir="ltr"
+                      autoComplete="off"
+                      placeholder="150"
+                      aria-invalid={invalid || undefined}
+                      value={text}
+                      onChange={(e) => setTypedText((m) => ({ ...m, [i.lines[0]]: priceDraft(e.target.value) }))}
+                      className={`h-10 w-28 rounded-control border bg-white px-2 text-center tabular-nums focus-visible:outline-2 focus-visible:outline-navy ${invalid ? 'border-danger' : 'border-edge'}`}
+                    />
+                    <span className="text-xs text-slate">{t.units.currency}</span>
+                  </span>
+                </li>
+              )
+            })}
+          </ul>
+          {sources.missing > 0 && (
+            <p className="text-sm font-semibold text-warn-ink">
+              <Template text={ta.pricesLeft} values={{ n: <Num value={sources.missing} /> }} />
+            </p>
+          )}
+        </fieldset>
+      )}
+
       {plan.tooHigh.length > 0 && (
         <Alert kind="error">
           <Template text={ta.tooHigh} values={{ name: <bdi>{plan.tooHigh[0].name}</bdi> }} />
@@ -198,7 +278,7 @@ export function ApplyStep({
       )}
 
       <div className="flex flex-wrap gap-2">
-        <Button type="button" disabled={plan.items.length === 0 || plan.tooHigh.length > 0} onClick={() => void apply()}>
+        <Button type="button" disabled={plan.items.length === 0 || plan.tooHigh.length > 0 || sources.missing > 0} onClick={() => void apply()}>
           <PackageCheck size={18} aria-hidden="true" />
           {started ? ta.retry : ta.button}
         </Button>

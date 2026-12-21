@@ -17,6 +17,8 @@ import {
   type CatalogMedicine,
 } from '../../data'
 import { proErrorMessage } from '../../pro/errors'
+import { parsePrice, priceText } from '../../pro/price'
+import { PriceField } from '../../pro/PriceField'
 import { ProPage } from '../../pro/ProPage'
 import { useMembership, type Membership } from '../../pro/membership'
 import { LOW_STOCK_THRESHOLD } from '../../pro/stockLevels'
@@ -159,15 +161,18 @@ function SaleCard({
 function NotStocked({ pharmacyId, medicine, isOwner, onAdded }: { pharmacyId: string; medicine: Medicine; isOwner: boolean; onAdded: () => void }) {
   const { t } = useI18n()
   const [quantity, setQuantity] = useState('')
+  const [price, setPrice] = useState(priceText(medicine.official_price))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   const submit = async (event: FormEvent) => {
     event.preventDefault()
+    const p = parsePrice(price)
+    if (p === null) return
     setBusy(true)
     setError(null)
     try {
-      await setStock(pharmacyId, medicine.id, Number(quantity))
+      await setStock(pharmacyId, medicine.id, Number(quantity), p)
       setBusy(false)
       onAdded()
     } catch (error) {
@@ -189,8 +194,9 @@ function NotStocked({ pharmacyId, medicine, isOwner, onAdded }: { pharmacyId: st
             value={quantity}
             onChange={(e) => setQuantity(e.target.value.replace(/\D/g, '').slice(0, 6))}
           />
+          <PriceField value={price} onChange={setPrice} official={medicine.official_price} />
           <div>
-            <Button type="submit" loading={busy} loadingLabel={t.pro.adding} disabled={quantity === ''}>
+            <Button type="submit" loading={busy} loadingLabel={t.pro.adding} disabled={quantity === '' || parsePrice(price) === null}>
               <PackagePlus size={18} aria-hidden="true" />
               {t.pro.stock.addToStock}
             </Button>

@@ -42,7 +42,7 @@ export function RequestsPage() {
   )
 }
 
-const STOCK_FILTERS: StockFilter[] = ['all', 'low', 'out']
+const STOCK_FILTERS: StockFilter[] = ['all', 'low', 'out', 'noprice']
 const isStockFilter = (value: string | null): value is StockFilter => STOCK_FILTERS.some((f) => f === value)
 
 export function StockPage() {

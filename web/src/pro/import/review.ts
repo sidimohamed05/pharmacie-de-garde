@@ -50,6 +50,8 @@ export type PlanItem = {
   /** Quantity now; null = not in the stock list. */
   current: number | null
   result: number
+  /** Sale price from the file (first line that has one), else null. */
+  price: number | null
 }
 
 export type Plan = {
@@ -85,6 +87,7 @@ export function buildPlan(rows: ReviewRow[], stock: Map<string, number>, mode: I
       found.quantity += row.quantity
       found.lines.push(row.line)
       found.barcode ||= barcode
+      found.price ??= row.price
       plan.merged += 1
       keys.forEach((k) => byKey.set(k, found))
       continue
@@ -99,6 +102,7 @@ export function buildPlan(rows: ReviewRow[], stock: Map<string, number>, mode: I
       quantity: row.quantity,
       current: medicine ? (stock.get(medicine.id) ?? null) : null,
       result: 0,
+      price: row.price,
     }
     items.push(item)
     keys.forEach((k) => byKey.set(k, item))
@@ -116,12 +120,42 @@ export function buildPlan(rows: ReviewRow[], stock: Map<string, number>, mode: I
 
 export const BATCH_SIZE = 200
 
-export function toBatches(items: PlanItem[]): ImportBatchRow[][] {
+/**
+ * Where an item's sale price comes from (027): the file; else the price already set in the stock
+ * (kept); else the official price of the registry; else the one the owner typed; else missing
+ * (the import waits for it).
+ */
+export type PriceSource = 'file' | 'kept' | 'official' | 'typed' | 'missing'
+
+export type PriceContext = {
+  /** Sale prices in the stock now (medicine id → price, null = none). */
+  stockPrices: Map<string, number | null>
+  /** Official prices of the registry (medicine id → price). */
+  official: Map<string, number | null>
+  /** Prices typed by the owner, by the item's first line. */
+  typed: Map<number, number>
+}
+
+export function priceOf(item: PlanItem, ctx: PriceContext): { source: PriceSource; price: number | null } {
+  if (item.price !== null) return { source: 'file', price: item.price }
+  const id = item.medicine?.id
+  const kept = id ? ctx.stockPrices.get(id) : null
+  if (kept) return { source: 'kept', price: kept }
+  const official = id ? ctx.official.get(id) : null
+  if (official) return { source: 'official', price: official }
+  const typed = ctx.typed.get(item.lines[0])
+  return typed ? { source: 'typed', price: typed } : { source: 'missing', price: null }
+}
+
+export function toBatches(items: PlanItem[], ctx: PriceContext): ImportBatchRow[][] {
   const rows = items.map((i): ImportBatchRow => {
     const barcode = i.barcode || null
+    const { source, price: known } = priceOf(i, ctx)
+    // Kept and official: the server applies them itself (null), so a price changed meanwhile is not overwritten.
+    const price = source === 'file' || source === 'typed' ? known : null
     return i.medicine
-      ? { medicine_id: i.medicine.id, barcode, quantity: i.quantity }
-      : { name: i.name, dci: i.dci || null, form: i.form || null, barcode, quantity: i.quantity }
+      ? { medicine_id: i.medicine.id, barcode, quantity: i.quantity, price }
+      : { name: i.name, dci: i.dci || null, form: i.form || null, barcode, quantity: i.quantity, price }
   })
   return Array.from({ length: Math.ceil(rows.length / BATCH_SIZE) }, (_, b) => rows.slice(b * BATCH_SIZE, (b + 1) * BATCH_SIZE))
 }

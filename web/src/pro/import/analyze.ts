@@ -24,6 +24,10 @@ const HEADER: Record<Role, RegExp> = {
   quantity: words(
     'qtes?|qts?|quantites?|qty|quantity|stocks?|stk|nbre?|nombre|dispo|disponibles?|on hand|solde|reste|boites?|(ال)?كميه|(ال)?عدد|(ال)?رصيد|(ال)?مخزون|(ال)?متوفر',
   ),
+  // Sale price only: "Prix d'achat", "PA", "Cost" are purchase prices (OTHER).
+  price: words(
+    "prix|prix (de )?vente|prix public|pv|ppv|pvp|pu|prix unitaire|tarif|price|sale price|selling price|unit price|retail price|(ال)?سعر|سعر (ال)?بيع|(ال)?ثمن|ثمن (ال)?بيع",
+  ),
   name: words(
     'designations?|libelles?|produits?|articles?|medicaments?|noms?|specialites?|descriptions?|denomination|intitule|names?|medicines?|products?|items?|drugs?|brand|marque|(ال)?اسم|(ال)?ادويه|(ال)?دواء|(ال)?منتج|(ال)?صنف|(ال)?بيان|(ال)?تسميه',
   ),
@@ -32,7 +36,7 @@ const HEADER: Record<Role, RegExp> = {
 /** Columns that look like a stock or a name but are something else. */
 const OTHER = words(
   [
-    'prix|pu|ppv|ppa|pa|pv|pvp|montant|valeur|total|tva|remise|marge|price|cost|amount|value|(ال)?سعر|(ال)?ثمن|(ال)?قيمه',
+    'ppa|pph|pa|achats?|cost|costs|purchase|wholesale|grossiste|montant|valeur|total|tva|remise|marge|amount|value|(ال)?شراء|(ال)?قيمه',
     'min|mini|minimum|max|maxi|maximum|seuil|alerte|securite|threshold|reorder|(ال)?ادني|(ال)?اقصي',
     'vendue?s?|ventes?|commandee?s?|commandes?|sorties?|entrees?|sold|ordered',
     'date|dates|peremption|expiration|expiry|exp|dlc|dluo|(ال)?صلاحيه|(ال)?انتهاء|(ال)?تاريخ',
@@ -165,6 +169,8 @@ export function analyzeWithHeader(table: Table, headerRow: number): Analysis {
     if (roles === 'other') continue
     const content = describe(data.map((r) => r[column] ?? ''))
     for (const role of ROLES) {
+      // A price column is a price: never a quantity, even if its numbers look like one.
+      if (roles.has('price') && role !== 'price') continue
       const titled = roles.has(role)
       const inside = contentScore(role, content)
       let score = inside + (titled ? 4 : 0)

@@ -63,3 +63,21 @@ export function parseQuantity(text: string): Quantity | null {
   const negative = (m[1] === '-' || m[1] === '−') && n > 0
   return { value: negative ? 0 : n, negative }
 }
+
+/**
+ * Sale price cell: "150", "150,50", "1 250.00", "150 MRU", "150 UM", "١٥٠ أوقية" → 150 / 150.5 / 1250…
+ * Not a price (empty, text, 0, more than 1 000 000, more than 2 decimals) → null: asked before the import.
+ */
+export function parsePriceCell(text: string): number | null {
+  const s = latinDigits(plainNumber(text))
+    .toLowerCase()
+    .replace(/\s*(mru|mro|um|ouguiyas?|oug|أوقية|اوقية|أ\.م|ا\.م)\.?$/, '')
+    .replace(/[\s\u00a0\u202f]/g, '')
+    .replace('٫', '.')
+  // "1.250,50" / "1,250.50": the last separator is the decimal one.
+  const m = s.match(/^(\d{1,3}(?:[.,]\d{3})*|\d+)(?:[.,](\d{1,2}))?$/)
+  if (!m) return null
+  const whole = Number(m[1].replace(/[.,]/g, ''))
+  const n = whole + (m[2] ? Number(`0.${m[2]}`) : 0)
+  return n > 0 && n <= 1_000_000 ? Math.round(n * 100) / 100 : null
+}
