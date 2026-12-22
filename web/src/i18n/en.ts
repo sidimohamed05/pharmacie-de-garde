@@ -1608,6 +1608,13 @@ const en: Messages = {
     reregister: 'Register again',
     openSettings: 'Open notification settings',
     lastError: 'Last error:',
+    noAnswer: 'The notification system did not answer',
+    noAnswerHint: 'Stuck step: {step}. Try again; if it happens again, send this line to support.',
+    retry: 'Try again',
+    techPlugin: 'Notifications plugin:',
+    techYes: 'present',
+    techNo: 'missing',
+    techVersion: 'App version:',
   },
   subscription: {
     title: 'Subscription',

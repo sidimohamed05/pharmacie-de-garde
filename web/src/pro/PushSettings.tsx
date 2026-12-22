@@ -2,8 +2,19 @@ import { BellOff, BellRing, CircleAlert, RefreshCw, Settings } from 'lucide-reac
 import { useCallback, useEffect, useState } from 'react'
 import { Button } from '../components/ui/Button'
 import { useI18n } from '../i18n/context'
+import { Capacitor } from '@capacitor/core'
 import { isNativeApp } from '../lib/native'
-import { enablePush, lastPushError, onPushChange, openNotificationSettings, pushState, type PushState } from '../lib/push'
+import { appVersion } from '../lib/native-app'
+import {
+  enablePush,
+  lastPushError,
+  onPushChange,
+  openNotificationSettings,
+  PushNoAnswerError,
+  pushState,
+  type PushState,
+  type PushStep,
+} from '../lib/push'
 
 /**
  * « Notifications on this phone » (Android app only): the real state (permission + token saved for this
@@ -15,14 +26,25 @@ export function PushSettings() {
   const [state, setState] = useState<PushState | null>(null)
   const [error, setError] = useState<string | null>(() => lastPushError())
   const [busy, setBusy] = useState(false)
+  /** The native step that did not answer in 8 s (never « checking… » without end). */
+  const [stuck, setStuck] = useState<PushStep | null>(null)
+  const [version, setVersion] = useState<string | null>(null)
 
   const refresh = useCallback(() => {
     pushState()
       .then((next) => {
         setState(next)
+        setStuck(null)
         setError(lastPushError())
       })
-      .catch((reason: unknown) => setError(reason instanceof Error ? reason.message : String(reason)))
+      .catch((reason: unknown) => {
+        if (reason instanceof PushNoAnswerError) setStuck(reason.step)
+        else setError(reason instanceof Error ? reason.message : String(reason))
+      })
+  }, [])
+
+  useEffect(() => {
+    void appVersion().then(setVersion)
   }, [])
 
   useEffect(() => {
@@ -42,12 +64,21 @@ export function PushSettings() {
 
   const register = async () => {
     setBusy(true)
-    await enablePush(lang, true).catch(() => undefined) // the reason is read back by refresh()
+    setStuck(null)
+    // The reason is read back by refresh(); a step without answer is shown here.
+    const noAnswer = await enablePush(lang, true).then(
+      () => null,
+      (reason: unknown) => (reason instanceof PushNoAnswerError ? reason.step : null),
+    )
     setBusy(false)
     refresh()
+    if (noAnswer) setStuck(noAnswer)
   }
 
-  const view = !state
+  const [hintBefore, hintAfter = ''] = t.push.noAnswerHint.split('{step}')
+  const view = stuck
+    ? { icon: CircleAlert, label: t.push.noAnswer, hint: '', tone: 'text-danger' }
+    : !state
     ? { icon: RefreshCw, label: t.push.checking, hint: '', tone: 'text-slate' }
     : state.kind === 'granted' && state.registered
       ? { icon: BellRing, label: t.push.stateOn, hint: t.push.stateOnHint, tone: 'text-teal-dark' }
@@ -67,6 +98,13 @@ export function PushSettings() {
         {view.label}
       </p>
       {view.hint && <p className="text-sm text-slate">{view.hint}</p>}
+      {stuck && (
+        <p className="text-sm text-slate">
+          {hintBefore}
+          <bdi dir="ltr" className="font-mono text-xs font-bold text-navy">{stuck}</bdi>
+          {hintAfter}
+        </p>
+      )}
       {error && !registered && (
         <p className="text-sm text-danger">
           {t.push.lastError} <bdi dir="ltr" className="break-all font-mono text-xs">{error}</bdi>
@@ -78,12 +116,23 @@ export function PushSettings() {
             {t.push.openSettings}
           </Button>
         )}
-        {(state?.kind === 'prompt' || state?.kind === 'granted') && (
+        {stuck && !busy && (
+          <Button variant="soft" icon={RefreshCw} onClick={stuck === 'checkPermissions' ? refresh : register}>
+            {t.push.retry}
+          </Button>
+        )}
+        {!stuck && (state?.kind === 'prompt' || state?.kind === 'granted') && (
           <Button variant={registered ? 'soft' : 'dark'} icon={registered ? RefreshCw : BellRing} loading={busy} onClick={register}>
             {registered ? t.push.reregister : t.push.enable}
           </Button>
         )}
       </div>
+      <p className="text-xs text-slate">
+        {t.push.techPlugin}{' '}
+        <bdi dir="ltr" className="font-mono">PushNotifications</bdi>{' '}
+        {Capacitor.isPluginAvailable('PushNotifications') ? t.push.techYes : t.push.techNo} · {t.push.techVersion}{' '}
+        <bdi dir="ltr" className="font-mono">{version ?? '—'}</bdi>
+      </p>
     </section>
   )
 }

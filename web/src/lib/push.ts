@@ -11,14 +11,51 @@ import { isNativeApp } from './native'
  */
 export const pushAvailable = isNativeApp && import.meta.env.VITE_PUSH_ENABLED === '1'
 
-let plugin: Promise<PushNotificationsPlugin> | null = null
-const load = () => (plugin ??= import('@capacitor/push-notifications').then((m) => m.PushNotifications))
+let plugin: Promise<typeof import('@capacitor/push-notifications')> | null = null
+/**
+ * The plugin, wrapped in an object. NEVER resolve a promise with a Capacitor plugin itself (`.then((m) =>
+ * m.PushNotifications)`, `return plugin` from an async function): its proxy answers every property, `then`
+ * included, so the promise calls a native method « then » that never answers, and everything waits forever
+ * (build #17: « checking… » with no end).
+ */
+async function load(): Promise<{ push: PushNotificationsPlugin }> {
+  const module = await (plugin ??= import('@capacitor/push-notifications'))
+  return { push: module.PushNotifications }
+}
+
+/* ---- Native calls never wait forever ---- */
+
+/** A native step that did not answer: checkPermissions, requestPermissions, register, registration (the event). */
+export type PushStep = 'checkPermissions' | 'requestPermissions' | 'register' | 'registration'
+
+/** Thrown when a native step does not answer in time; `step` names it exactly. */
+export class PushNoAnswerError extends Error {
+  readonly step: PushStep
+  constructor(step: PushStep) {
+    super(`no answer from ${step}`)
+    this.step = step
+    this.name = 'PushNoAnswerError'
+  }
+}
+
+export const NATIVE_TIMEOUT_MS = 8_000
+/** Android's question waits for the person: longer, so that reading it is not reported as « no answer ». */
+const QUESTION_TIMEOUT_MS = 60_000
+
+function answerWithin<T>(call: Promise<T>, step: PushStep, ms = NATIVE_TIMEOUT_MS): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new PushNoAnswerError(step)), ms)
+  })
+  return Promise.race([call, late]).finally(() => clearTimeout(timer))
+}
 
 export type PushPermission = 'granted' | 'denied' | 'prompt'
 
 export async function pushPermission(): Promise<PushPermission> {
   if (!pushAvailable) return 'denied'
-  const { receive } = await (await load()).checkPermissions()
+  const { push } = await load()
+  const { receive } = await answerWithin(push.checkPermissions(), 'checkPermissions')
   return receive === 'granted' ? 'granted' : receive === 'denied' ? 'denied' : 'prompt'
 }
 
@@ -56,7 +93,6 @@ function describe(error: unknown): string {
 
 /* ---- Registration ---- */
 
-const FIREBASE_TIMEOUT_MS = 20_000
 let listening = false
 let currentLang: PushLang = 'ar'
 let pending: { resolve: () => void; reject: (error: unknown) => void } | null = null
@@ -102,9 +138,11 @@ export async function enablePush(lang: PushLang, ask: boolean): Promise<boolean>
   if (!pushAvailable) return false
   currentLang = lang
   try {
-    const push = await load()
-    let { receive } = await push.checkPermissions()
-    if (receive !== 'granted' && ask) receive = (await push.requestPermissions()).receive
+    const { push } = await load()
+    let { receive } = await answerWithin(push.checkPermissions(), 'checkPermissions')
+    if (receive !== 'granted' && ask) {
+      receive = (await answerWithin(push.requestPermissions(), 'requestPermissions', QUESTION_TIMEOUT_MS)).receive
+    }
     if (receive !== 'granted') {
       for (const listener of watchers) listener()
       return false
@@ -116,15 +154,16 @@ export async function enablePush(lang: PushLang, ask: boolean): Promise<boolean>
       setTimeout(() => {
         if (pending?.resolve !== resolve) return
         pending = null
-        reject(new Error(`Firebase: no token after ${FIREBASE_TIMEOUT_MS / 1000} s`))
-      }, FIREBASE_TIMEOUT_MS)
+        reject(new PushNoAnswerError('registration'))
+      }, NATIVE_TIMEOUT_MS)
     })
-    await push.register()
+    saved.catch(() => undefined) // read below; never an unhandled rejection while register() runs
+    await answerWithin(push.register(), 'register')
     await saved
     return true
   } catch (error) {
     const known = error instanceof Error && (recorded.has(error) || error.message === SUPERSEDED)
-    if (!known) setPushError(describe(error))
+    if (!known) setPushError(error instanceof PushNoAnswerError ? `no answer: ${error.step}` : describe(error))
     throw error
   }
 }
@@ -166,7 +205,7 @@ const OLD_CHANNELS = ['reservations', 'general']
  */
 export async function setupPushChannels(): Promise<void> {
   if (!pushAvailable) return
-  const push = await load()
+  const { push } = await load()
   await Promise.all(OLD_CHANNELS.map((id) => push.deleteChannel({ id }).catch(() => undefined)))
   await push
     .createChannel({
@@ -196,7 +235,8 @@ export async function setupPushChannels(): Promise<void> {
 /** A tap on a notification opens its page (only pages of the app: send-push writes relative links). */
 export async function listenPushTaps(open: (url: string) => void): Promise<void> {
   if (!pushAvailable) return
-  await (await load()).addListener('pushNotificationActionPerformed', ({ notification }) => {
+  const { push } = await load()
+  await push.addListener('pushNotificationActionPerformed', ({ notification }) => {
     const url = (notification.data as { url?: unknown } | undefined)?.url
     if (typeof url === 'string' && /^\/[a-z0-9/_-]*$/i.test(url)) open(url)
   })

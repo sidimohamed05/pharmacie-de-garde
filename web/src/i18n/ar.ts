@@ -1606,6 +1606,13 @@ const ar = {
     reregister: 'إعادة التسجيل',
     openSettings: 'فتح إعدادات الإشعارات',
     lastError: 'آخر خطأ:',
+    noAnswer: 'لم يرد نظام الإشعارات',
+    noAnswerHint: 'الخطوة العالقة: {step}. أعد المحاولة، وإن تكرر فأرسل هذا السطر إلى الدعم.',
+    retry: 'إعادة المحاولة',
+    techPlugin: 'plugin الإشعارات:',
+    techYes: 'موجود',
+    techNo: 'غير موجود',
+    techVersion: 'نسخة التطبيق:',
   },
   subscription: {
     title: 'الاشتراك',

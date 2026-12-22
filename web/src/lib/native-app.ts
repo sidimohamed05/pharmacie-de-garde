@@ -38,3 +38,15 @@ export async function setupNativeApp(router: Router): Promise<void> {
   // The page has drawn: hide the splash (it hides by itself after 3 s at most).
   requestAnimationFrame(() => void SplashScreen.hide().catch(() => undefined))
 }
+
+/** « 2.0.17 (17) » in the Android app (versionName, versionCode = CI build number); null on the site or without answer. */
+export async function appVersion(): Promise<string | null> {
+  if (!isNativeApp) return null
+  const { App } = await import('@capacitor/app')
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const late = new Promise<null>((resolve) => {
+    timer = setTimeout(() => resolve(null), 8_000)
+  })
+  const info = await Promise.race([App.getInfo().catch(() => null), late]).finally(() => clearTimeout(timer))
+  return info ? `${info.version} (${info.build})` : null
+}

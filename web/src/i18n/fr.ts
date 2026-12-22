@@ -1608,6 +1608,13 @@ const fr: Messages = {
     reregister: 'Réenregistrer',
     openSettings: 'Ouvrir les réglages des notifications',
     lastError: 'Dernière erreur :',
+    noAnswer: "Le système de notifications n'a pas répondu",
+    noAnswerHint: 'Étape bloquée : {step}. Réessayez ; si cela recommence, envoyez cette ligne au support.',
+    retry: 'Réessayer',
+    techPlugin: 'Plugin de notifications :',
+    techYes: 'présent',
+    techNo: 'absent',
+    techVersion: "Version de l'app :",
   },
   subscription: {
     title: 'Abonnement',
