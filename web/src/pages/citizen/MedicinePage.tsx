@@ -4,6 +4,7 @@ import { Link, useParams } from 'react-router'
 import { HolderLine } from '../../citizen/HolderLine'
 import { NotInRegistryBadge } from '../../components/ui/NotInRegistryBadge'
 import { ComingSoon } from '../../citizen/home/ComingSoon'
+import { FEATURE_AI } from '../../lib/features'
 import { LocationNote } from '../../citizen/home/LocationNote'
 import { ReserveButton } from '../../citizen/reserve/ReserveButton'
 import { ReserveSheet, type ReserveTarget } from '../../citizen/reserve/ReserveSheet'
@@ -121,7 +122,7 @@ function EmptyState() {
       <h2 className="font-display text-lg leading-snug font-extrabold">{t.medicine.emptyTitle}</h2>
       <p className="text-sm text-slate">{t.medicine.emptyText}</p>
       <div className="mt-2 flex flex-wrap justify-center gap-3">
-        <ComingSoon icon={Bell} label={t.medicine.alertWhenAvailable} />
+        {FEATURE_AI && <ComingSoon icon={Bell} label={t.medicine.alertWhenAvailable} />}
         <Link
           to="/"
           className="inline-flex h-11 items-center gap-1.5 rounded-control px-3.5 text-[13px] font-semibold text-navy hover:bg-mist focus-visible:outline-2 focus-visible:outline-teal"
@@ -187,7 +188,7 @@ export function MedicinePage() {
           overlap
           className="md:rounded-hero"
           start={<IconButton variant="onDark" icon={BackIcon} label={t.medicine.back} onClick={goBack} />}
-          end={<ComingSoon icon={Bell} label={t.medicine.alertMe} onDark />}
+          end={FEATURE_AI ? <ComingSoon icon={Bell} label={t.medicine.alertMe} onDark /> : undefined}
         >
           <div className="mt-5 flex items-center gap-3.5">
             <div className="flex size-16 shrink-0 items-center justify-center rounded-[20px] bg-lime text-navy">

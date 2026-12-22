@@ -5,6 +5,7 @@ import { findMedicineByBarcode, type Medicine } from '../../data'
 import { useI18n } from '../../i18n/context'
 import { isValidBarcode, normalizeBarcode, scanFeedback } from '../../sell/scan'
 import { Form } from '../../components/Form'
+import { HomeSearch } from './HomeSearch'
 
 // The camera library (zxing) loads only when the scanner opens.
 const BarcodeScanner = lazy(() => import('../../sell/BarcodeScanner').then((m) => ({ default: m.BarcodeScanner })))
@@ -54,6 +55,12 @@ export function BarcodeLookup({ onFound }: { onFound: (medicine: Medicine) => vo
           <p role="alert" className="rounded-2xl bg-warn-soft px-4 py-3 text-sm font-medium text-warn-ink">
             {message}
           </p>
+          {state.step === 'notFound' && (
+            // Unknown barcode: the name search right here, so the sheet is not a dead end.
+            <div className="w-full">
+              <HomeSearch onSelect={onFound} label={t.home.searchByName} />
+            </div>
+          )}
           <Button
             variant="soft"
             icon={ScanBarcode}

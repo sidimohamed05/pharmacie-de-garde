@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router'
-import { Bot, Camera, CalendarCheck, Home as HomeIcon, Languages, Map as MapIcon, Plus, User, type LucideIcon } from 'lucide-react'
+import { Bot, Camera, CalendarCheck, Home as HomeIcon, Languages, Map as MapIcon, Plus, ScanBarcode, User, type LucideIcon } from 'lucide-react'
 import { Link } from 'react-router'
 import { BarcodeLookup } from '../../citizen/home/BarcodeLookup'
 import { HomeSearch } from '../../citizen/home/HomeSearch'
@@ -22,6 +22,7 @@ import { matchesPlaceAndDuty, usePharmacyFilters } from '../../hooks/usePharmacy
 import { useI18n } from '../../i18n/context'
 import { distanceMeters } from '../../lib/geo'
 import { unlockFeedback } from '../../sell/scan'
+import { FEATURE_AI } from '../../lib/features'
 
 const MAP_PATH = '/map'
 const resultsPath = (m: Medicine) => `/m/${m.id}`
@@ -115,6 +116,11 @@ export function CitizenHome() {
     return showAllOpen || filtered ? rows : rows.slice(0, NEARBY_LIMIT)
   }, [pharmacies, statuses, userPos, showAllOpen, openOnly, quartier, dutyOnly, filtered])
 
+  const openScan = () => {
+    unlockFeedback()
+    setScanOpen(true)
+  }
+
   const openMedicine = (m: Medicine) => {
     setScanOpen(false)
     navigate(resultsPath(m))
@@ -140,18 +146,16 @@ export function CitizenHome() {
         <Card elevated padding="sm" className="relative z-20 mx-4 -mt-16">
           <HomeSearch
             onSelect={openMedicine}
-            onScan={() => {
-              unlockFeedback()
-              setScanOpen(true)
-            }}
+            onScan={openScan}
           />
         </Card>
 
-        <nav aria-label={t.home.shortcutsLabel} className="grid grid-cols-4 gap-2.5 px-4 pt-6">
+        {/* Three shortcuts; the assistant (not ready) is a fourth behind VITE_FEATURE_AI. */}
+        <nav aria-label={t.home.shortcutsLabel} className={`grid gap-2.5 px-4 pt-6 ${FEATURE_AI ? 'grid-cols-4' : 'grid-cols-3'}`}>
           <Shortcut icon={Plus} label={t.home.onDutyNow} onClick={showAll} tone="teal" />
           <Shortcut icon={MapIcon} label={t.home.map} to={MAP_PATH} tone="white" />
           <Shortcut icon={CalendarCheck} label={t.home.bookings} to="/r" tone="white" />
-          <Shortcut icon={Bot} label={t.home.assistant} tone="lime" soonLabel={t.home.soon} />
+          {FEATURE_AI && <Shortcut icon={Bot} label={t.home.assistant} tone="lime" soonLabel={t.home.soon} />}
         </nav>
 
         <InstallCard className="mx-4 mt-6" />
@@ -187,7 +191,11 @@ export function CitizenHome() {
           { key: 'bookings', label: t.home.navBookings, icon: CalendarCheck, to: '/r' },
           { key: 'account', label: t.home.navAccount, icon: User, to: '/account' },
         ]}
-        action={{ label: t.home.navPrescription, icon: Camera, onClick: () => setSoonOpen(true) }}
+        action={
+          FEATURE_AI
+            ? { label: t.home.navPrescription, icon: Camera, onClick: () => setSoonOpen(true) }
+            : { label: t.home.navScan, icon: ScanBarcode, onClick: openScan }
+        }
       />
 
       <BottomSheet open={scanOpen} onClose={() => setScanOpen(false)} title={t.home.scanTitle}>
@@ -195,12 +203,14 @@ export function CitizenHome() {
         {scanOpen && <BarcodeLookup onFound={openMedicine} />}
       </BottomSheet>
 
-      <BottomSheet open={soonOpen} onClose={() => setSoonOpen(false)} title={t.home.navPrescription}>
-        <p className="text-[15px]">{t.home.prescriptionSoon}</p>
-        <Button size="lg" variant="dark" fullWidth className="mt-5" onClick={() => setSoonOpen(false)}>
-          {t.home.ok}
-        </Button>
-      </BottomSheet>
+      {FEATURE_AI && (
+        <BottomSheet open={soonOpen} onClose={() => setSoonOpen(false)} title={t.home.navPrescription}>
+          <p className="text-[15px]">{t.home.prescriptionSoon}</p>
+          <Button size="lg" variant="dark" fullWidth className="mt-5" onClick={() => setSoonOpen(false)}>
+            {t.home.ok}
+          </Button>
+        </BottomSheet>
+      )}
 
       <SettingsSheet open={settingsOpen} onClose={() => setSettingsOpen(false)} />
     </div>
