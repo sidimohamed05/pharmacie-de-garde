@@ -32,12 +32,24 @@ export function isInvalidId(error: { code?: string } | null): boolean {
   return error?.code === '22P02'
 }
 
+const membershipLost = new Set<() => void>()
+
+/**
+ * Called when the server answers « not a member » (e.g. the worker was just removed: Realtime does
+ * not deliver that DELETE through RLS), so the app can reload the membership at once.
+ */
+export function onMembershipLost(listener: () => void): () => void {
+  membershipLost.add(listener)
+  return () => void membershipLost.delete(listener)
+}
+
 /**
  * Like fail(), but an RPC error whose message is one of `codes` (a stable key raised by the
  * server, e.g. 'too_many_active') becomes a DataError with that code.
  */
 export function failRpc(scope: string, error: unknown, codes: readonly DataErrorCode[]): never {
   const key = String((error as { message?: unknown })?.message ?? '').trim()
+  if (key === 'not_member') for (const listener of membershipLost) listener()
   const known = codes.find((c) => c === key)
   if (known) throw new DataError(known, error)
   fail(scope, error)
@@ -49,6 +61,7 @@ export function failRpc(scope: string, error: unknown, codes: readonly DataError
  */
 export function failServer(scope: string, error: unknown): never {
   const key = String((error as { message?: unknown })?.message ?? '').trim()
+  if (key === 'not_member') for (const listener of membershipLost) listener()
   if (/^[a-z][a-z0-9_]*$/.test(key)) throw new DataError('rejected', error, key)
   fail(scope, error)
 }

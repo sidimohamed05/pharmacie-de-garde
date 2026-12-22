@@ -148,6 +148,8 @@ export const ADMIN_ACTIONS = [
   'payment_confirmed',
   'payment_rejected',
   'payment_settings',
+  'member_removed',
+  'member_left',
 ] as const
 export type AdminAction = (typeof ADMIN_ACTIONS)[number]
 

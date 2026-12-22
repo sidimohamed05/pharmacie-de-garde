@@ -172,6 +172,43 @@ export async function rejectMember(pharmacyId: string, userId: string): Promise<
   if (error) failServer('rejectMember', error)
 }
 
+// ---------------------------------------------------------------------------- departures (033)
+
+/**
+ * Owner: removes an active worker. Their access ends at once, an open shift is closed, their face
+ * references are deleted; their past sales and attendance stay. Errors: not_owner, member_not_found,
+ * owner_cannot_be_removed.
+ */
+export async function removeMember(pharmacyId: string, userId: string): Promise<{ name: string | null; checked_out: boolean }> {
+  const { data, error } = await client().rpc('remove_member', { p_pharmacy_id: pharmacyId, p_user_id: userId })
+  if (error) failServer('removeMember', error)
+  return data as { name: string | null; checked_out: boolean }
+}
+
+/** A worker leaves the pharmacy (same effect as a removal). Errors: member_not_found, owner_cannot_leave. */
+export async function leavePharmacy(pharmacyId: string): Promise<void> {
+  const { error } = await client().rpc('leave_pharmacy', { p_pharmacy_id: pharmacyId })
+  if (error) failServer('leavePharmacy', error)
+}
+
+export type FormerMember = {
+  user_id: string | null
+  name: string | null
+  /** removed by the owner, or left by themself. */
+  reason: 'removed' | 'left'
+  by_name: string | null
+  at: string
+  /** In the team again (or asked to join again). */
+  back: boolean
+}
+
+/** Owner: who left the team, how, by whom and when (most recent first). */
+export async function getFormerMembers(pharmacyId: string): Promise<FormerMember[]> {
+  const { data, error } = await client().rpc('former_members', { p_pharmacy_id: pharmacyId })
+  if (error) failServer('getFormerMembers', error)
+  return (data as FormerMember[] | null) ?? []
+}
+
 /** Owner: adds an existing account by its exact email. Returns their name. */
 export async function addWorkerByEmail(pharmacyId: string, email: string): Promise<{ full_name: string | null }> {
   const { data, error } = await client().rpc('add_worker_by_email', { p_pharmacy_id: pharmacyId, p_email: email })

@@ -8,6 +8,7 @@ import { useIsAdmin } from '../../pro/adminFlag'
 import { useI18n } from '../../i18n/context'
 import { AttendancePanel } from '../../pro/AttendancePanel'
 import { JoinCodeCard } from '../../pro/JoinCodeCard'
+import { LeavePharmacy } from '../../pro/LeavePharmacy'
 import { MembersPanel } from '../../pro/MembersPanel'
 import { useMembership, type Membership } from '../../pro/membership'
 import { PharmacyDetailsPanel } from '../../pro/PharmacyDetailsPanel'
@@ -178,6 +179,11 @@ export function SettingsPage() {
           <div className="flex min-w-0 flex-col gap-4">
             <PharmacyDetailsPanel membership={membership} onSaved={() => void refresh()} />
             <SettingsPanel membership={membership} onSaved={() => void refresh()} />
+          </div>
+        ) : null}
+        {membership?.status === 'active' && membership.role === 'worker' ? (
+          <div className="flex min-w-0 flex-col gap-4">
+            <LeavePharmacy membership={membership} />
           </div>
         ) : null}
         <AccountSection />

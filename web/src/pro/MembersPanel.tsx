@@ -1,18 +1,22 @@
-import { BadgeCheck, CircleCheck, Clock, Mail, MessageCircle, UserPlus } from 'lucide-react'
+import { BadgeCheck, CircleCheck, Clock, History, LogOut, Mail, MessageCircle, UserMinus, UserPlus } from 'lucide-react'
 import { useCallback, useEffect, useId, useState, type FormEvent } from 'react'
 import { Alert, Button, Form, PhoneField, TextField } from '../components/Form'
-import { Ltr, Phone } from '../components/Numbers'
+import { DateText, Ltr, Phone } from '../components/Numbers'
+import { BottomSheet } from '../components/ui/BottomSheet'
 import { Template } from '../components/Template'
 import { useI18n } from '../i18n/context'
 import {
   addWorkerByEmail,
   approveMember,
   getJoinCode,
+  getFormerMembers,
   getMembers,
   getTeamPhones,
   inviteByPhone,
   rejectMember,
+  removeMember,
   subscribeMembers,
+  type FormerMember,
   type Member,
   type TeamPhone,
 } from '../data'
@@ -24,6 +28,7 @@ import { proErrorMessage } from './errors'
 // Errors are logged by the data layer.
 const fetchMembers = (pharmacyId: string): Promise<Member[]> => getMembers(pharmacyId).catch(() => [])
 const fetchPhones = (pharmacyId: string): Promise<Map<string, TeamPhone>> => getTeamPhones(pharmacyId).catch(() => new Map())
+const fetchFormer = (pharmacyId: string): Promise<FormerMember[]> => getFormerMembers(pharmacyId).catch(() => [])
 
 /** Digits only (spaces, +, dashes and Arabic-Indic digits allowed): a phone typed in the email box. */
 function looksLikePhone(text: string): boolean {
@@ -196,26 +201,32 @@ export function MembersPanel({ pharmacyId, pharmacyName }: { pharmacyId: string;
   const { t } = useI18n()
   const [members, setMembers] = useState<Member[]>([])
   const [phones, setPhones] = useState<Map<string, TeamPhone>>(new Map())
+  const [former, setFormer] = useState<FormerMember[]>([])
   const [busyId, setBusyId] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [removing, setRemoving] = useState<Member | null>(null)
+  const [removeBusy, setRemoveBusy] = useState(false)
+  const [removed, setRemoved] = useState<{ name: string; checkedOut: boolean } | null>(null)
 
   const load = useCallback(async () => {
-    const [list, numbers] = await Promise.all([fetchMembers(pharmacyId), fetchPhones(pharmacyId)])
+    const [list, numbers, gone] = await Promise.all([fetchMembers(pharmacyId), fetchPhones(pharmacyId), fetchFormer(pharmacyId)])
     setMembers(list)
     setPhones(numbers)
+    setFormer(gone)
   }, [pharmacyId])
 
   useEffect(() => {
     let active = true
-    const apply = ([list, numbers]: [Member[], Map<string, TeamPhone>]) => {
+    const apply = ([list, numbers, gone]: [Member[], Map<string, TeamPhone>, FormerMember[]]) => {
       if (!active) return
       setMembers(list)
       setPhones(numbers)
+      setFormer(gone)
     }
-    const both = () => Promise.all([fetchMembers(pharmacyId), fetchPhones(pharmacyId)])
-    void both().then(apply)
+    const all = () => Promise.all([fetchMembers(pharmacyId), fetchPhones(pharmacyId), fetchFormer(pharmacyId)])
+    void all().then(apply)
     // New join requests appear live.
-    const unsubscribe = subscribeMembers(pharmacyId, () => void both().then(apply))
+    const unsubscribe = subscribeMembers(pharmacyId, () => void all().then(apply))
     return () => {
       active = false
       unsubscribe()
@@ -231,6 +242,23 @@ export function MembersPanel({ pharmacyId, pharmacyName }: { pharmacyId: string;
       setError(proErrorMessage(error, t))
     }
     setBusyId(null)
+    await load()
+  }
+
+  const remove = async () => {
+    if (!removing) return
+    const name = displayName(removing)
+    setRemoveBusy(true)
+    setError(null)
+    setRemoved(null)
+    try {
+      const result = await removeMember(pharmacyId, removing.user_id)
+      setRemoved({ name: result.name || name, checkedOut: result.checked_out })
+    } catch (e) {
+      setError(proErrorMessage(e, t))
+    }
+    setRemoveBusy(false)
+    setRemoving(null)
     await load()
   }
 
@@ -310,14 +338,95 @@ export function MembersPanel({ pharmacyId, pharmacyName }: { pharmacyId: string;
                   </span>
                 )}
               </span>
-              <span className="inline-flex items-center gap-1 text-sm text-slate">
-                <CircleCheck size={14} aria-hidden="true" className="text-teal-dark" />
-                {m.role === 'owner' ? t.pro.roleOwner : t.pro.roleWorker}
+              <span className="flex shrink-0 items-center gap-3">
+                <span className="inline-flex items-center gap-1 text-sm text-slate">
+                  <CircleCheck size={14} aria-hidden="true" className="text-teal-dark" />
+                  {m.role === 'owner' ? t.pro.roleOwner : t.pro.roleWorker}
+                </span>
+                {m.role === 'worker' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRemoved(null)
+                      setRemoving(m)
+                    }}
+                    aria-label={t.pro.removeMember.label.replace('{name}', displayName(m))}
+                    className="inline-flex h-9 items-center gap-1 rounded-control border border-edge px-3 text-sm font-medium text-danger hover:border-danger"
+                  >
+                    <UserMinus size={16} aria-hidden="true" />
+                    {t.pro.removeMember.button}
+                  </button>
+                )}
               </span>
             </li>
           ))}
         </ul>
+        {removed && (
+          <Alert kind="success">
+            <Template
+              text={removed.checkedOut ? t.pro.removeMember.doneCheckedOut : t.pro.removeMember.done}
+              values={{ name: <bdi>{removed.name}</bdi> }}
+            />
+          </Alert>
+        )}
       </section>
+
+      {former.length > 0 && (
+        <section className="flex flex-col gap-3 rounded-card border border-edge bg-white p-4">
+          <h2 className="inline-flex items-center gap-2 text-sm font-semibold text-slate">
+            <History size={16} aria-hidden="true" />
+            {t.pro.formerMembers.title}
+          </h2>
+          <ul className="flex flex-col divide-y divide-edge">
+            {former.map((f, i) => (
+              <li key={`${f.user_id ?? 'gone'}-${f.at}-${i}`} className="flex flex-col gap-0.5 py-2 text-sm">
+                <bdi className="font-medium">{f.name || '—'}</bdi>
+                <span className="inline-flex flex-wrap items-center gap-x-2 text-xs text-slate">
+                  {f.reason === 'left' ? (
+                    <span className="inline-flex items-center gap-1">
+                      <LogOut size={12} aria-hidden="true" />
+                      {t.pro.formerMembers.left}
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1">
+                      <UserMinus size={12} aria-hidden="true" />
+                      <Template text={t.pro.formerMembers.removedBy} values={{ by: <bdi>{f.by_name || '—'}</bdi> }} />
+                    </span>
+                  )}
+                  <span>·</span>
+                  <DateText day={f.at.slice(0, 10)} />
+                  {f.back && (
+                    <span className="inline-flex items-center gap-1 font-semibold text-teal-dark">
+                      <CircleCheck size={12} aria-hidden="true" />
+                      {t.pro.formerMembers.back}
+                    </span>
+                  )}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      <BottomSheet open={removing !== null} onClose={() => !removeBusy && setRemoving(null)} title={t.pro.removeMember.title}>
+        {removing && (
+          <div className="flex flex-col gap-3">
+            <p className="font-semibold">
+              <Template text={t.pro.removeMember.confirm} values={{ name: <bdi>{displayName(removing)}</bdi> }} />
+            </p>
+            <p className="text-sm text-slate">{t.pro.removeMember.keep}</p>
+            <div className="flex flex-wrap gap-2">
+              <Button type="button" onClick={() => void remove()} loading={removeBusy} loadingLabel={t.pro.removeMember.removing} variant="danger">
+                <UserMinus size={18} aria-hidden="true" />
+                {t.pro.removeMember.yes}
+              </Button>
+              <Button type="button" variant="secondary" disabled={removeBusy} onClick={() => setRemoving(null)}>
+                {t.pro.removeMember.cancel}
+              </Button>
+            </div>
+          </div>
+        )}
+      </BottomSheet>
     </div>
   )
 }

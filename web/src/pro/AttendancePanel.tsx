@@ -4,6 +4,8 @@ import { DateText, Distance, TimeOfDay } from '../components/Numbers'
 import { Plural } from '../components/Template'
 import { useI18n } from '../i18n/context'
 import { getShifts, subscribePharmacyAttendance, type Shift } from '../data'
+import { FormerBadge } from './FormerBadge'
+import { useFormerMembers } from './formerMembers'
 
 
 /** Today in Nouakchott (UTC+0, no daylight saving), as "YYYY-MM-DD". */
@@ -29,6 +31,7 @@ export function AttendancePanel({ pharmacyId }: { pharmacyId: string }) {
   const { t, dir } = useI18n()
   const [day, setDay] = useState(today)
   const [result, setResult] = useState<{ day: string; shifts: Shift[] } | null>(null)
+  const former = useFormerMembers(pharmacyId)
 
   useEffect(() => {
     let active = true
@@ -111,12 +114,16 @@ export function AttendancePanel({ pharmacyId }: { pharmacyId: string }) {
       ) : (
         <ul className="flex flex-col divide-y divide-edge">
           {shifts.map((s) => {
-            const name = s.profile?.full_name || s.profile?.email || t.attendance.formerMember
+            const gone = former.get(s.user_id)
+            const name = s.profile?.full_name || s.profile?.email || gone?.name || t.attendance.formerMember
             const MethodIcon = s.method === 'face' ? ScanFace : KeyRound
             return (
               <li key={s.id} className="flex flex-col gap-1 py-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <bdi className="font-medium">{name}</bdi>
+                  <span className="inline-flex flex-wrap items-center gap-2">
+                    <bdi className="font-medium">{name}</bdi>
+                    {(gone || !s.profile) && <FormerBadge />}
+                  </span>
                   <span className="inline-flex items-center gap-1 text-xs text-slate">
                     <MethodIcon size={14} aria-hidden="true" className="text-navy" />
                     {s.method === 'face' ? t.attendance.methodFace : t.attendance.methodPin}

@@ -306,14 +306,16 @@ export function Form({
 type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   loading?: boolean
   loadingLabel?: string
-  variant?: 'primary' | 'secondary'
+  variant?: 'primary' | 'secondary' | 'danger'
 }
 
 export function Button({ loading, loadingLabel, variant = 'primary', children, disabled, className = '', ...rest }: ButtonProps) {
   const look =
     variant === 'primary'
       ? 'bg-navy text-white hover:bg-navy/90'
-      : 'border border-edge bg-white text-navy hover:border-teal hover:bg-teal-soft'
+      : variant === 'danger'
+        ? 'bg-danger text-white hover:bg-danger/90'
+        : 'border border-edge bg-white text-navy hover:border-teal hover:bg-teal-soft'
   return (
     <button
       {...rest}

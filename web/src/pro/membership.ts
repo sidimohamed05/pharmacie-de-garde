@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useState } from 'react'
 import { useAuth } from '../auth/context'
-import { getMyMembership, subscribeMyMembership, type Membership } from '../data'
+import { getMyMembership, onMembershipLost, subscribeMyMembership, type Membership } from '../data'
 
 export type { Membership }
 
@@ -11,7 +11,8 @@ export type MembershipState = { membership: Membership | null; loading: boolean;
 /**
  * The signed-in user's pharmacy membership (at most one, see 002).
  * Kept fresh by Realtime on pharmacy_members, plus a slow poll while pending
- * (Realtime does not deliver a DELETE through RLS, e.g. when a request is rejected).
+ * (Realtime does not deliver a DELETE through RLS, e.g. when a request is rejected); read again
+ * when the server answers « not a member » and when the app comes back to the front.
  * Used once, by the pharmacist shell; screens read it with useMembership().
  */
 export function useMembershipState(): MembershipState {
@@ -41,11 +42,21 @@ export function useMembershipState(): MembershipState {
       setMembership(next)
       setLoading(false)
     }
-    void load(user.id).then(apply)
-    const unsubscribe = subscribeMyMembership(user.id, () => void load(user.id).then(apply))
+    const reload = () => void load(user.id).then(apply)
+    reload()
+    const unsubscribe = subscribeMyMembership(user.id, reload)
+    // Removed from the team (033): Realtime does not deliver that DELETE through RLS, so the
+    // membership is read again when the server says « not a member » and when the app comes back.
+    const stopLost = onMembershipLost(reload)
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') reload()
+    }
+    document.addEventListener('visibilitychange', onVisible)
     return () => {
       active = false
       unsubscribe()
+      stopLost()
+      document.removeEventListener('visibilitychange', onVisible)
     }
   }, [user, load])
 

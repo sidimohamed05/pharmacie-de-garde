@@ -33,6 +33,8 @@ import { localeOf, useI18n } from '../../i18n/context'
 import { addDays, dayCount, isDay, nouakchottToday } from '../../lib/days'
 import { proErrorMessage } from '../../pro/errors'
 import { downloadBlob } from '../../pro/import/template'
+import { FormerBadge } from '../../pro/FormerBadge'
+import { useFormerMembers } from '../../pro/formerMembers'
 import { useMembership } from '../../pro/membership'
 import { ProPage } from '../../pro/ProPage'
 import { BarChart, type Bar } from '../../pro/stats/BarChart'
@@ -172,6 +174,7 @@ function TopList({ list, by }: { list: StatsMedicine[]; by: 'boxes' | 'revenue' 
 }
 
 function Report({ stats, pharmacyId, period }: { stats: PharmacyStats; pharmacyId: string; period: Period }) {
+  const former = useFormerMembers(pharmacyId)
   const { t, lang } = useI18n()
   const ts = t.stats
   const [metric, setMetric] = useState<'revenue' | 'boxes'>('revenue')
@@ -345,7 +348,10 @@ function Report({ stats, pharmacyId, period }: { stats: PharmacyStats; pharmacyI
                 {stats.by_member.map((m) => (
                   <li key={m.user_id ?? 'unknown'} className="flex items-center justify-between gap-3 py-2">
                     <span className="min-w-0">
-                      <bdi className="block truncate font-medium">{m.name ?? ts.unknownMember}</bdi>
+                      <span className="flex min-w-0 items-center gap-2">
+                        <bdi className="block truncate font-medium">{m.name ?? ts.unknownMember}</bdi>
+                        {m.user_id && former.has(m.user_id) && <FormerBadge />}
+                      </span>
                       <span className="text-xs text-slate">
                         <Plural n={m.sales} forms={ts.salesCount} /> · <Plural n={m.boxes} forms={ts.boxesCount} />
                       </span>

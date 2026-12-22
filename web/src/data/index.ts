@@ -1,6 +1,6 @@
 // Data layer: every Supabase call of the web app goes through these functions.
 export * from './types'
-export { configError } from './client'
+export { configError, onMembershipLost } from './client'
 export {
   getPharmacies,
   getPharmacy,
