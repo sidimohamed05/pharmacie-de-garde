@@ -162,6 +162,11 @@ Demandé par l'utilisateur le 2026-12-20, **à ne pas exécuter maintenant** :
   - Journal de chaque action d'un superviseur (qui, quoi, quand), non modifiable depuis le client.
   - Page de gestion des superviseurs.
 
+## Après le lancement
+- **Version iPhone via Capacitor iOS** (demandé par l'utilisateur le 2026-12-22, **à ne pas exécuter maintenant**).
+  - Coûts : compte Apple Developer **99 $ par an** ; build sur un Mac (ou GitHub Actions macOS) ; revue App Store.
+  - **Déclencheur** : à activer quand les abonnements génèrent des revenus.
+
 ## Reconnaissance faciale — valeurs mesurées (2026-12-09, laptop de l'utilisateur, Chrome Linux)
 - `@vladmandic/human` 3.3.6, backend **webgl**, modèles locaux dans `public/models/` (11,41 Mo) : `blazeface`, `facemesh`, `iris`, `faceres`. Recopie : `npm run models:copy`.
 - **N = 1024** (faceres) → `vector(1024)` dans `004`.
