@@ -36,9 +36,6 @@ export async function enablePush(lang: PushLang, ask: boolean): Promise<boolean>
   if (receive !== 'granted') return false
   if (!listening) {
     listening = true
-    // Same ids as the « channel » sent by send-push. Reservations ring like a call; the rest is normal.
-    await push.createChannel({ id: 'reservations', name: 'الحجوزات', importance: 5, visibility: 1, sound: 'default' }).catch(() => undefined)
-    await push.createChannel({ id: 'general', name: 'دوائي', importance: 3, visibility: 1 }).catch(() => undefined)
     await push.addListener('registration', ({ value }) => {
       registerPushToken(value, currentLang).catch((error: unknown) => console.warn('[push] token not saved', error))
     })
@@ -46,6 +43,48 @@ export async function enablePush(lang: PushLang, ask: boolean): Promise<boolean>
   }
   await push.register() // Firebase answers through the « registration » listener (also when the token changes)
   return true
+}
+
+/** Same ids as the `channel` sent by send-push (messages.ts) and the manifest's default channel. */
+export const CHANNEL_BOOKINGS = 'dawai_bookings'
+export const CHANNEL_GENERAL = 'dawai_general'
+// Channels created before 2026-12-22 (importance not shown as a pop-up on Samsung). Android never lets an
+// app change a channel once created, so the new ones have new ids and the old ones are removed.
+const OLD_CHANNELS = ['reservations', 'general']
+
+/**
+ * Android notification channels, created at every start of the app (creating an existing one changes
+ * nothing), before any permission question: a notification that arrives for a missing channel is shown
+ * on Firebase's default one, with a sound but no pop-up. Bookings: importance 5 (HIGH, heads-up), sound,
+ * vibration, shown on the lock screen.
+ */
+export async function setupPushChannels(): Promise<void> {
+  if (!pushAvailable) return
+  const push = await load()
+  await Promise.all(OLD_CHANNELS.map((id) => push.deleteChannel({ id }).catch(() => undefined)))
+  await push
+    .createChannel({
+      id: CHANNEL_BOOKINGS,
+      name: 'الحجوزات الجديدة',
+      description: 'تنبيه فوري عند وصول حجز جديد إلى صيدليتك',
+      importance: 5,
+      visibility: 1,
+      sound: 'default',
+      vibration: true,
+      lights: true,
+    })
+    .catch((error: unknown) => console.warn('[push] channel', error))
+  await push
+    .createChannel({
+      id: CHANNEL_GENERAL,
+      name: 'إشعارات دوائي',
+      description: 'حالة حجوزاتك وتنبيهات الاشتراك',
+      importance: 4,
+      visibility: 1,
+      sound: 'default',
+      vibration: true,
+    })
+    .catch((error: unknown) => console.warn('[push] channel', error))
 }
 
 /** A tap on a notification opens its page (only pages of the app: send-push writes relative links). */

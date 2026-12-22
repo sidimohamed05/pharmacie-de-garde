@@ -76,7 +76,16 @@ export async function sendToDevice(
         token: device,
         notification: { title: message.title, body: message.body },
         data: { ...data, url: message.url },
-        android: { priority: 'HIGH', notification: { channel_id: message.channel, sound: 'default' } },
+        android: {
+          priority: 'HIGH',
+          notification: {
+            channel_id: message.channel,
+            sound: 'default',
+            notification_priority: 'PRIORITY_HIGH', // Android 7 and older (no channels): pop-up
+            visibility: 'PUBLIC',
+            default_vibrate_timings: true,
+          },
+        },
       },
     }),
   })

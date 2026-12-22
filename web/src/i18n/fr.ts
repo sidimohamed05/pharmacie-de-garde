@@ -1299,6 +1299,7 @@ const fr: Messages = {
     attendance: 'Présences',
     settings: 'Réglages',
     account: 'Compte',
+    citizenView: 'Espace citoyen',
   },
   proHome: {
     open: 'Ouverte maintenant',

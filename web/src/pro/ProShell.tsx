@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useEffect, type ReactNode } from 'react'
 import {
   BellRing,
   CalendarCheck,
@@ -11,6 +11,7 @@ import {
   Settings,
   ShieldAlert,
   ShieldCheck,
+  Smartphone,
   Users,
   X,
   type LucideIcon,
@@ -23,6 +24,7 @@ import { BottomNav } from '../components/ui/BottomNav'
 import { useAuth } from '../auth/context'
 import { signOut } from '../data'
 import { useI18n } from '../i18n/context'
+import { setMode } from '../lib/mode'
 import { PushPrompt } from '../components/PushPrompt'
 import { useIsAdmin } from './adminFlag'
 import { useNewFaceDevices } from './faceDevice'
@@ -96,6 +98,14 @@ function Sidebar({ membership }: { membership: Membership }) {
           )
         })}
       </nav>
+      <Link
+        to="/"
+        onClick={() => setMode('citizen')}
+        className="mb-1 flex h-12 items-center gap-3 rounded-[14px] px-3 text-[15px] font-medium text-on-navy-muted hover:bg-white/8 hover:text-white focus-visible:outline-2 focus-visible:outline-lime"
+      >
+        <Smartphone size={20} aria-hidden="true" />
+        {t.proNav.citizenView}
+      </Link>
       {admin && (
         <Link
           to="/admin"
@@ -157,6 +167,21 @@ function MobileNav({ membership }: { membership: Membership }) {
 function ProPushPrompt() {
   const { t } = useI18n()
   return <PushPrompt text={t.push.proText} className="mx-4 mt-4 lg:mx-8" />
+}
+
+/** Phone: back to the citizen screens (the choice is remembered for the next launch). */
+function MobileCitizenLink() {
+  const { t } = useI18n()
+  return (
+    <Link
+      to="/"
+      onClick={() => setMode('citizen')}
+      className="flex h-10 items-center justify-center gap-2 bg-white text-sm font-semibold text-teal-dark focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-teal lg:hidden"
+    >
+      <Smartphone size={16} aria-hidden="true" />
+      {t.proNav.citizenView}
+    </Link>
+  )
 }
 
 /** Phone, supervisors only: the bottom bar is full, so the way to /admin is a slim strip above the page. */
@@ -273,6 +298,7 @@ function ActiveShell({ membership, children }: { membership: Membership; childre
       <div className="lg:flex">
         <Sidebar membership={membership} />
         <div className="pb-bottom-nav min-w-0 flex-1 lg:pb-12">
+          <MobileCitizenLink />
           <MobileAdminLink />
           <RequestToast />
           <FaceDeviceAlert />
@@ -292,6 +318,11 @@ function ActiveShell({ membership, children }: { membership: Membership; childre
 export function ProShell() {
   const state = useMembershipState()
   const active = state.membership?.status === 'active' ? state.membership : null
+  // An active member who is on the pharmacist side: the app reopens here (LaunchRedirect).
+  const isActive = active !== null
+  useEffect(() => {
+    if (isActive) setMode('pro')
+  }, [isActive])
   return (
     <MembershipContext.Provider value={state}>
       <div className="pro-v2 min-h-dvh bg-mist font-ui text-navy">

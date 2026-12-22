@@ -20,7 +20,8 @@ export async function setupNativeApp(router: Router): Promise<void> {
   await StatusBar.setStyle({ style: Style.Dark }).catch(() => undefined)
   await StatusBar.setBackgroundColor({ color: '#0B2E59' }).catch(() => undefined)
 
-  // Back button: closes an open sheet first, then the previous screen (react-router), then leaves the app.
+  // Back button: closes an open sheet first, then the previous screen (react-router), then leaves the app
+  // (also from /pro: the pharmacist's home screen, where the app reopens).
   await App.addListener('backButton', () => {
     const sheets = document.querySelectorAll<HTMLDialogElement>('dialog[open]')
     const top = sheets[sheets.length - 1]
@@ -30,7 +31,7 @@ export async function setupNativeApp(router: Router): Promise<void> {
     }
     const idx = (window.history.state as { idx?: number } | null)?.idx ?? 0
     if (idx > 0) void router.navigate(-1)
-    else if (router.state.location.pathname !== '/') void router.navigate('/', { replace: true })
+    else if (!['/', '/pro'].includes(router.state.location.pathname)) void router.navigate('/', { replace: true })
     else void App.exitApp()
   })
 

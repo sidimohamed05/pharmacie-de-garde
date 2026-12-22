@@ -4,7 +4,7 @@
 export type Kind = 'reservation_new' | 'reservation_accepted' | 'reservation_rejected' | 'subscription_ending'
 export type Lang = 'ar' | 'fr' | 'en'
 export type Args = Record<string, unknown>
-export type Message = { title: string; body: string; url: string; channel: 'reservations' | 'general' }
+export type Message = { title: string; body: string; url: string; channel: 'dawai_bookings' | 'dawai_general' }
 
 const TEXTS: Record<Lang, Record<Kind, { title: string; body: string }>> = {
   ar: {
@@ -57,6 +57,6 @@ export function buildMessage(kind: Kind, lang: string, args: Args): Message {
     title: fill(texts.title),
     body: fill(texts.body),
     url: urlOf(kind, args),
-    channel: kind === 'reservation_new' ? 'reservations' : 'general',
+    channel: kind === 'reservation_new' ? 'dawai_bookings' : 'dawai_general',
   }
 }

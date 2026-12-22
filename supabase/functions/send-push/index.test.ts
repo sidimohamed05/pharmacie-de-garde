@@ -86,7 +86,7 @@ test('sends each queued row to every device, in its language, and reports sent r
   assert.equal(toOwner.notification.title, 'حجز جديد')
   assert.match(toOwner.notification.body, /Doliprane 1000/)
   assert.deepEqual(toOwner.data, { kind: 'reservation_new', url: '/pro/requests' })
-  assert.equal(toOwner.android.notification.channel_id, 'reservations')
+  assert.equal(toOwner.android.notification.channel_id, 'dawai_bookings')
   const toCitizen = JSON.parse(sends[2].body).message
   assert.equal(toCitizen.notification.title, 'Réservation acceptée')
   assert.match(toCitizen.notification.body, /14:05/)

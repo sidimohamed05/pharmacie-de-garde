@@ -20,6 +20,11 @@
             </intent-filter>
         </activity>
 
+        <!-- A notification sent without a known channel falls back to this one (heads-up, not the silent default). -->
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_channel_id"
+            android:value="dawai_general" />
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

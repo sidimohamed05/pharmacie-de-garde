@@ -1297,6 +1297,7 @@ const ar = {
     attendance: 'سجل الحضور',
     settings: 'الإعدادات',
     account: 'حسابي',
+    citizenView: 'واجهة المواطن',
   },
   proHome: {
     open: 'مفتوحة الآن',
