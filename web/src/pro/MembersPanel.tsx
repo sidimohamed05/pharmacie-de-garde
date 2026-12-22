@@ -1,6 +1,6 @@
-import { BadgeCheck, CircleCheck, Clock, MessageCircle, UserPlus } from 'lucide-react'
-import { useCallback, useEffect, useState, type FormEvent } from 'react'
-import { Alert, Button, PhoneField, TextField } from '../components/Form'
+import { BadgeCheck, CircleCheck, Clock, Mail, MessageCircle, UserPlus } from 'lucide-react'
+import { useCallback, useEffect, useId, useState, type FormEvent } from 'react'
+import { Alert, Button, Form, PhoneField, TextField } from '../components/Form'
 import { Ltr, Phone } from '../components/Numbers'
 import { Template } from '../components/Template'
 import { useI18n } from '../i18n/context'
@@ -16,7 +16,7 @@ import {
   type Member,
   type TeamPhone,
 } from '../data'
-import { isMrPhone, toE164 } from '../lib/phone'
+import { isMrPhone, localDigits, toE164 } from '../lib/phone'
 import { whatsappUrl } from '../lib/links'
 import { publicUrl } from '../lib/native'
 import { proErrorMessage } from './errors'
@@ -25,17 +25,31 @@ import { proErrorMessage } from './errors'
 const fetchMembers = (pharmacyId: string): Promise<Member[]> => getMembers(pharmacyId).catch(() => [])
 const fetchPhones = (pharmacyId: string): Promise<Map<string, TeamPhone>> => getTeamPhones(pharmacyId).catch(() => new Map())
 
+/** Digits only (spaces, +, dashes and Arabic-Indic digits allowed): a phone typed in the email box. */
+function looksLikePhone(text: string): boolean {
+  return /^[\s+().\-0-9\u0660-\u0669\u06F0-\u06F9]+$/.test(text) && /[0-9\u0660-\u0669\u06F0-\u06F9]/.test(text)
+}
+
 /**
- * First way to add a worker: the owner types the number, the button opens WhatsApp with a ready
- * message and the join link (a real link: no pop-up blocker). The server only records the number,
+ * The only visible way to add a worker: the owner types the number, the button opens WhatsApp with a
+ * ready message and the join link (a real link: no pop-up blocker). The server only records the number,
  * to show « this is the number you invited » on the request. Nobody is ever added by number.
+ * Adding an existing account by exact email stays available behind a small « or add by email » link;
+ * a number typed there by mistake is moved to the phone box instead of being refused.
  */
-function InviteByPhone({ pharmacyId, pharmacyName }: { pharmacyId: string; pharmacyName: string }) {
+function AddWorker({ pharmacyId, pharmacyName, onAdded }: { pharmacyId: string; pharmacyName: string; onAdded: () => Promise<void> }) {
   const { t } = useI18n()
+  const phoneId = useId()
   const [phone, setPhone] = useState('')
+  const [moved, setMoved] = useState(false)
   const [code, setCode] = useState<string | null>(null)
   const [sent, setSent] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [emailOpen, setEmailOpen] = useState(false)
+  const [email, setEmail] = useState('')
+  const [adding, setAdding] = useState(false)
+  const [added, setAdded] = useState<string | null>(null)
+  const [emailError, setEmailError] = useState<string | null>(null)
 
   useEffect(() => {
     getJoinCode(pharmacyId)
@@ -49,11 +63,43 @@ function InviteByPhone({ pharmacyId, pharmacyName }: { pharmacyId: string; pharm
     : ''
   const href = ready ? whatsappUrl(toE164(phone), message) : undefined
 
+  /** A number in the email box goes to the phone box (never refused); false stops the email form. */
+  const movePhone = (): boolean => {
+    if (!looksLikePhone(email)) return true
+    setPhone(localDigits(email))
+    setEmail('')
+    setSent(null)
+    setError(null)
+    setMoved(true)
+    document.getElementById(phoneId)?.focus()
+    return false
+  }
+
+  const addWorker = async (event: FormEvent) => {
+    event.preventDefault()
+    setAdding(true)
+    setEmailError(null)
+    setAdded(null)
+    let data: { full_name: string | null }
+    try {
+      data = await addWorkerByEmail(pharmacyId, email.trim())
+    } catch (e) {
+      setAdding(false)
+      setEmailError(proErrorMessage(e, t, { already_member: 'worker_already_member' }))
+      return
+    }
+    setAdding(false)
+    setAdded(data.full_name || email.trim())
+    setEmail('')
+    await onAdded()
+  }
+
   return (
     <section className="flex flex-col gap-3 rounded-card border border-edge bg-white p-4">
       <h2 className="text-sm font-semibold text-slate">{t.pro.invitePhone.title}</h2>
       <p className="text-sm text-slate">{t.pro.invitePhone.text}</p>
       <PhoneField
+        id={phoneId}
         label={t.pro.invitePhone.label}
         hint={<Template text={t.pro.phoneHint} values={{ prefix: <Ltr>+222</Ltr> }} />}
         value={phone}
@@ -61,8 +107,10 @@ function InviteByPhone({ pharmacyId, pharmacyName }: { pharmacyId: string; pharm
           setPhone(digits)
           setSent(null)
           setError(null)
+          setMoved(false)
         }}
       />
+      {moved && <Alert kind="info">{t.pro.looksLikePhone}</Alert>}
       <a
         href={href}
         target="_blank"
@@ -75,6 +123,7 @@ function InviteByPhone({ pharmacyId, pharmacyName }: { pharmacyId: string; pharm
           }
           const number = phone
           setSent(number)
+          setMoved(false)
           // Recorded in the background; WhatsApp opens at once whatever happens.
           inviteByPhone(pharmacyId, number).catch((e) => setError(proErrorMessage(e, t, { daily_limit_reached: 'invite_daily_limit' })))
         }}
@@ -91,6 +140,49 @@ function InviteByPhone({ pharmacyId, pharmacyName }: { pharmacyId: string; pharm
         </Alert>
       )}
       {error && <Alert kind="error">{error}</Alert>}
+
+      <div className="border-t border-edge pt-3">
+        <button
+          type="button"
+          aria-expanded={emailOpen}
+          aria-controls={`${phoneId}-email`}
+          onClick={() => setEmailOpen((open) => !open)}
+          className="inline-flex items-center gap-1 text-sm font-medium text-teal-dark underline underline-offset-4 hover:text-navy"
+        >
+          <Mail size={16} aria-hidden="true" />
+          {t.pro.orAddByEmail}
+        </button>
+      </div>
+      {emailOpen && (
+        <Form id={`${phoneId}-email`} onSubmit={addWorker} beforeCheck={movePhone} className="flex flex-col gap-3">
+          <TextField
+            label={t.pro.addByEmail}
+            type="email"
+            dir="ltr"
+            autoComplete="off"
+            required
+            hint={t.pro.addByEmailHint}
+            value={email}
+            onChange={(e) => {
+              setEmail(e.target.value)
+              setAdded(null)
+              setEmailError(null)
+            }}
+          />
+          {added && (
+            <Alert kind="success">
+              <Template text={t.pro.added} values={{ name: <bdi>{added}</bdi> }} />
+            </Alert>
+          )}
+          {emailError && <Alert kind="error">{emailError}</Alert>}
+          <div>
+            <Button type="submit" variant="secondary" loading={adding} loadingLabel={t.pro.adding}>
+              <UserPlus size={18} aria-hidden="true" />
+              {t.pro.add}
+            </Button>
+          </div>
+        </Form>
+      )}
     </section>
   )
 }
@@ -99,16 +191,13 @@ function displayName(m: Member): string {
   return m.profile?.full_name || m.profile?.email || '—'
 }
 
-/** Owner view: invite by phone, pending join requests (approve / reject), active team, add by exact email. */
+/** Owner view: add a worker (phone first, email behind a link), pending join requests (approve / reject), active team. */
 export function MembersPanel({ pharmacyId, pharmacyName }: { pharmacyId: string; pharmacyName: string }) {
   const { t } = useI18n()
   const [members, setMembers] = useState<Member[]>([])
   const [phones, setPhones] = useState<Map<string, TeamPhone>>(new Map())
   const [busyId, setBusyId] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [email, setEmail] = useState('')
-  const [adding, setAdding] = useState(false)
-  const [added, setAdded] = useState<string | null>(null)
 
   const load = useCallback(async () => {
     const [list, numbers] = await Promise.all([fetchMembers(pharmacyId), fetchPhones(pharmacyId)])
@@ -145,25 +234,6 @@ export function MembersPanel({ pharmacyId, pharmacyName }: { pharmacyId: string;
     await load()
   }
 
-  const addWorker = async (event: FormEvent) => {
-    event.preventDefault()
-    setAdding(true)
-    setError(null)
-    setAdded(null)
-    let data: { full_name: string | null }
-    try {
-      data = await addWorkerByEmail(pharmacyId, email.trim())
-    } catch (error) {
-      setAdding(false)
-      setError(proErrorMessage(error, t, { already_member: 'worker_already_member' }))
-      return
-    }
-    setAdding(false)
-    setAdded(data.full_name || email.trim())
-    setEmail('')
-    await load()
-  }
-
   const pending = members.filter((m) => m.status === 'pending')
   const active = members.filter((m) => m.status === 'active')
 
@@ -171,7 +241,7 @@ export function MembersPanel({ pharmacyId, pharmacyName }: { pharmacyId: string;
     <div className="flex flex-col gap-4">
       {error && <Alert kind="error">{error}</Alert>}
 
-      <InviteByPhone pharmacyId={pharmacyId} pharmacyName={pharmacyName} />
+      <AddWorker pharmacyId={pharmacyId} pharmacyName={pharmacyName} onAdded={load} />
 
       <section className="flex flex-col gap-3 rounded-card border border-edge bg-white p-4">
         <h2 className="text-sm font-semibold text-slate">{t.pro.pendingRequests}</h2>
@@ -247,30 +317,6 @@ export function MembersPanel({ pharmacyId, pharmacyName }: { pharmacyId: string;
             </li>
           ))}
         </ul>
-
-        <form onSubmit={addWorker} className="flex flex-col gap-3 border-t border-edge pt-4">
-          <TextField
-            label={t.pro.addByEmail}
-            type="email"
-            dir="ltr"
-            autoComplete="off"
-            required
-            hint={t.pro.addByEmailHint}
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-          />
-          {added && (
-            <Alert kind="success">
-              <Template text={t.pro.added} values={{ name: <bdi>{added}</bdi> }} />
-            </Alert>
-          )}
-          <div>
-            <Button type="submit" variant="secondary" loading={adding} loadingLabel={t.pro.adding}>
-              <UserPlus size={18} aria-hidden="true" />
-              {t.pro.add}
-            </Button>
-          </div>
-        </form>
       </section>
     </div>
   )

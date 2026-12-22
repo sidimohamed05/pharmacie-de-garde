@@ -490,6 +490,8 @@ const en: Messages = {
     reject: 'Reject',
     addByEmail: 'Add staff by email',
     addByEmailHint: 'They need a Dawaï account. Type their full email.',
+    orAddByEmail: 'or add by email',
+    looksLikePhone: 'That looks like a phone number, so it was moved to the phone field.',
     add: 'Add',
     adding: 'Adding…',
     added: '{name} was added to the team.',
@@ -926,6 +928,17 @@ const en: Messages = {
   account: {
     title: 'My account',
     language: 'Language',
+  },
+  validation: {
+    required: 'This field is required.',
+    email: 'Type a valid email, for example name@example.com',
+    url: 'Type a full link starting with https://',
+    short: 'Too short: at least {limit} characters.',
+    long: 'Too long: at most {limit} characters.',
+    min: 'Below the minimum ({limit}).',
+    max: 'Above the maximum ({limit}).',
+    number: 'Type a valid number.',
+    format: 'Wrong format.',
   },
   phone: {
     start: 'A Mauritanian number starts with 2, 3 or 4.',

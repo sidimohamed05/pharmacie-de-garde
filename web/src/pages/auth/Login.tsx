@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router'
 import { useAuth } from '../../auth/context'
 import { authErrorMessage } from '../../auth/errors'
-import { Alert, PasswordField, TextField } from '../../components/Form'
+import { Alert, Form, PasswordField, TextField } from '../../components/Form'
 import { Button } from '../../components/ui/Button'
 import { DataError, signIn } from '../../data'
 import { useI18n } from '../../i18n/context'
@@ -51,7 +51,7 @@ export function Login() {
         </p>
       }
     >
-      <form onSubmit={submit} className="flex flex-col gap-3.5" aria-label={t.auth.loginTitle}>
+      <Form onSubmit={submit} className="flex flex-col gap-3.5" aria-label={t.auth.loginTitle}>
         {error && (
           <Alert kind="error">
             {error.message}
@@ -75,7 +75,7 @@ export function Login() {
         <Button type="submit" size="lg" fullWidth loading={busy}>
           {busy ? t.auth.loggingIn : t.auth.loginSubmit}
         </Button>
-      </form>
+      </Form>
     </AuthCard>
   )
 }

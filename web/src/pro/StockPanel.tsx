@@ -1,7 +1,7 @@
 import { CircleX, FileUp, Minus, PackagePlus, Pencil, Plus, ScanBarcode, Search, Tag as TagIcon, Trash2, TriangleAlert } from 'lucide-react'
 import { useDeferredValue, useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
-import { Alert, Button, TextField } from '../components/Form'
+import { Alert, Button, Form, TextField } from '../components/Form'
 import { BottomSheet } from '../components/ui/BottomSheet'
 import { NotInRegistryBadge } from '../components/ui/NotInRegistryBadge'
 import { BarcodeInput } from './BarcodeInput'
@@ -193,7 +193,7 @@ function ChosenMedicineForm({
   }
 
   return (
-    <form onSubmit={submit} className="flex flex-col gap-3">
+    <Form onSubmit={submit} className="flex flex-col gap-3">
       <div className="flex items-center justify-between gap-3 rounded-control border border-teal bg-teal-soft p-3">
         <MedicineLabel m={medicine} />
         <button type="button" className="min-h-11 shrink-0 text-sm text-navy underline" onClick={onBack}>
@@ -218,7 +218,7 @@ function ChosenMedicineForm({
         <PackagePlus size={18} aria-hidden="true" />
         {t.pro.stock.addToStock}
       </Button>
-    </form>
+    </Form>
   )
 }
 
@@ -266,7 +266,7 @@ function BarcodeSheet({
             <p className="text-sm text-slate">{t.pro.stock.barcodeShared}</p>
           </div>
         ) : (
-          <form onSubmit={submit} className="flex flex-col gap-3">
+          <Form onSubmit={submit} className="flex flex-col gap-3">
             {ownBarcode ? (
               <p className="text-sm">
                 <span className="text-slate">{t.pro.stock.barcodeOwn}: </span>
@@ -286,7 +286,7 @@ function BarcodeSheet({
               <ScanBarcode size={18} aria-hidden="true" />
               {t.pro.stock.barcodeSave}
             </Button>
-          </form>
+          </Form>
         ))}
     </BottomSheet>
   )
@@ -326,14 +326,14 @@ function PriceForm({ item, onSave, onDone }: { item: StockItem; onSave: (medicin
     else setError(failed)
   }
   return (
-    <form onSubmit={submit} className="flex flex-col gap-3">
+    <Form onSubmit={submit} className="flex flex-col gap-3">
       <PriceField value={price} onChange={setPrice} official={item.medicine.official_price} autoFocus />
       {error && <Alert kind="error">{error}</Alert>}
       <Button type="submit" loading={busy} loadingLabel={t.presence.saving} disabled={parsePrice(price) === null}>
         <TagIcon size={18} aria-hidden="true" />
         {t.pro.stock.priceSave}
       </Button>
-    </form>
+    </Form>
   )
 }
 
@@ -617,7 +617,7 @@ function NewMedicineForm({
   }
 
   return (
-    <form onSubmit={submit} className="flex flex-col gap-3">
+    <Form onSubmit={submit} className="flex flex-col gap-3">
       <p className="text-sm text-slate">{t.pro.stock.newMedicineNote}</p>
       <TextField label={t.pro.stock.medicineName} dir="ltr" required minLength={2} maxLength={200} value={name} onChange={(e) => setName(e.target.value)} hint={t.pro.stock.medicineNameHint} />
       <TextField label={t.pro.stock.dci} dir="ltr" value={dci} onChange={(e) => setDci(e.target.value)} hint={t.pro.stock.dciHint} />
@@ -642,7 +642,7 @@ function NewMedicineForm({
           {t.pro.stock.back}
         </Button>
       </div>
-    </form>
+    </Form>
   )
 }
 

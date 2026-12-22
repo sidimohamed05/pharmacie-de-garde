@@ -490,6 +490,8 @@ const fr: Messages = {
     reject: 'Refuser',
     addByEmail: 'Ajouter un employé par e-mail',
     addByEmailHint: "La personne doit avoir un compte Dawaï. Saisissez son e-mail complet.",
+    orAddByEmail: 'ou ajouter par e-mail',
+    looksLikePhone: 'Cela ressemble à un numéro de téléphone : il a été placé dans le champ téléphone.',
     add: 'Ajouter',
     adding: 'Ajout…',
     added: "{name} a été ajouté à l'équipe.",
@@ -926,6 +928,17 @@ const fr: Messages = {
   account: {
     title: 'Mon compte',
     language: 'Langue',
+  },
+  validation: {
+    required: 'Ce champ est obligatoire.',
+    email: 'Saisissez un e-mail valide, par exemple name@example.com',
+    url: 'Saisissez un lien complet commençant par https://',
+    short: 'Trop court : {limit} caractères au moins.',
+    long: 'Trop long : {limit} caractères au plus.',
+    min: 'Valeur inférieure au minimum ({limit}).',
+    max: 'Valeur supérieure au maximum ({limit}).',
+    number: 'Saisissez un nombre valide.',
+    format: 'Format incorrect.',
   },
   phone: {
     start: 'Un numéro mauritanien commence par 2, 3 ou 4.',

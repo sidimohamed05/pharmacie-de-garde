@@ -1,7 +1,7 @@
 import { ChevronLeft, ChevronRight, CircleX, Link2, LoaderCircle, Minus, PackagePlus, Pill, Plus, ScanBarcode, Search, TriangleAlert } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
-import { Alert, Button, TextField } from '../../components/Form'
+import { Alert, Button, Form, TextField } from '../../components/Form'
 import { Ltr, Num } from '../../components/Numbers'
 import { Plural, Template } from '../../components/Template'
 import { useI18n } from '../../i18n/context'
@@ -185,7 +185,7 @@ function NotStocked({ pharmacyId, medicine, isOwner, onAdded }: { pharmacyId: st
     <div className="flex flex-col gap-3">
       <p className="text-sm">{t.sell.notStocked}</p>
       {isOwner ? (
-        <form onSubmit={submit} className="flex flex-col gap-3">
+        <Form onSubmit={submit} className="flex flex-col gap-3">
           <TextField
             label={t.pro.stock.quantity}
             inputMode="numeric"
@@ -201,7 +201,7 @@ function NotStocked({ pharmacyId, medicine, isOwner, onAdded }: { pharmacyId: st
               {t.pro.stock.addToStock}
             </Button>
           </div>
-        </form>
+        </Form>
       ) : (
         <p className="text-sm text-slate">{t.sell.askOwnerStock}</p>
       )}
@@ -467,7 +467,7 @@ function Seller({ membership }: { membership: Membership }) {
       {scanning && mode === 'scan' && (
         <section className="flex flex-col gap-3">
           <BarcodeScanner onScan={(text) => void open(text, true)} />
-          <form
+          <Form
             className="flex items-end gap-2"
             onSubmit={(e) => {
               e.preventDefault()
@@ -488,7 +488,7 @@ function Seller({ membership }: { membership: Membership }) {
             <Button type="submit" variant="secondary" disabled={manual.trim() === ''}>
               {t.sell.search}
             </Button>
-          </form>
+          </Form>
         </section>
       )}
 

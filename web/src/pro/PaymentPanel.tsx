@@ -1,6 +1,6 @@
 import { Check, Copy, ImagePlus, Receipt, Send, X } from 'lucide-react'
 import { useCallback, useEffect, useId, useState, type FormEvent } from 'react'
-import { Alert, Button } from '../components/Form'
+import { Alert, Button, Form } from '../components/Form'
 import { DayText, Ltr, Price } from '../components/Numbers'
 import { Plural, Template } from '../components/Template'
 import { Chip, ChipRow } from '../components/ui/Chip'
@@ -169,7 +169,7 @@ function PaymentForm({ pharmacyId, options, full, onSent }: { pharmacyId: string
   }
 
   return (
-    <form onSubmit={submit} className="flex flex-col gap-4 rounded-card bg-white p-5">
+    <Form onSubmit={submit} className="flex flex-col gap-4 rounded-card bg-white p-5">
       <div className="flex flex-col gap-1">
         <h2 className="text-lg">{tp.title}</h2>
         <p className="font-display text-xl font-extrabold">
@@ -279,7 +279,7 @@ function PaymentForm({ pharmacyId, options, full, onSent }: { pharmacyId: string
         <Send size={18} aria-hidden="true" />
         {tp.send}
       </Button>
-    </form>
+    </Form>
   )
 }
 

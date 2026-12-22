@@ -1,7 +1,7 @@
 import { BadgeCheck, CalendarX, CircleCheck, Gift, KeyRound, MessageCircle, TriangleAlert, type LucideIcon } from 'lucide-react'
 import { useId, useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
-import { Alert, Button } from '../components/Form'
+import { Alert, Button, Form } from '../components/Form'
 import { DayText, TimeOfDay } from '../components/Numbers'
 import { Plural, Template } from '../components/Template'
 import { redeemActivationCode, type MySubscription, type RedeemResult, type SubscriptionStatus } from '../data'
@@ -104,7 +104,7 @@ function CodeForm({ membership, contactWhatsapp, onActivated }: { membership: Me
   }
 
   return (
-    <form onSubmit={submit} className="flex flex-col gap-3 rounded-card bg-white p-5">
+    <Form onSubmit={submit} className="flex flex-col gap-3 rounded-card bg-white p-5">
       <h2 className="text-lg">{ts.pay.orCode}</h2>
       <p className="text-sm">{ts.howTo}</p>
       {contactWhatsapp && (
@@ -159,7 +159,7 @@ function CodeForm({ membership, contactWhatsapp, onActivated }: { membership: Me
           </Alert>
         )
       )}
-    </form>
+    </Form>
   )
 }
 

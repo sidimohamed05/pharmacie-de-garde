@@ -1,6 +1,6 @@
 import { FileUp, SearchCheck, ShieldCheck } from 'lucide-react'
 import { useRef, useState, type ChangeEvent, type FormEvent } from 'react'
-import { Alert, Button, TextField } from '../components/Form'
+import { Alert, Button, Form, TextField } from '../components/Form'
 import { Ltr, Num } from '../components/Numbers'
 import { Template } from '../components/Template'
 import { DataError, previewRegistryRelease, uploadRegistryRelease, type RegistryFileLine } from '../data'
@@ -95,7 +95,7 @@ export function UploadCard({ onUploaded }: { onUploaded: (releaseId: string) => 
       )}
 
       {file && (
-        <form onSubmit={(e) => void submit(e)} className="flex flex-col gap-4 border-t border-edge pt-4">
+        <Form onSubmit={(e) => void submit(e)} className="flex flex-col gap-4 border-t border-edge pt-4">
           <p>
             <Ltr className="font-semibold break-all">{file.name}</Ltr>
             <span className="block text-sm text-slate">
@@ -120,7 +120,7 @@ export function UploadCard({ onUploaded }: { onUploaded: (releaseId: string) => 
               {tr.uploadButton}
             </Button>
           )}
-        </form>
+        </Form>
       )}
       {error && <Alert kind="error">{error}</Alert>}
     </section>

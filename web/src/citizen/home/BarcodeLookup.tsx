@@ -4,6 +4,7 @@ import { Button } from '../../components/ui/Button'
 import { findMedicineByBarcode, type Medicine } from '../../data'
 import { useI18n } from '../../i18n/context'
 import { isValidBarcode, normalizeBarcode, scanFeedback } from '../../sell/scan'
+import { Form } from '../../components/Form'
 
 // The camera library (zxing) loads only when the scanner opens.
 const BarcodeScanner = lazy(() => import('../../sell/BarcodeScanner').then((m) => ({ default: m.BarcodeScanner })))
@@ -66,7 +67,7 @@ export function BarcodeLookup({ onFound }: { onFound: (medicine: Medicine) => vo
         </div>
       )}
 
-      <form
+      <Form
         className="flex flex-col gap-2"
         onSubmit={(e) => {
           e.preventDefault()
@@ -91,7 +92,7 @@ export function BarcodeLookup({ onFound }: { onFound: (medicine: Medicine) => vo
             {t.home.find}
           </Button>
         </div>
-      </form>
+      </Form>
     </div>
   )
 }

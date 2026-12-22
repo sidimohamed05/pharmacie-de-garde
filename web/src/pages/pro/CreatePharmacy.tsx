@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { Link, Navigate, useNavigate } from 'react-router'
 import { Pencil } from 'lucide-react'
 import { useAuth } from '../../auth/context'
-import { Alert, Button, PhoneField, SelectField, TextField } from '../../components/Form'
+import { Alert, Button, Form, PhoneField, SelectField, TextField } from '../../components/Form'
 import { Ltr, Phone } from '../../components/Numbers'
 import { Template } from '../../components/Template'
 import { useI18n } from '../../i18n/context'
@@ -100,7 +100,7 @@ export function CreatePharmacy() {
       back={signupInfo(session).role === 'owner' ? null : undefined}
       width="narrow"
     >
-      <form onSubmit={submit} className="flex flex-col gap-4 rounded-card border border-edge bg-white p-5">
+      <Form onSubmit={submit} className="flex flex-col gap-4 rounded-card border border-edge bg-white p-5">
         {editing ? (
           <>
             <TextField label={t.pro.name} required minLength={2} maxLength={120} value={name} onChange={(e) => setName(e.target.value)} onBlur={() => keep()} />
@@ -179,7 +179,7 @@ export function CreatePharmacy() {
         <Button type="submit" loading={busy} loadingLabel={t.pro.creating}>
           {t.pro.createSubmit}
         </Button>
-      </form>
+      </Form>
       <Link to="/pro/join" className="self-center text-sm font-semibold text-teal-dark hover:underline">
         {t.pro.createInsteadJoin}
       </Link>

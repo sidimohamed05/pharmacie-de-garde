@@ -1,7 +1,7 @@
 import { useId, useState, type FormEvent } from 'react'
 import { Check, CircleX, Clock, PackageCheck, Phone as PhoneIcon, Search, StickyNote, type LucideIcon } from 'lucide-react'
 import { HolderLine } from '../citizen/HolderLine'
-import { Alert, Button } from '../components/Form'
+import { Alert, Button, Form } from '../components/Form'
 import { Ltr, Phone, TimeOfDay } from '../components/Numbers'
 import { Plural, Template } from '../components/Template'
 import {
@@ -69,7 +69,7 @@ export function RejectForm({ r, onDone, onCancel }: { r: Reservation; onDone: (f
   }
 
   return (
-    <form onSubmit={submit} className="flex flex-col gap-3 rounded-control border border-edge bg-mist p-3">
+    <Form onSubmit={submit} className="flex flex-col gap-3 rounded-control border border-edge bg-mist p-3">
       <fieldset className="flex flex-col gap-2">
         <legend className="mb-1 text-sm font-semibold">{t.requests.rejectTitle}</legend>
         {[...reasons, 'other'].map((value) => (
@@ -100,7 +100,7 @@ export function RejectForm({ r, onDone, onCancel }: { r: Reservation; onDone: (f
           {t.requests.cancel}
         </Button>
       </div>
-    </form>
+    </Form>
   )
 }
 
@@ -274,7 +274,7 @@ function CollectByCode({ accepted, onFeedback }: { accepted: Reservation[]; onFe
 
   return (
     <section className="flex flex-col gap-3 rounded-card border border-edge bg-white p-4">
-      <form onSubmit={find} className="flex flex-col gap-1.5">
+      <Form onSubmit={find} className="flex flex-col gap-1.5">
         <label htmlFor={inputId} className="text-sm font-semibold">
           {t.requests.byCode}
         </label>
@@ -297,7 +297,7 @@ function CollectByCode({ accepted, onFeedback }: { accepted: Reservation[]; onFe
             {t.requests.find}
           </Button>
         </div>
-      </form>
+      </Form>
       {notFound && <Alert kind="error">{t.requests.codeNotFound}</Alert>}
       {found && (
         <CollectConfirm

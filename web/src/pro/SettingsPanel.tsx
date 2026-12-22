@@ -1,6 +1,6 @@
 import { Save, TriangleAlert } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
-import { Alert, Button, TextField } from '../components/Form'
+import { Alert, Button, Form, TextField } from '../components/Form'
 import { Template } from '../components/Template'
 import { Num } from '../components/Numbers'
 import { useI18n } from '../i18n/context'
@@ -42,7 +42,7 @@ export function SettingsPanel({ membership, onSaved }: { membership: Membership;
   }
 
   return (
-    <form onSubmit={submit} className="flex flex-col gap-5 rounded-card border border-edge bg-white p-4">
+    <Form onSubmit={submit} className="flex flex-col gap-5 rounded-card border border-edge bg-white p-4">
       <h2 className="font-semibold">{t.presence.settingsTitle}</h2>
 
       <TextField
@@ -105,6 +105,6 @@ export function SettingsPanel({ membership, onSaved }: { membership: Membership;
           {t.presence.saveSettings}
         </Button>
       </div>
-    </form>
+    </Form>
   )
 }

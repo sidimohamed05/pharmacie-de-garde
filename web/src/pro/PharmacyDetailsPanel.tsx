@@ -1,6 +1,6 @@
 import { Save } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
-import { Alert, Button, PhoneField, SelectField, TextField } from '../components/Form'
+import { Alert, Button, Form, PhoneField, SelectField, TextField } from '../components/Form'
 import { Ltr } from '../components/Numbers'
 import { Template } from '../components/Template'
 import { useI18n } from '../i18n/context'
@@ -66,7 +66,7 @@ export function PharmacyDetailsPanel({ membership, onSaved }: { membership: Memb
   const prefix = <Ltr>+222</Ltr>
 
   return (
-    <form onSubmit={submit} className="flex flex-col gap-4 rounded-card border border-edge bg-white p-4">
+    <Form onSubmit={submit} className="flex flex-col gap-4 rounded-card border border-edge bg-white p-4">
       <h2 className="font-semibold">{t.pro.details.title}</h2>
       <TextField
         label={t.pro.name}
@@ -119,6 +119,6 @@ export function PharmacyDetailsPanel({ membership, onSaved }: { membership: Memb
           {t.pro.details.save}
         </Button>
       </div>
-    </form>
+    </Form>
   )
 }

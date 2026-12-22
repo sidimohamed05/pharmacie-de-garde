@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router'
 import { useAuth } from '../../auth/context'
-import { Alert, Button, PhoneField, TextField } from '../../components/Form'
+import { Alert, Button, Form, PhoneField, TextField } from '../../components/Form'
 import { Ltr } from '../../components/Numbers'
 import { Template } from '../../components/Template'
 import { useI18n } from '../../i18n/context'
@@ -54,7 +54,7 @@ export function JoinPharmacy() {
 
   return (
     <ProPage title={t.pro.joinTitle} back={signupInfo(session).role === 'worker' ? null : undefined} width="narrow">
-      <form onSubmit={submit} className="flex flex-col gap-4 rounded-card border border-edge bg-white p-5">
+      <Form onSubmit={submit} className="flex flex-col gap-4 rounded-card border border-edge bg-white p-5">
         <TextField
           label={t.pro.joinCode}
           dir="ltr"
@@ -74,7 +74,7 @@ export function JoinPharmacy() {
         <Button type="submit" loading={busy} loadingLabel={t.pro.joining}>
           {t.pro.joinSubmit}
         </Button>
-      </form>
+      </Form>
       <Link to="/pro/create" className="self-center text-sm font-semibold text-teal-dark hover:underline">
         {t.pro.joinInsteadCreate}
       </Link>

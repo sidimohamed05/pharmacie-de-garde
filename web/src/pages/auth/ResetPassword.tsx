@@ -3,7 +3,7 @@ import { useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { useAuth } from '../../auth/context'
 import { MIN_PASSWORD_LENGTH, authErrorMessage } from '../../auth/errors'
-import { Alert, PasswordField } from '../../components/Form'
+import { Alert, Form, PasswordField } from '../../components/Form'
 import { Plural } from '../../components/Template'
 import { Button } from '../../components/ui/Button'
 import { updatePassword } from '../../data'
@@ -67,7 +67,7 @@ export function ResetPassword() {
       {done ? (
         <Alert kind="success">{t.auth.resetDone}</Alert>
       ) : (
-        <form onSubmit={submit} className="flex flex-col gap-3.5">
+        <Form onSubmit={submit} className="flex flex-col gap-3.5">
           {error && <Alert kind="error">{error}</Alert>}
           <PasswordField
             label={t.auth.newPassword}
@@ -81,7 +81,7 @@ export function ResetPassword() {
           <Button type="submit" size="lg" fullWidth loading={busy}>
             {busy ? t.auth.saving : t.auth.resetSubmit}
           </Button>
-        </form>
+        </Form>
       )}
     </AuthCard>
   )

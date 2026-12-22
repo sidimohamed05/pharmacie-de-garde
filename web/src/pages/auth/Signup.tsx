@@ -3,7 +3,7 @@ import { useState, type FormEvent } from 'react'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router'
 import { redirectUrl, useAuth } from '../../auth/context'
 import { MIN_PASSWORD_LENGTH, authErrorMessage } from '../../auth/errors'
-import { Alert, PasswordField, PhoneField, SelectField, TextField } from '../../components/Form'
+import { Alert, Form, PasswordField, PhoneField, SelectField, TextField } from '../../components/Form'
 import { Ltr } from '../../components/Numbers'
 import { Plural, Template } from '../../components/Template'
 import { Button } from '../../components/ui/Button'
@@ -94,7 +94,7 @@ export function Signup() {
         </p>
       }
     >
-      <form onSubmit={submit} className="flex flex-col gap-3.5">
+      <Form onSubmit={submit} className="flex flex-col gap-3.5">
         {error && <Alert kind="error">{error}</Alert>}
         {taken && (
           <div role="alert" className="flex flex-col gap-3 rounded-control border border-warn-ink/30 bg-warn-soft p-3.5 text-warn-ink">
@@ -190,7 +190,7 @@ export function Signup() {
         <Button type="submit" size="lg" fullWidth loading={busy}>
           {busy ? t.auth.signingUp : t.auth.signupSubmit}
         </Button>
-      </form>
+      </Form>
     </AuthCard>
   )
 }

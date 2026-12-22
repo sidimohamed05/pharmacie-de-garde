@@ -16,7 +16,7 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import { Link, Navigate, useSearchParams } from 'react-router'
-import { Alert, Button } from '../../components/Form'
+import { Alert, Button, Form } from '../../components/Form'
 import { DateText, Num, Price } from '../../components/Numbers'
 import { Plural, Template } from '../../components/Template'
 import { Chip, ChipRow } from '../../components/ui/Chip'
@@ -119,7 +119,7 @@ function CustomPeriod({ period, onApply }: { period: Period; onApply: (from: str
   const input =
     'h-11 rounded-control border border-edge bg-white px-3 text-navy focus-visible:border-navy focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-navy'
   return (
-    <form onSubmit={submit} className="flex flex-wrap items-end gap-3 rounded-card bg-white p-4">
+    <Form onSubmit={submit} className="flex flex-wrap items-end gap-3 rounded-card bg-white p-4">
       <label className="flex flex-col gap-1.5 text-sm font-medium">
         {t.stats.from}
         <input type="date" dir="ltr" required className={input} value={from} max={today} onChange={(e) => setFrom(e.target.value)} />
@@ -132,7 +132,7 @@ function CustomPeriod({ period, onApply }: { period: Period; onApply: (from: str
         {t.stats.show}
       </Button>
       {!valid && isDay(from) && isDay(to) && <p className="basis-full text-sm text-danger">{t.stats.periodInvalid}</p>}
-    </form>
+    </Form>
   )
 }
 

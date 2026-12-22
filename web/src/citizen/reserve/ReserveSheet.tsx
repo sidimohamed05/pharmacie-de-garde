@@ -1,7 +1,7 @@
 import { useId, useState, type FormEvent } from 'react'
 import { CalendarCheck, CircleAlert, Minus, Phone as PhoneIcon, Plus, WifiOff } from 'lucide-react'
 import { useNavigate } from 'react-router'
-import { PhoneField } from '../../components/Form'
+import { Form, PhoneField } from '../../components/Form'
 import { Num } from '../../components/Numbers'
 import { Template } from '../../components/Template'
 import { BottomSheet } from '../../components/ui/BottomSheet'
@@ -62,7 +62,7 @@ function ReserveForm({ target }: { target: ReserveTarget }) {
   const medicineLabel = target.medicine.form ? `${target.medicine.name} · ${target.medicine.form}` : target.medicine.name
 
   return (
-    <form onSubmit={submit} className="flex flex-col gap-4">
+    <Form onSubmit={submit} className="flex flex-col gap-4">
       <div className="rounded-2xl bg-mist p-3.5">
         <bdi dir="ltr" className="block truncate text-[15px] font-semibold">
           {medicineLabel}
@@ -159,7 +159,7 @@ function ReserveForm({ target }: { target: ReserveTarget }) {
       <Button type="submit" size="lg" fullWidth icon={CalendarCheck} loading={busy} disabled={!isMrPhone(phone) || name.trim().length < 2}>
         {busy ? t.reserve.sending : online ? t.reserve.submit : t.offline.saveForLater}
       </Button>
-    </form>
+    </Form>
   )
 }
 

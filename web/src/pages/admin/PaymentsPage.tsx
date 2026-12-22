@@ -1,6 +1,6 @@
 import { Check, LoaderCircle, Settings, Wallet, X } from 'lucide-react'
 import { useCallback, useEffect, useId, useState, type FormEvent, type ReactNode } from 'react'
-import { Alert, Button, TextField } from '../../components/Form'
+import { Alert, Button, Form, TextField } from '../../components/Form'
 import { DayText, Ltr, Phone, Price, TimeOfDay } from '../../components/Numbers'
 import { Plural, Template } from '../../components/Template'
 import { BottomSheet } from '../../components/ui/BottomSheet'
@@ -240,7 +240,7 @@ function DecisionSheet({ decision, onClose, onDone }: { decision: Decision; onCl
 
   return (
     <BottomSheet open onClose={onClose} title={<Template text={kind === 'confirm' ? tp.confirmTitle : tp.rejectTitle} values={{ name }} />}>
-      <form onSubmit={submit} className="flex flex-col gap-3">
+      <Form onSubmit={submit} className="flex flex-col gap-3">
         {kind === 'confirm' ? (
           <p>
             <Template
@@ -279,7 +279,7 @@ function DecisionSheet({ decision, onClose, onDone }: { decision: Decision; onCl
             {tp.cancel}
           </Button>
         </div>
-      </form>
+      </Form>
     </BottomSheet>
   )
 }
@@ -336,7 +336,7 @@ function SettingsCard() {
         <Settings size={18} aria-hidden="true" />
         {tp.settings}
       </summary>
-      <form onSubmit={submit} className="mt-4 flex flex-col gap-3">
+      <Form onSubmit={submit} className="mt-4 flex flex-col gap-3">
         <p className="text-sm text-slate">{tp.settingsHint}</p>
         {!form ? (
           !error && (
@@ -369,7 +369,7 @@ function SettingsCard() {
         )}
         {error && <Alert kind="error">{error}</Alert>}
         {saved && <Alert kind="success">{tp.saved}</Alert>}
-      </form>
+      </Form>
     </details>
   )
 }
