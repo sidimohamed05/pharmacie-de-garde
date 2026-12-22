@@ -1580,6 +1580,10 @@ const ar = {
       cancel: 'إلغاء',
     },
   },
+  update: {
+    available: 'يتوفر تحديث جديد',
+    action: 'تحديث',
+  },
   subscription: {
     title: 'الاشتراك',
     renewTitle: 'جدّد اشتراكك',

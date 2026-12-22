@@ -19,8 +19,13 @@ self.addEventListener('install', (event) => {
     caches
       .open(VERSION)
       .then((cache) => cache.addAll(PRECACHE.map((file) => new Request(file, { cache: 'reload' }))))
-      .then(() => self.skipWaiting()),
+      // No skipWaiting here: a new version waits until the user taps « update » (UpdateBar), so it never
+      // replaces the app in the middle of a sale or a form. The very first install activates by itself.
   )
+})
+
+self.addEventListener('message', (event) => {
+  if (event.data?.type === 'SKIP_WAITING') self.skipWaiting()
 })
 
 self.addEventListener('activate', (event) => {

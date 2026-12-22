@@ -1582,6 +1582,10 @@ const fr: Messages = {
       cancel: 'Annuler',
     },
   },
+  update: {
+    available: 'Une nouvelle version est disponible',
+    action: 'Mettre à jour',
+  },
   subscription: {
     title: 'Abonnement',
     renewTitle: 'Renouvelez votre abonnement',

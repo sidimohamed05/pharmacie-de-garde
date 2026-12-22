@@ -1582,6 +1582,10 @@ const en: Messages = {
       cancel: 'Cancel',
     },
   },
+  update: {
+    available: 'A new version is available',
+    action: 'Update',
+  },
   subscription: {
     title: 'Subscription',
     renewTitle: 'Renew your subscription',

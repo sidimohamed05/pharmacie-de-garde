@@ -1,5 +1,6 @@
 import { Outlet, useLocation } from 'react-router'
 import { OfflineBanner } from '../citizen/OfflineBanner'
+import { UpdateBar } from '../components/UpdateBar'
 import { configError } from '../data'
 import { ConfigError } from '../pages/ConfigError'
 
@@ -14,6 +15,7 @@ export function AppLayout() {
     <>
       {CITIZEN_PATHS.test(pathname) && <OfflineBanner />}
       <Outlet />
+      <UpdateBar />
     </>
   )
 }
