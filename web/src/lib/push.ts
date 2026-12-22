@@ -1,5 +1,7 @@
+import { registerPlugin } from '@capacitor/core'
 import type { PushNotificationsPlugin } from '@capacitor/push-notifications'
-import { registerPushToken, type PushLang } from '../data'
+import { DataError, isPushTokenSaved, registerPushToken, type PushLang } from '../data'
+import { readStorage, writeStorage } from './storage'
 import { isNativeApp } from './native'
 
 /**
@@ -20,29 +22,133 @@ export async function pushPermission(): Promise<PushPermission> {
   return receive === 'granted' ? 'granted' : receive === 'denied' ? 'denied' : 'prompt'
 }
 
+/* ---- Last registration error, kept so that the settings page shows it (also after a silent attempt). ---- */
+
+const ERROR_KEY = 'dawai-push-error'
+const watchers = new Set<() => void>()
+
+/** Called whenever the registration of this device changes (saved, failed). Returns a stop function. */
+export function onPushChange(listener: () => void): () => void {
+  watchers.add(listener)
+  return () => void watchers.delete(listener)
+}
+
+export function lastPushError(): string | null {
+  return readStorage(ERROR_KEY) || null
+}
+
+function setPushError(message: string | null): void {
+  if (message) console.warn('[push]', message)
+  writeStorage(ERROR_KEY, message ?? '')
+  for (const listener of watchers) listener()
+}
+
+/** The real reason, readable: server code (e.g. not_authenticated), Firebase message, or network error. */
+function describe(error: unknown): string {
+  if (error instanceof DataError) {
+    const cause = (error.cause as { message?: unknown } | undefined)?.message
+    return error.message !== error.code ? error.message : typeof cause === 'string' && cause ? `${error.code}: ${cause}` : error.code
+  }
+  if (error instanceof Error) return error.message || error.name
+  const message = (error as { message?: unknown; error?: unknown } | null)?.message ?? (error as { error?: unknown } | null)?.error
+  return typeof message === 'string' && message ? message : String(error)
+}
+
+/* ---- Registration ---- */
+
+const FIREBASE_TIMEOUT_MS = 20_000
 let listening = false
 let currentLang: PushLang = 'ar'
+let pending: { resolve: () => void; reject: (error: unknown) => void } | null = null
+/** Errors already kept by a listener (not kept twice by enablePush). */
+const recorded = new WeakSet<object>()
+const SUPERSEDED = 'superseded'
+
+async function listen(push: PushNotificationsPlugin): Promise<void> {
+  if (listening) return
+  listening = true
+  // Firebase answers here after register(), and again whenever it changes the token.
+  await push.addListener('registration', ({ value }) => {
+    const waiting = pending
+    pending = null
+    registerPushToken(value, currentLang).then(
+      () => {
+        setPushError(null)
+        waiting?.resolve()
+      },
+      (error: unknown) => {
+        setPushError(`register_push_token: ${describe(error)}`)
+        if (error instanceof Error) recorded.add(error)
+        waiting?.reject(error)
+      },
+    )
+  })
+  await push.addListener('registrationError', (error) => {
+    const waiting = pending
+    pending = null
+    setPushError(`Firebase: ${describe(error)}`)
+    const failure = new Error(describe(error))
+    recorded.add(failure)
+    waiting?.reject(failure)
+  })
+}
 
 /**
  * Registers this device for the signed-in account. `ask`: show Android's permission question
- * (only after the person tapped « enable »). Returns whether notifications are on.
+ * (only after the person tapped « enable »). Waits until the token is saved on the server.
+ * Returns false when the permission is not given; throws (and keeps the reason) when registration fails.
  */
 export async function enablePush(lang: PushLang, ask: boolean): Promise<boolean> {
   if (!pushAvailable) return false
   currentLang = lang
-  const push = await load()
-  let { receive } = await push.checkPermissions()
-  if (receive !== 'granted' && ask) receive = (await push.requestPermissions()).receive
-  if (receive !== 'granted') return false
-  if (!listening) {
-    listening = true
-    await push.addListener('registration', ({ value }) => {
-      registerPushToken(value, currentLang).catch((error: unknown) => console.warn('[push] token not saved', error))
+  try {
+    const push = await load()
+    let { receive } = await push.checkPermissions()
+    if (receive !== 'granted' && ask) receive = (await push.requestPermissions()).receive
+    if (receive !== 'granted') {
+      for (const listener of watchers) listener()
+      return false
+    }
+    await listen(push)
+    const saved = new Promise<void>((resolve, reject) => {
+      pending?.reject(new Error(SUPERSEDED))
+      pending = { resolve, reject }
+      setTimeout(() => {
+        if (pending?.resolve !== resolve) return
+        pending = null
+        reject(new Error(`Firebase: no token after ${FIREBASE_TIMEOUT_MS / 1000} s`))
+      }, FIREBASE_TIMEOUT_MS)
     })
-    await push.addListener('registrationError', (error) => console.warn('[push] registration', error))
+    await push.register()
+    await saved
+    return true
+  } catch (error) {
+    const known = error instanceof Error && (recorded.has(error) || error.message === SUPERSEDED)
+    if (!known) setPushError(describe(error))
+    throw error
   }
-  await push.register() // Firebase answers through the « registration » listener (also when the token changes)
-  return true
+}
+
+export type PushState =
+  | { kind: 'unavailable' } // the site, or an APK built without Firebase
+  | { kind: 'denied' }
+  | { kind: 'prompt' } // never asked (or asked once): « enable » shows Android's question
+  | { kind: 'granted'; registered: boolean }
+
+/** The real state of this phone: permission, and whether its token is saved for this account. */
+export async function pushState(): Promise<PushState> {
+  if (!pushAvailable) return { kind: 'unavailable' }
+  const permission = await pushPermission()
+  if (permission !== 'granted') return { kind: permission }
+  return { kind: 'granted', registered: await isPushTokenSaved() }
+}
+
+/** Native helper of this app (MainActivity registers AppSettingsPlugin). */
+const appSettings = registerPlugin<{ openNotifications(): Promise<void> }>('DawaiSettings')
+
+/** Opens Android's notification settings of this app (where a refused permission can be given back). */
+export async function openNotificationSettings(): Promise<void> {
+  if (isNativeApp) await appSettings.openNotifications()
 }
 
 /** Same ids as the `channel` sent by send-push (messages.ts) and the manifest's default channel. */

@@ -12,6 +12,7 @@ import { LeavePharmacy } from '../../pro/LeavePharmacy'
 import { MembersPanel } from '../../pro/MembersPanel'
 import { useMembership, type Membership } from '../../pro/membership'
 import { PharmacyDetailsPanel } from '../../pro/PharmacyDetailsPanel'
+import { PushSettings } from '../../pro/PushSettings'
 import { ProPage } from '../../pro/ProPage'
 import { RequestsPanel } from '../../pro/RequestsPanel'
 import { SettingsPanel } from '../../pro/SettingsPanel'
@@ -186,7 +187,10 @@ export function SettingsPage() {
             <LeavePharmacy membership={membership} />
           </div>
         ) : null}
-        <AccountSection />
+        <div className="flex min-w-0 flex-col gap-4">
+          {membership?.status === 'active' && <PushSettings />}
+          <AccountSection />
+        </div>
       </div>
     </ProPage>
   )
