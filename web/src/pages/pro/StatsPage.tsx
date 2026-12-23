@@ -9,6 +9,9 @@ import {
   Download,
   Info,
   LoaderCircle,
+  Percent,
+  TrendingUp,
+  Trophy,
   Package,
   ReceiptText,
   TriangleAlert,
@@ -229,6 +232,41 @@ function Report({ stats, pharmacyId, period }: { stats: PharmacyStats; pharmacyI
           }
         />
       </section>
+
+      {stats.profit && (
+        <>
+          <section aria-label={ts.profitTitle} className="grid grid-cols-2 gap-2.5 lg:grid-cols-3">
+            <Figure icon={TrendingUp} tone="dark" label={ts.profit} value={<Amount value={stats.profit.profit} />} />
+            <Figure
+              icon={Percent}
+              label={ts.margin}
+              value={
+                stats.profit.margin_pct === null ? (
+                  '—'
+                ) : (
+                  <span dir="ltr">
+                    <Num value={stats.profit.margin_pct} options={{ maximumFractionDigits: 1 }} />%
+                  </span>
+                )
+              }
+            />
+            <Figure
+              icon={Trophy}
+              label={ts.mostProfitable}
+              value={stats.top_by_profit?.[0] ? <bdi className="text-lg">{stats.top_by_profit[0].name}</bdi> : '—'}
+              delta={stats.top_by_profit?.[0] ? <span className="text-xs text-slate"><Price value={stats.top_by_profit[0].profit} /></span> : undefined}
+            />
+          </section>
+          {stats.profit.uncosted_sales > 0 && (
+            <p className="flex items-start gap-2 text-xs text-slate">
+              <Info size={14} aria-hidden="true" className="mt-0.5 shrink-0" />
+              <span>
+                <Template text={ts.uncostedNote} values={{ sales: <Plural n={stats.profit.uncosted_sales} forms={ts.salesCount} /> }} />
+              </span>
+            </p>
+          )}
+        </>
+      )}
 
       {totals.unpriced_sales > 0 && (
         <p className="flex items-start gap-2 text-xs text-slate">

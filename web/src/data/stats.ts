@@ -27,6 +27,20 @@ export type StatsMedicine = {
   rank: number
 }
 
+/** Profit of the period (036): the owner only; sales without a purchase price are left out and counted apart. */
+export type StatsProfit = {
+  /** Revenue of the sales that have both prices − their cost. */
+  profit: number
+  revenue: number
+  cost: number
+  /** profit / revenue, in %; null when no sale has both prices. */
+  margin_pct: number | null
+  costed_sales: number
+  uncosted_sales: number
+}
+
+export type StatsProfitable = { medicine_id: string; name: string; form: string | null; boxes: number; profit: number; rank: number }
+
 export type StatsBucket = { sales: number; boxes: number; revenue: number }
 export type StatsDay = StatsBucket & { day: string }
 export type StatsHour = StatsBucket & { hour: number }
@@ -45,6 +59,9 @@ export type PharmacyStats = {
   top_by_boxes: StatsMedicine[]
   /** Medicines with a revenue only. */
   top_by_revenue: StatsMedicine[]
+  /** Owner only (036); null for anyone else. */
+  profit: StatsProfit | null
+  top_by_profit: StatsProfitable[] | null
   /** Every day of the period, zeros included. */
   by_day: StatsDay[]
   /** 0–23, Nouakchott time. */
@@ -74,6 +91,10 @@ export type SaleRow = {
   amount: number | null
   source: 'sale' | 'reservation'
   seller: string | null
+  /** Owner only (036): purchase price per box, cost and profit of the sale; null when unknown. */
+  unit_cost: number | null
+  cost: number | null
+  profit: number | null
 }
 
 const PAGE = 1000 // the API never returns more rows at once

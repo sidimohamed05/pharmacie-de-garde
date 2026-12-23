@@ -8,7 +8,7 @@ import { HomeSearch } from '../../citizen/home/HomeSearch'
 import { WayFinder } from '../../citizen/WayFinder'
 import { Breadcrumb } from '../../components/Breadcrumb'
 import { MapPreview } from '../../components/MapPreview'
-import { Ago, Ltr, Phone, TimeOfDay } from '../../components/Numbers'
+import { Ago, Ltr, Phone, Price, TimeOfDay } from '../../components/Numbers'
 import { Template } from '../../components/Template'
 import { ButtonLink } from '../../components/ui/Button'
 import { Card } from '../../components/ui/Card'
@@ -100,6 +100,19 @@ function MedicineLookup({
               </bdi>
             )}
             {wanted.holder && <HolderLine holder={wanted.holder} />}
+            {answer.sale_price != null && answer.level && answer.level !== 'out' && (
+              <span className="mt-0.5 block text-sm">
+                {t.medicine.pharmacyPrice}{' '}
+                <strong className="font-bold">
+                  <Price value={answer.sale_price} />
+                </strong>
+                {wanted.official_price != null && wanted.source !== 'pharmacy' && (
+                  <span className="ms-2 text-xs text-slate">
+                    {t.medicine.officialPrice} <Price value={wanted.official_price} />
+                  </span>
+                )}
+              </span>
+            )}
           </div>
           {answer.level ? (
             <span className={answer.cached_at ? 'opacity-60 saturate-50' : ''}>

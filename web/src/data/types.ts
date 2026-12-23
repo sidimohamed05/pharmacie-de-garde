@@ -126,6 +126,8 @@ export type PharmacyWithMedicine = Pharmacy & {
   level: StockLevel
   /** End of the current shift (ISO), when a schedule gives it. */
   open_until: string | null
+  /** The pharmacy's own price of THIS medicine (036); null/absent: not set (or an older saved copy). */
+  sale_price?: number | null
   /** Set when this comes from the copy saved on the phone (no connection): when it was seen (ISO). */
   cached_at?: string
 }
@@ -137,6 +139,8 @@ export type PharmacyWithMedicine = Pharmacy & {
 export type PharmacyMedicineLevel = {
   level: StockLevel | 'out' | null
   stock_online: boolean
+  /** The pharmacy's own price of this medicine when it has it (036). */
+  sale_price?: number | null
   /** Set when this comes from the copy saved on the phone (no connection): when it was seen (ISO). */
   cached_at?: string
 }

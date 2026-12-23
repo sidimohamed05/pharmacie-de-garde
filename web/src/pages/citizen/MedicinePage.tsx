@@ -76,6 +76,14 @@ function PharmacyResult({
           <Template text={t.offline.seen} values={{ ago: <Ago at={cachedAt} /> }} />
         </p>
       )}
+      {p.sale_price != null && (
+        <p className="mt-2 text-[15px]">
+          {t.medicine.pharmacyPrice}{' '}
+          <strong className="font-bold">
+            <Price value={p.sale_price} />
+          </strong>
+        </p>
+      )}
       <div className={`mt-3 flex flex-wrap items-center gap-2 ${cachedAt ? '[&>span]:opacity-60 [&>span]:saturate-50' : ''}`}>
         <StatusBadge status={p.level} />
         <StatusBadge

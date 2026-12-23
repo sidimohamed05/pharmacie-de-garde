@@ -27,6 +27,9 @@ export function salesCsv(rows: SaleRow[], headers: string[], sourceLabel: Record
         r.amount === null ? '' : r.amount.toFixed(2),
         sourceLabel[r.source],
         r.seller ?? '',
+        r.unit_cost === null ? '' : r.unit_cost.toFixed(2),
+        r.cost === null ? '' : r.cost.toFixed(2),
+        r.profit === null ? '' : r.profit.toFixed(2),
       ]
         .map(field)
         .join(','),
