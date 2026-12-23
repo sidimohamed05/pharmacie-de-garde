@@ -297,3 +297,11 @@ Aujourd'hui : **aucune sauvegarde automatique** (projet gratuit). Le bouton « �
   ```
   Vérifier : `select count(*) from auth.mfa_factors where user_id = (select id from auth.users where email = 'dawai.mrapp@gmail.com');` → 0.
 - Perte du mot de passe : « mot de passe oublié » (e-mail) ou, depuis Authentication → Users, envoyer un lien de réinitialisation.
+
+## Correctif : réinitialisation du mot de passe (2026-12-23, `e62a420`)
+- Causes : (1) compte superviseur avec TOTP → `updateUser({password})` refusé en `aal1` (`insufficient_aal`), affiché « erreur inconnue » ; (2) les erreurs du lien (`#error_code=otp_expired`) étaient ignorées ; (3) aucun retour vers l'app Android.
+- `/reset-password` accepte `?token_hash=…` (le jeton n'est consommé qu'à l'appui du bouton « Continuer » : les scanners d'e-mail ne le brûlent plus) et l'ancien lien `#access_token` (inchangé).
+- `insufficient_aal` → saisie du code TOTP (`MfaChallenge`), puis enregistrement ; le compte avec MFA est déconnecté et renvoyé vers `/admin` (code redemandé à la connexion).
+- Android : schéma `dawai://open/<chemin>` (AndroidManifest + `appUrlOpen`) ; bouton « Ouvrir l'application » après succès (nécessite un nouvel APK).
+- **Action Supabase (recommandée)** : Authentication → Emails → Templates → Reset Password : lien `{{ .RedirectTo }}?token_hash={{ .TokenHash }}&type=recovery`. Site URL / Redirect URLs : inchangées (vérifiées).
+- Pas de migration SQL.
