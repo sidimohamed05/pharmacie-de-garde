@@ -15,6 +15,12 @@ export function SettingsSheet({ open, onClose }: { open: boolean; onClose: () =>
     <BottomSheet open={open} onClose={onClose} title={t.home.settings}>
       <LanguageChoice />
       {session && <PharmacistLink className="mt-4" />}
+      <section className="mt-6 border-t border-edge pt-4" aria-labelledby="about-app">
+        <h3 id="about-app" className="text-sm font-semibold text-navy">
+          {t.guide.about}
+        </h3>
+        <p className="mt-1 text-sm text-slate">{t.guide.credits}</p>
+      </section>
     </BottomSheet>
   )
 }

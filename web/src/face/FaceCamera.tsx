@@ -1,6 +1,7 @@
 import { ArrowLeft, ArrowRight, CircleCheck, Eye, LoaderCircle, RotateCcw, ScanFace, type LucideIcon } from 'lucide-react'
 import type { RefObject } from 'react'
 import { Num } from '../components/Numbers'
+import { GuideToggle } from '../components/GuideToggle'
 import { useI18n } from '../i18n/context'
 import type { Challenge } from './challenge'
 import type { FaceView } from './useFaceSession'
@@ -42,6 +43,9 @@ export function FaceCamera({
   } else if (view.phase === 'done') {
     icon = { Icon: CircleCheck, className: 'text-teal-dark' }
     title = t.face.challengePassed
+  } else if (view.hint) {
+    icon = { Icon: ScanFace, className: 'text-warn-ink motion-safe:animate-pulse' }
+    title = t.guide[view.hint]
   } else if (view.current) {
     const { icon: Icon, animation } = CHALLENGE_ICON[view.current]
     icon = { Icon, className: `text-navy ${animation}` }
@@ -74,6 +78,7 @@ export function FaceCamera({
             <p className="text-sm text-warn-ink">{t.presence.noFace}</p>
           )}
         </div>
+        <GuideToggle className="shrink-0" />
       </div>
     </div>
   )

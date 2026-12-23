@@ -17,7 +17,8 @@ import {
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Num } from '../components/Numbers'
 import { useI18n, type Lang } from '../i18n/context'
-import { playCue, preloadCues } from '../lib/audio'
+import { CHALLENGE_GUIDE } from '../face/guidance'
+import { preloadGuide, say, type GuideKey } from '../lib/guide'
 import {
   CHALLENGE_TIMEOUT_MS,
   RETRY_DELAY_MS,
@@ -132,10 +133,16 @@ export default function FaceLab() {
   const [references, setReferences] = useState<RefLabel[]>([])
   const [comparisons, setComparisons] = useState<Comparison[]>([])
 
+  const textsRef = useRef<Record<string, string>>(t.guide)
   useEffect(() => {
     langRef.current = lang
-    preloadCues(lang)
-  }, [lang])
+    textsRef.current = t.guide
+  }, [lang, t])
+  const speakCue = useCallback((key: GuideKey) => void say(langRef.current, key, textsRef.current[key] ?? ''), [])
+  // The lab opens the camera on demand: files are fetched with it, not before.
+  useEffect(() => {
+    if (cameraOn) preloadGuide(langRef.current)
+  }, [cameraOn])
 
   // Load models once.
   useEffect(() => {
@@ -203,8 +210,8 @@ export default function FaceLab() {
       blinksAtStart: blinkRef.current.count,
       restartAt: 0,
     }
-    void playCue(langRef.current, sequence[0])
-  }, [])
+    speakCue(CHALLENGE_GUIDE[sequence[0]])
+  }, [speakCue])
 
   /** Advances the liveness challenge for one frame. */
   const stepChallenge = useCallback(
@@ -226,20 +233,20 @@ export default function FaceLab() {
         c.index++
         if (c.index >= c.sequence.length) {
           c.status = 'passed'
-          void playCue(langRef.current, 'success')
+          speakCue('success')
         } else {
           c.startedAt = now
           c.holdFrames = 0
           c.blinksAtStart = blinkRef.current.count
-          void playCue(langRef.current, c.sequence[c.index])
+          speakCue(CHALLENGE_GUIDE[c.sequence[c.index]])
         }
       } else if (now - c.startedAt > CHALLENGE_TIMEOUT_MS) {
         c.status = 'failed'
         c.restartAt = now + RETRY_DELAY_MS
-        void playCue(langRef.current, 'retry')
+        speakCue('try_again')
       }
     },
-    [startSequence],
+    [startSequence, speakCue],
   )
 
   const loop = useCallback(async () => {

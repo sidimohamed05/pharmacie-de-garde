@@ -11,6 +11,8 @@ const VERSION = 'dawai-shell-__DAWAI_VERSION__'
 const PRECACHE = /* __DAWAI_PRECACHE__ */ ['/index.html', '/offline.html']
 const SHELL = '/index.html'
 const OFFLINE_PAGE = '/offline.html'
+// Voice guidance (/audio/guide/…): kept once fetched, never deleted by a new app version (the files do not change).
+const GUIDE_CACHE = 'dawai-guide-v1'
 /** A weak connection that does not answer: the saved app opens after this. */
 const NAVIGATION_TIMEOUT_MS = 4000
 
@@ -32,7 +34,7 @@ self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches
       .keys()
-      .then((names) => Promise.all(names.filter((name) => name !== VERSION).map((name) => caches.delete(name))))
+      .then((names) => Promise.all(names.filter((name) => name !== VERSION && name !== GUIDE_CACHE).map((name) => caches.delete(name))))
       .then(() => self.clients.claim()),
   )
 })
@@ -75,6 +77,17 @@ async function asset(request) {
   return response
 }
 
+/** Voice files: saved copy first, else the network, then kept (only real audio answers). */
+async function guideFile(request) {
+  const cache = await caches.open(GUIDE_CACHE)
+  const saved = await cache.match(request)
+  if (saved) return saved
+  const response = await fetch(request)
+  const audio = (response.headers.get('content-type') ?? '').startsWith('audio/')
+  if (response.ok && response.status === 200 && response.type === 'basic' && audio) await cache.put(request, response.clone())
+  return response
+}
+
 /** Other files of the list (icons, manifest, offline page): the network first, the saved copy without it. */
 async function staticFile(request) {
   try {
@@ -98,6 +111,10 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(asset(request))
     return
   }
+  if (url.pathname.startsWith('/audio/guide/') && !request.headers.has('range')) {
+    event.respondWith(guideFile(request))
+    return
+  }
   if (PRECACHE.includes(url.pathname)) event.respondWith(staticFile(request))
-  // Everything else (face models, voices, …): left to the browser.
+  // Everything else (face models, …): left to the browser.
 })

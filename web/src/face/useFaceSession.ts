@@ -1,8 +1,9 @@
 import type { Config, Human } from '@vladmandic/human'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useI18n, type Lang } from '../i18n/context'
-import { playCue, preloadCues } from '../lib/audio'
+import { preloadGuide, say, stopGuide, type GuideKey } from '../lib/guide'
 import { CHALLENGE_TIMEOUT_MS, RETRY_DELAY_MS, framesNeeded, isMet, randomSequence, type Challenge } from './challenge'
+import { CHALLENGE_GUIDE, frameBrightness, positionIssue } from './guidance'
 import { EMBEDDING_CONFIG, TRACKING_CONFIG, YAW_CENTER_DEG, createHuman, eyeOpenness, yawDegrees, type FaceBackend } from './face'
 
 // Blink = eyes drop below CLOSE x baseline, then reopen above OPEN x baseline (values from the lab).
@@ -54,6 +55,8 @@ export type FaceView = {
   secondsLeft: number
   failed: boolean
   faceFound: boolean
+  /** Position advice (too far, too dark…) shown large on screen while it lasts. */
+  hint: GuideKey | null
   /** Width / height of the camera stream (portrait on phones), 0 until known. */
   aspect: number
   debug: FaceDebug | null
@@ -118,6 +121,7 @@ const INITIAL_VIEW: FaceView = {
   secondsLeft: 0,
   failed: false,
   faceFound: false,
+  hint: null,
   aspect: 0,
   debug: null,
 }
@@ -128,24 +132,26 @@ function errorText(error: unknown): string {
 
 /** Camera + liveness challenge + embeddings, with voice cues. The video is mirrored by the view. */
 export function useFaceSession(mode: FaceMode, onDone: (embeddings: number[][]) => void) {
-  const { lang } = useI18n()
+  const { lang, t } = useI18n()
   const videoRef = useRef<HTMLVideoElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const runningRef = useRef(false)
   const langRef = useRef<Lang>(lang)
+  const textsRef = useRef<Record<string, string>>(t.guide)
   const onDoneRef = useRef(onDone)
   const [view, setView] = useState<FaceView>(INITIAL_VIEW)
 
   useEffect(() => {
     langRef.current = lang
-    preloadCues(lang)
-  }, [lang])
+    textsRef.current = t.guide
+  }, [lang, t])
   useEffect(() => {
     onDoneRef.current = onDone
   }, [onDone])
 
   const stop = useCallback(() => {
     runningRef.current = false
+    stopGuide()
     const video = videoRef.current
     const stream = video?.srcObject as MediaStream | null
     stream?.getTracks().forEach((track) => track.stop())
@@ -190,6 +196,8 @@ export function useFaceSession(mode: FaceMode, onDone: (embeddings: number[][]) 
     }
 
     runningRef.current = true
+    preloadGuide(langRef.current) // files are fetched only when a camera opens
+    const speak = (key: GuideKey) => void say(langRef.current, key, textsRef.current[key] ?? '')
     const backend = human.tf.getBackend()
     const blink = { closed: false, baseline: null as number | null, count: 0 }
     const embeddings: number[][] = []
@@ -200,6 +208,11 @@ export function useFaceSession(mode: FaceMode, onDone: (embeddings: number[][]) 
     let fps = 0
     let detectMs = 0
     let lastError: string | null = null
+    let brightness: number | null = null
+    let brightnessAt = 0
+    let issue: GuideKey | null = null
+    let issueSince = 0
+    let hint: GuideKey | null = null
 
     const trackingConfig = (): Partial<Config> => {
       const w = videoRef.current?.videoWidth || videoW
@@ -213,7 +226,7 @@ export function useFaceSession(mode: FaceMode, onDone: (embeddings: number[][]) 
       const sequence = mode === 'enroll' ? enrollSequence() : randomSequence(1)
       embeddings.length = 0
       wantEmbedding = 0
-      void playCue(langRef.current, sequence[0])
+      speak(CHALLENGE_GUIDE[sequence[0]])
       return { sequence, index: 0, startedAt: now, holdFrames: 0, blinksAtStart: blink.count, status: 'running', restartAt: 0 }
     }
     let run = newRun(performance.now())
@@ -223,9 +236,11 @@ export function useFaceSession(mode: FaceMode, onDone: (embeddings: number[][]) 
       const t0 = performance.now()
       let face: Awaited<ReturnType<Human['detect']>>['face'][number] | undefined
       let input: [number, number] = [0, 0]
+      let faces: Awaited<ReturnType<Human['detect']>>['face'] = []
       try {
         const result = await human.detect(videoRef.current!, capture ? EMBEDDING_CONFIG : trackingConfig())
         face = result.face[0]
+        faces = result.face
         input = [result.width, result.height]
         if (result.error) lastError = result.error
       } catch (error) {
@@ -257,6 +272,25 @@ export function useFaceSession(mode: FaceMode, onDone: (embeddings: number[][]) 
       const yaw = face ? yawDegrees(face) : null
       const now = performance.now()
 
+      // Position advice, from the face already detected: only when the same problem lasts one second.
+      if (run.status === 'running' || run.status === 'capturing') {
+        if (now - brightnessAt > 1000) {
+          brightnessAt = now
+          brightness = frameBrightness(videoRef.current)
+        }
+        const found = positionIssue(faces, brightness)
+        if (found !== issue) {
+          issue = found
+          issueSince = now
+          hint = null
+        } else if (issue && now - issueSince >= 1000) {
+          hint = issue
+          speak(issue)
+        }
+      } else {
+        hint = null
+      }
+
       if (run.status === 'failed' && now >= run.restartAt) {
         run = newRun(now)
       } else if (run.status === 'running') {
@@ -269,17 +303,17 @@ export function useFaceSession(mode: FaceMode, onDone: (embeddings: number[][]) 
           run.index++
           if (run.index >= run.sequence.length) {
             run.status = 'capturing'
-            void playCue(langRef.current, mode === 'verify' ? 'look' : 'success')
+            speak(mode === 'verify' ? 'hold_still' : 'success')
           } else {
             run.startedAt = now
             run.holdFrames = 0
             run.blinksAtStart = blink.count
-            void playCue(langRef.current, run.sequence[run.index])
+            speak(CHALLENGE_GUIDE[run.sequence[run.index]])
           }
         } else if (now - run.startedAt > CHALLENGE_TIMEOUT_MS) {
           run.status = 'failed'
           run.restartAt = now + RETRY_DELAY_MS
-          void playCue(langRef.current, 'retry')
+          speak('try_again')
         }
       } else if (run.status === 'capturing') {
         if (mode === 'verify') {
@@ -293,7 +327,7 @@ export function useFaceSession(mode: FaceMode, onDone: (embeddings: number[][]) 
       if (run.status === 'done') {
         stop()
         drawBox(canvasRef.current, videoRef.current, null)
-        if (mode === 'verify') void playCue(langRef.current, 'success')
+        speak('success')
         setView((v) => ({ ...v, phase: 'done', current: null, failed: false }))
         onDoneRef.current(embeddings.map((e) => [...e]))
         return
@@ -320,6 +354,7 @@ export function useFaceSession(mode: FaceMode, onDone: (embeddings: number[][]) 
           secondsLeft: run.status === 'running' ? Math.max(0, (CHALLENGE_TIMEOUT_MS - (now - run.startedAt)) / 1000) : 0,
           failed: run.status === 'failed',
           faceFound: Boolean(face),
+          hint,
           aspect: vw && vh ? vw / vh : 0,
           debug: {
             backend,
