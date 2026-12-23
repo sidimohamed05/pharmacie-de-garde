@@ -19,6 +19,7 @@ const BY_CODE: Record<string, ErrorKey> = {
   otp_expired: 'linkExpired',
   flow_state_expired: 'linkExpired',
   session_not_found: 'linkExpired',
+  insufficient_aal: 'needsMfa',
 }
 
 /** Supabase Auth error → translated message (never shows raw English server text). */
@@ -32,6 +33,12 @@ export function authErrorMessage(raw: unknown, t: Messages): string {
   if (e?.name === 'AuthRetryableFetchError' || e?.status === 0 || error instanceof TypeError) return t.auth.errors.network
   console.error('[auth] unmapped error', error)
   return t.auth.errors.unknown
+}
+
+/** The account has a second step (authenticator app): changing the password needs the 6-digit code first. */
+export function needsMfa(raw: unknown): boolean {
+  const error = raw instanceof DataError && raw.code === 'auth' ? raw.cause : raw
+  return (error as { code?: string } | null)?.code === 'insufficient_aal'
 }
 
 export const MIN_PASSWORD_LENGTH = 8

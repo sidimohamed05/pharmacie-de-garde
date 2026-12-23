@@ -120,6 +120,15 @@ export async function updatePassword(password: string): Promise<void> {
   if (error) authFail(error)
 }
 
+/**
+ * Recovery link of the email template (`?token_hash=…&type=recovery`): opens the recovery session.
+ * Called on a button press, so a mail scanner that only fetches the link does not use it up.
+ */
+export async function verifyRecoveryToken(tokenHash: string): Promise<void> {
+  const { error } = await client().auth.verifyOtp({ token_hash: tokenHash, type: 'recovery' })
+  if (error) authFail(error)
+}
+
 export async function signOut(): Promise<void> {
   await forgetPushToken().catch(() => undefined) // while the session still exists
   await client().auth.signOut()

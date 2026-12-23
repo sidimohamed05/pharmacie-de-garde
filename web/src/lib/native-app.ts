@@ -35,6 +35,12 @@ export async function setupNativeApp(router: Router): Promise<void> {
     else void App.exitApp()
   })
 
+  // dawai://open/login (from the website after a password reset) → that screen in the app.
+  await App.addListener('appUrlOpen', ({ url }) => {
+    const path = url.replace(/^dawai:\/\/open/, '')
+    if (path.startsWith('/') && url.startsWith('dawai://')) void router.navigate(path, { replace: true })
+  })
+
   // The page has drawn: hide the splash (it hides by itself after 3 s at most).
   requestAnimationFrame(() => void SplashScreen.hide().catch(() => undefined))
 }

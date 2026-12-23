@@ -18,6 +18,14 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+
+            <!-- dawai://open/<path>: lets the website send the user back to the app (after a password reset). -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="dawai" android:host="open" />
+            </intent-filter>
         </activity>
 
         <!-- A notification sent without a known channel falls back to this one (heads-up, not the silent default). -->
