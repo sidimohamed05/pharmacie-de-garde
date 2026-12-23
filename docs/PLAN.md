@@ -166,6 +166,17 @@ Demandé par l'utilisateur le 2026-12-20, **à ne pas exécuter maintenant** :
   - Journal de chaque action d'un superviseur (qui, quoi, quand), non modifiable depuis le client.
   - Page de gestion des superviseurs.
 
+## Sauvegardes du serveur (plan, pas encore fait — demandé le 2026-12-23)
+Aujourd'hui : **aucune sauvegarde automatique** (projet gratuit). Le bouton « نسخة احتياطية من بياناتي » (`/pro/settings`, propriétaire) ne sauvegarde que le stock, les ventes d'une période et l'équipe de **sa** pharmacie, en Excel : ce n'est pas une sauvegarde de la base.
+1. **Au lancement : Supabase Pro** (25 $/mois par projet). Sauvegardes quotidiennes, conservées **7 jours**, restaurables depuis le tableau de bord. À activer **avant** la première vraie pharmacie (le projet de production, pas `dawai-dev`).
+2. **Option PITR** (Point-in-Time Recovery, payante en plus, à partir de ~100 $/mois pour 7 jours) : restauration à la seconde près. Seulement si le volume de ventes ou un engagement envers les pharmacies le justifie ; sinon les sauvegardes quotidiennes suffisent au début.
+3. **Copie hebdomadaire hors Supabase** (la plus sûre : un compte, un fournisseur et une clé différents de ceux de la base, donc une erreur ou un piratage côté Supabase n'efface pas aussi la copie) :
+   - Un **GitHub Actions planifié** (une fois par semaine) lance `pg_dump` avec un **rôle Postgres dédié en lecture seule** (`backup_reader`, `select` seulement, sans `bypassrls` sur les données sensibles : la liste exacte des schémas à sauvegarder est à fixer) via le pooler Supabase. Le mot de passe est un secret GitHub, jamais dans le dépôt, et n'est pas le mot de passe `postgres`.
+   - Le fichier est **chiffré avant de sortir du runner** avec `age` (clé **publique** dans le dépôt, clé **privée** gardée hors ligne par le propriétaire : un voleur du bucket ne lit rien). Obligatoire : la base contient des téléphones, des e-mails et les empreintes faciales.
+   - Envoi vers un bucket **privé, versionné** chez un autre fournisseur (Cloudflare R2 ou Backblaze B2, quelques cents par mois), avec une clé d'accès qui ne peut qu'**écrire** (pas lire ni effacer) et une règle de conservation de 8 semaines.
+   - **Test de restauration** tous les trimestres : déchiffrer, restaurer dans un projet vide, lancer les tests SQL. Une sauvegarde jamais restaurée n'est pas une sauvegarde.
+   - Rien de cela ne se fait depuis cette session : l'utilisateur crée les comptes, les clés et les secrets ; Claude peut écrire le workflow et le script.
+
 ## Après le lancement
 - **Version iPhone via Capacitor iOS** (demandé par l'utilisateur le 2026-12-22, **à ne pas exécuter maintenant**).
   - Coûts : compte Apple Developer **99 $ par an** ; build sur un Mac (ou GitHub Actions macOS) ; revue App Store.

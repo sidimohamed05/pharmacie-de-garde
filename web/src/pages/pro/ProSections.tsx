@@ -15,6 +15,7 @@ import { PharmacyDetailsPanel } from '../../pro/PharmacyDetailsPanel'
 import { PushSettings } from '../../pro/PushSettings'
 import { ProPage } from '../../pro/ProPage'
 import { RequestsPanel } from '../../pro/RequestsPanel'
+import { BackupPanel } from '../../pro/BackupPanel'
 import { SettingsPanel } from '../../pro/SettingsPanel'
 import { useRequests } from '../../pro/shell'
 import { StockPanel, type StockFilter } from '../../pro/StockPanel'
@@ -180,6 +181,7 @@ export function SettingsPage() {
           <div className="flex min-w-0 flex-col gap-4">
             <PharmacyDetailsPanel membership={membership} onSaved={() => void refresh()} />
             <SettingsPanel membership={membership} onSaved={() => void refresh()} />
+            <BackupPanel membership={membership} />
           </div>
         ) : null}
         {membership?.status === 'active' && membership.role === 'worker' ? (
