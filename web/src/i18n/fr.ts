@@ -700,6 +700,13 @@ const fr: Messages = {
     saveSettings: 'Enregistrer',
     settingsSaved: 'Réglages enregistrés.',
   },
+  suggest: {
+    noMatch: 'Aucun médicament de ce nom.',
+    listLabel: 'Suggestions de médicaments',
+    inMyStock: 'Dans mon stock',
+    bestSeller: 'Parmi les plus vendus',
+    keyboardHint: 'Flèches pour naviguer, Entrée pour choisir.',
+  },
   sell: {
     title: 'Vendre un médicament',
     aimHint: 'Visez le code-barres de la boîte avec la caméra.',

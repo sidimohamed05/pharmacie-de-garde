@@ -32,6 +32,7 @@ type Review = {
   ignored: number
   catalog: CatalogMedicine[]
   stock: Map<string, number>
+  stockIds: ReadonlySet<string>
   stockPrices: Map<string, number | null>
   official: Map<string, number | null>
 }
@@ -122,6 +123,7 @@ function Wizard({ pharmacyId }: { pharmacyId: string }) {
         ignored,
         catalog,
         stock: new Map(stock.map((s) => [s.medicine_id, s.quantity])),
+        stockIds: new Set(stock.map((s) => s.medicine_id)),
         stockPrices: new Map(stock.map((s) => [s.medicine_id, s.sale_price])),
         official: new Map(catalog.map((m) => [m.id, m.official_price ?? null])),
       })
@@ -197,6 +199,8 @@ function Wizard({ pharmacyId }: { pharmacyId: string }) {
 
       {review && step.kind === 'review' && (
         <ReviewStep
+          pharmacyId={pharmacyId}
+          stockIds={review.stockIds}
           rows={review.rows}
           ignored={review.ignored}
           catalog={review.catalog}

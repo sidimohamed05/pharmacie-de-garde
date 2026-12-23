@@ -698,6 +698,13 @@ const ar = {
     saveSettings: 'حفظ',
     settingsSaved: 'حُفظت الإعدادات.',
   },
+  suggest: {
+    noMatch: 'لا يوجد دواء بهذا الاسم.',
+    listLabel: 'اقتراحات الأدوية',
+    inMyStock: 'في مخزوني',
+    bestSeller: 'من الأكثر مبيعاً',
+    keyboardHint: 'الأسهم للتنقل، Enter للاختيار.',
+  },
   sell: {
     title: 'بيع دواء',
     aimHint: 'وجّه الكاميرا نحو الباركود على العلبة.',

@@ -700,6 +700,13 @@ const en: Messages = {
     saveSettings: 'Save',
     settingsSaved: 'Settings saved.',
   },
+  suggest: {
+    noMatch: 'No medicine with this name.',
+    listLabel: 'Medicine suggestions',
+    inMyStock: 'In my stock',
+    bestSeller: 'Best seller',
+    keyboardHint: 'Arrow keys to move, Enter to choose.',
+  },
   sell: {
     title: 'Sell a medicine',
     aimHint: 'Point the camera at the barcode on the box.',

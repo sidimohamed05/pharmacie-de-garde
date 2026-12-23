@@ -5,7 +5,7 @@ import { Num } from '../../components/Numbers'
 import { Plural, Template } from '../../components/Template'
 import type { CatalogMedicine } from '../../data'
 import { useI18n } from '../../i18n/context'
-import { matchesQuery } from '../../lib/search'
+import { MedicineSuggestBox } from '../MedicineSuggestBox'
 import { rowError, rowState, type Decision, type ReviewRow, type RowState } from './review'
 import { parseQuantity } from './text'
 
@@ -39,37 +39,49 @@ function MedicineLabel({ medicine }: { medicine: { name: string; form: string | 
 }
 
 /** Candidates, catalog search, "new medicine" and "skip". */
-function Chooser({ row, catalog, onDecide }: { row: ReviewRow; catalog: CatalogMedicine[]; onDecide: (d: Decision) => void }) {
+function Chooser({
+  row,
+  catalog,
+  pharmacyId,
+  stockIds,
+  onDecide,
+}: {
+  row: ReviewRow
+  catalog: CatalogMedicine[]
+  pharmacyId: string
+  stockIds: ReadonlySet<string>
+  onDecide: (d: Decision) => void
+}) {
   const { t } = useI18n()
   const tr = t.pro.import.review
   const [query, setQuery] = useState('')
-  const results = useMemo(
-    () => (query.trim().length < 2 ? null : catalog.filter((m) => matchesQuery(query, [m.name, m.dci, m.form, m.barcode])).slice(0, 6)),
-    [query, catalog],
-  )
   const current = row.decision?.kind === 'medicine' ? row.decision.medicine.id : null
-  const list = results ?? row.match.candidates
+  const typing = query.trim().length >= 2
   return (
     <div role="group" aria-label={tr.which} className="flex flex-col gap-2">
       <p className="text-sm font-medium">{tr.which}</p>
-      <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
-        {list.map((m) => (
-          <button key={m.id} type="button" aria-pressed={m.id === current} className={choiceClass(m.id === current)} onClick={() => onDecide({ kind: 'medicine', medicine: m })}>
-            <CircleCheck size={16} aria-hidden="true" className="shrink-0 text-teal-dark" />
-            <MedicineLabel medicine={m} />
-          </button>
-        ))}
-        {results?.length === 0 && <p className="self-center text-sm text-slate">{t.pro.import.noResult}</p>}
-      </div>
+      {!typing && (
+        <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+          {row.match.candidates.map((m) => (
+            <button key={m.id} type="button" aria-pressed={m.id === current} className={choiceClass(m.id === current)} onClick={() => onDecide({ kind: 'medicine', medicine: m })}>
+              <CircleCheck size={16} aria-hidden="true" className="shrink-0 text-teal-dark" />
+              <MedicineLabel medicine={m} />
+            </button>
+          ))}
+        </div>
+      )}
+      <MedicineSuggestBox
+        pharmacyId={pharmacyId}
+        items={catalog}
+        stockIds={stockIds}
+        value={query}
+        onChange={setQuery}
+        onPick={(m) => onDecide({ kind: 'medicine', medicine: m })}
+        placeholder={t.pro.import.search}
+        noMatch={t.pro.import.noResult}
+        limit={6}
+      />
       <div className="flex flex-wrap gap-2">
-        <input
-          type="search"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder={t.pro.import.search}
-          aria-label={t.pro.import.search}
-          className="h-11 min-w-48 flex-1 rounded-control border border-edge bg-white px-3 text-sm placeholder:text-slate focus-visible:outline-2 focus-visible:outline-navy"
-        />
         <button type="button" aria-pressed={row.decision?.kind === 'new'} className={choiceClass(row.decision?.kind === 'new')} onClick={() => onDecide({ kind: 'new' })}>
           <Plus size={16} aria-hidden="true" />
           {tr.markNew}
@@ -83,7 +95,19 @@ function Chooser({ row, catalog, onDecide }: { row: ReviewRow; catalog: CatalogM
   )
 }
 
-function Row({ row, catalog, onChange }: { row: ReviewRow; catalog: CatalogMedicine[]; onChange: (next: ReviewRow) => void }) {
+function Row({
+  row,
+  catalog,
+  pharmacyId,
+  stockIds,
+  onChange,
+}: {
+  row: ReviewRow
+  catalog: CatalogMedicine[]
+  pharmacyId: string
+  stockIds: ReadonlySet<string>
+  onChange: (next: ReviewRow) => void
+}) {
   const { t } = useI18n()
   const ti = t.pro.import
   const tr = ti.review
@@ -148,6 +172,8 @@ function Row({ row, catalog, onChange }: { row: ReviewRow; catalog: CatalogMedic
         <Chooser
           row={row}
           catalog={catalog}
+          pharmacyId={pharmacyId}
+          stockIds={stockIds}
           onDecide={(decision) => {
             onChange({ ...row, decision })
             setOpen(false)
@@ -165,6 +191,8 @@ function Row({ row, catalog, onChange }: { row: ReviewRow; catalog: CatalogMedic
 
 /** Compulsory: every suggestion needs a decision before the import can go on. */
 export function ReviewStep({
+  pharmacyId,
+  stockIds,
   rows,
   ignored,
   catalog,
@@ -172,6 +200,8 @@ export function ReviewStep({
   onNext,
   onBack,
 }: {
+  pharmacyId: string
+  stockIds: ReadonlySet<string>
   rows: ReviewRow[]
   ignored: number
   catalog: CatalogMedicine[]
@@ -249,7 +279,7 @@ export function ReviewStep({
       ) : (
         <ul className="divide-y divide-edge rounded-control border border-edge">
           {visible.slice(0, limit).map((r) => (
-            <Row key={r.line} row={r} catalog={catalog} onChange={(next) => onRows((all) => all.map((x) => (x.line === next.line ? next : x)))} />
+            <Row key={r.line} row={r} catalog={catalog} pharmacyId={pharmacyId} stockIds={stockIds} onChange={(next) => onRows((all) => all.map((x) => (x.line === next.line ? next : x)))} />
           ))}
         </ul>
       )}

@@ -1,11 +1,11 @@
-import { ChevronLeft, ChevronRight, CircleX, Link2, LoaderCircle, Minus, PackagePlus, Pill, Plus, ScanBarcode, Search, TriangleAlert } from 'lucide-react'
+import { CircleX, Link2, LoaderCircle, Minus, PackagePlus, Pill, Plus, ScanBarcode, Search, TriangleAlert } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
 import { Alert, Button, Form, TextField } from '../../components/Form'
 import { Ltr, Num } from '../../components/Numbers'
 import { Plural, Template } from '../../components/Template'
 import { useI18n } from '../../i18n/context'
-import { matchesQuery } from '../../lib/search'
+import { MedicineSuggestBox } from '../../pro/MedicineSuggestBox'
 import {
   getMedicineByBarcode,
   getPharmacyCatalog,
@@ -231,10 +231,7 @@ function LinkBarcode({ pharmacyId, code, onLinked }: { pharmacyId: string; code:
     }
   }, [pharmacyId])
 
-  const results = useMemo(
-    () => (catalog ?? []).filter((m) => matchesQuery(query, [m.name, m.dci, m.form])).slice(0, 8),
-    [catalog, query],
-  )
+  const stockIds = useMemo(() => new Set<string>(), [])
 
   const link = async (m: Medicine) => {
     setBusyId(m.id)
@@ -252,39 +249,38 @@ function LinkBarcode({ pharmacyId, code, onLinked }: { pharmacyId: string; code:
   return (
     <div className="flex flex-col gap-3">
       <p className="text-sm">{t.sell.linkHelp}</p>
-      <div className="relative">
-        <Search size={18} aria-hidden="true" className="pointer-events-none absolute inset-y-0 start-3 my-auto text-slate" />
-        <input
-          type="search"
-          aria-label={t.sell.linkSearch}
-          placeholder={t.sell.linkSearch}
-          autoComplete="off"
-          className="h-11 w-full rounded-control border border-edge bg-white ps-10 pe-3 placeholder:text-slate focus-visible:border-navy focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-navy"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-        />
-      </div>
       {catalog === null ? (
         <p className="text-sm text-slate">{t.common.loading}</p>
-      ) : query.trim() === '' ? null : results.length === 0 ? (
-        <p className="text-sm text-slate">
-          {t.sell.linkNoMatch}{' '}
-          <Link to="/pro" className={linkClass}>
-            {t.sell.linkAddInStock}
-          </Link>
-        </p>
       ) : (
-        <ul className="flex flex-col divide-y divide-edge rounded-control border border-edge">
-          {results.map((m) => (
-            <li key={m.id} className="flex items-center justify-between gap-3 px-3 py-2">
-              <MedicineTitle m={m} />
-              <Button variant="secondary" onClick={() => void link(m)} loading={busyId === m.id} disabled={busyId !== null} className="shrink-0">
+        <MedicineSuggestBox
+          pharmacyId={pharmacyId}
+          items={catalog}
+          stockIds={stockIds}
+          value={query}
+          onChange={setQuery}
+          onPick={(m) => {
+            if (busyId === null) void link(m)
+          }}
+          placeholder={t.sell.linkSearch}
+          noMatch={
+            <>
+              {t.sell.linkNoMatch}{' '}
+              <Link to="/pro" className={linkClass}>
+                {t.sell.linkAddInStock}
+              </Link>
+            </>
+          }
+          renderEnd={(m) =>
+            busyId === m.id ? (
+              <LoaderCircle size={16} aria-hidden="true" className="animate-spin" />
+            ) : (
+              <span className="inline-flex items-center gap-1 text-navy">
                 <Link2 size={16} aria-hidden="true" />
                 {t.sell.link}
-              </Button>
-            </li>
-          ))}
-        </ul>
+              </span>
+            )
+          }
+        />
       )}
       {error && <Alert kind="error">{error}</Alert>}
     </div>
@@ -293,7 +289,7 @@ function LinkBarcode({ pharmacyId, code, onLinked }: { pharmacyId: string; code:
 
 /** Search this pharmacy's stock by brand name or active ingredient (no case, no accents). */
 function StockSearch({ pharmacyId, onPick }: { pharmacyId: string; onPick: (entry: StockEntry) => void }) {
-  const { t, dir } = useI18n()
+  const { t } = useI18n()
   const [list, setList] = useState<StockEntry[] | null>(null)
   const [failed, setFailed] = useState<string | null>(null)
   const [query, setQuery] = useState('')
@@ -313,64 +309,51 @@ function StockSearch({ pharmacyId, onPick }: { pharmacyId: string; onPick: (entr
     }
   }, [pharmacyId, t])
 
-  const results = useMemo(
-    () => (list ?? []).filter((e) => matchesQuery(query, [e.medicine.name, e.medicine.dci])).slice(0, 30),
-    [list, query],
-  )
-  const Chevron = dir === 'rtl' ? ChevronLeft : ChevronRight
+  const medicines = useMemo(() => (list ?? []).map((e) => e.medicine), [list])
+  const byId = useMemo(() => new Map((list ?? []).map((e) => [e.medicine.id, e])), [list])
+  // Everything in this list is in the pharmacy's stock (even at 0): it comes first, best sellers on top.
+  const stockIds = useMemo(() => new Set(byId.keys()), [byId])
 
   return (
     <section className="flex flex-col gap-3">
-      <div className="relative">
-        <Search size={18} aria-hidden="true" className="pointer-events-none absolute inset-y-0 start-3 my-auto text-slate" />
-        <input
-          type="search"
-          aria-label={t.sell.nameSearchLabel}
-          placeholder={t.sell.nameSearchPlaceholder}
-          autoComplete="off"
-          autoFocus
-          className="h-12 w-full rounded-control border border-edge bg-white ps-10 pe-3 placeholder:text-slate focus-visible:border-navy focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-navy"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-        />
-      </div>
       {failed ? (
         <Alert kind="error">{failed}</Alert>
       ) : list === null ? (
         <p className="text-sm text-slate">{t.common.loading}</p>
       ) : list.length === 0 ? (
         <p className="text-sm text-slate">{t.sell.nameSearchEmptyStock}</p>
-      ) : query.trim() === '' ? (
-        <p className="text-sm text-slate">{t.sell.nameSearchHint}</p>
-      ) : results.length === 0 ? (
-        <p className="text-sm text-slate">{t.sell.nameSearchNoMatch}</p>
       ) : (
-        <ul className="flex flex-col divide-y divide-edge rounded-control border border-edge bg-white">
-          {results.map((e) => (
-            <li key={e.medicine.id}>
-              <button
-                type="button"
-                className="flex w-full items-center justify-between gap-3 px-3 py-3 text-start hover:bg-teal-soft"
-                onClick={() => onPick(e)}
-              >
-                <MedicineTitle m={e.medicine} />
-                <span className="flex shrink-0 items-center gap-2">
-                  <span className={`text-sm tabular-nums ${e.quantity <= 0 ? 'text-danger' : 'text-slate'}`}>
-                    {e.quantity <= 0 ? (
-                      <span className="inline-flex items-center gap-1">
-                        <CircleX size={14} aria-hidden="true" />
-                        {t.pro.stock.out}
-                      </span>
-                    ) : (
-                      <Plural n={e.quantity} forms={t.sell.boxCount} />
-                    )}
-                  </span>
-                  <Chevron size={18} aria-hidden="true" className="text-slate" />
-                </span>
-              </button>
-            </li>
-          ))}
-        </ul>
+        <MedicineSuggestBox
+          pharmacyId={pharmacyId}
+          items={medicines}
+          stockIds={stockIds}
+          value={query}
+          onChange={setQuery}
+          onPick={(m) => {
+            const entry = byId.get(m.id)
+            if (entry) onPick(entry)
+          }}
+          placeholder={t.sell.nameSearchPlaceholder}
+          autoFocus
+          size="lg"
+          idleHint={t.sell.nameSearchHint}
+          noMatch={t.sell.nameSearchNoMatch}
+          renderEnd={(m) => {
+            const quantity = byId.get(m.id)?.quantity ?? 0
+            return (
+              <span className={`inline-flex items-center gap-1 text-sm tabular-nums ${quantity <= 0 ? 'text-danger' : 'text-slate'}`}>
+                {quantity <= 0 ? (
+                  <>
+                    <CircleX size={14} aria-hidden="true" />
+                    {t.pro.stock.out}
+                  </>
+                ) : (
+                  <Plural n={quantity} forms={t.sell.boxCount} />
+                )}
+              </span>
+            )
+          }}
+        />
       )}
     </section>
   )

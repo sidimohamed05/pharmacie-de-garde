@@ -29,12 +29,11 @@ import { proErrorMessage } from './errors'
 import { LOW_STOCK_THRESHOLD } from './stockLevels'
 import { parsePrice, priceText } from './price'
 import { PriceField } from './PriceField'
+import { MedicineSuggestBox } from './MedicineSuggestBox'
 
 /** At or below this quantity a medicine is shown as "low". */
 export { LOW_STOCK_THRESHOLD } from './stockLevels'
 const MAX_QUANTITY = 100000
-/** Results of the registry search in the « add » sheet. */
-const REFERENCE_RESULTS = 12
 /** Stock rows shown at once; « show more » adds as many. */
 const STOCK_PAGE = 50
 
@@ -372,6 +371,7 @@ type AddStep = { kind: 'search' } | { kind: 'chosen'; medicine: Medicine } | { k
  * Not found: add a new medicine, after « Did you mean…? » (026). Citizens see it at once.
  */
 function AddMedicineSheet({
+  pharmacyId,
   open,
   onClose,
   catalog,
@@ -380,6 +380,7 @@ function AddMedicineSheet({
   onCreate,
   findSimilar,
 }: {
+  pharmacyId: string
   open: boolean
   onClose: () => void
   catalog: Medicine[]
@@ -392,19 +393,6 @@ function AddMedicineSheet({
   const [step, setStep] = useState<AddStep>({ kind: 'search' })
   const [query, setQuery] = useState('')
   const text = query.trim()
-  // The registry has thousands of lines: stop at the first matches, and let typing stay fluid.
-  const searched = useDeferredValue(text)
-  const { results, hasMore } = useMemo(() => {
-    if (searched.length < 2) return { results: [], hasMore: false }
-    const found: Medicine[] = []
-    for (const m of catalog) {
-      if (!matches(m, searched)) continue
-      if (found.length === REFERENCE_RESULTS) return { results: found, hasMore: true }
-      found.push(m)
-    }
-    return { results: found, hasMore: false }
-  }, [catalog, searched])
-
   const close = () => {
     setStep({ kind: 'search' })
     setQuery('')
@@ -433,42 +421,26 @@ function AddMedicineSheet({
         />
       ) : (
         <div className="flex flex-col gap-3">
-          <TextField
+          <MedicineSuggestBox
+            pharmacyId={pharmacyId}
+            items={catalog}
+            stockIds={stockIds}
+            disabledIds={stockIds}
+            value={query}
+            onChange={setQuery}
+            onPick={(m) => setStep({ kind: 'chosen', medicine: m })}
             label={t.pro.stock.searchReference}
-            type="search"
-            autoComplete="off"
-            enterKeyHint="search"
             placeholder={t.pro.stock.searchCatalogPlaceholder}
             hint={t.pro.stock.searchReferenceHint}
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            noMatch={t.pro.stock.noReferenceMatch}
+            renderEnd={(m) =>
+              stockIds.has(m.id) ? (
+                <span className="text-xs font-medium text-slate">{t.pro.stock.alreadyInStock}</span>
+              ) : (
+                <Plus size={18} aria-hidden="true" className="text-navy" />
+              )
+            }
           />
-          {text.length >= 2 && (
-            <ul className="flex flex-col divide-y divide-edge rounded-control border border-edge">
-              {results.length === 0 && <li className="px-3 py-3 text-sm text-slate">{t.pro.stock.noReferenceMatch}</li>}
-              {results.map((m) => {
-                const inStock = stockIds.has(m.id)
-                return (
-                  <li key={m.id}>
-                    <button
-                      type="button"
-                      disabled={inStock}
-                      className="flex min-h-12 w-full items-center justify-between gap-3 px-3 py-2 text-start hover:bg-teal-soft disabled:cursor-default disabled:hover:bg-transparent"
-                      onClick={() => setStep({ kind: 'chosen', medicine: m })}
-                    >
-                      <MedicineLabel m={m} />
-                      {inStock ? (
-                        <span className="shrink-0 text-xs font-medium text-slate">{t.pro.stock.alreadyInStock}</span>
-                      ) : (
-                        <Plus size={18} aria-hidden="true" className="shrink-0 text-navy" />
-                      )}
-                    </button>
-                  </li>
-                )
-              })}
-              {hasMore && <li className="px-3 py-3 text-sm text-slate">{t.pro.stock.moreReferenceMatches}</li>}
-            </ul>
-          )}
           <button
             type="button"
             className="inline-flex min-h-11 items-center gap-2 self-start text-sm font-semibold text-teal-dark underline underline-offset-2"
@@ -978,6 +950,7 @@ export function StockPanel({
 
       {canEdit && (
         <AddMedicineSheet
+          pharmacyId={pharmacyId}
           open={adding}
           onClose={() => setAdding(false)}
           catalog={catalog}
