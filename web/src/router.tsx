@@ -95,6 +95,7 @@ export const router = createBrowserRouter([
               { path: '/pro/subscription', lazy: lazyNamed(() => import('./pages/pro/SubscriptionPage'), 'SubscriptionPage') },
               { path: '/pro/create', lazy: lazyNamed(() => import('./pages/pro/CreatePharmacy'), 'CreatePharmacy') },
               { path: '/pro/created', lazy: lazyNamed(() => import('./pages/pro/PharmacyCreated'), 'PharmacyCreated') },
+              { path: '/pro/overview', lazy: lazyDefault(() => import('./pages/pro/OverviewPage')) },
               { path: '/pro/join', lazy: lazyNamed(() => import('./pages/pro/JoinPharmacy'), 'JoinPharmacy') },
               // Face screens are code-split: they load Human (TensorFlow) only when opened.
               { path: '/pro/face', lazy: lazyDefault(() => import('./pages/pro/FaceEnroll')) },
@@ -109,7 +110,9 @@ export const router = createBrowserRouter([
       {
         lazy: lazyDefault(() => import('./admin/AdminShell')),
         children: [
-          { path: '/admin', loader: () => redirect('/admin/registry') },
+          { path: '/admin', lazy: lazyDefault(() => import('./pages/admin/DashboardPage')) },
+          { path: '/admin/pharmacies', lazy: lazyDefault(() => import('./pages/admin/PharmaciesPage')) },
+          { path: '/admin/accounts/:id', lazy: lazyDefault(() => import('./pages/admin/AccountPage')) },
           { path: '/admin/registry', lazy: lazyDefault(() => import('./pages/admin/RegistryPage')) },
           { path: '/admin/medicines', lazy: lazyDefault(() => import('./pages/admin/MedicinesPage')) },
           { path: '/admin/subscriptions', lazy: lazyDefault(() => import('./pages/admin/SubscriptionsPage')) },

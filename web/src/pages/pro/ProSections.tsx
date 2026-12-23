@@ -24,7 +24,7 @@ import { StockPanel, type StockFilter } from '../../pro/StockPanel'
 function ActiveOnly({ ownerOnly = false, children }: { ownerOnly?: boolean; children: (m: Membership) => ReactNode }) {
   const { membership, loading } = useMembership()
   if (loading) return null
-  if (!membership || membership.status !== 'active' || (ownerOnly && membership.role !== 'owner')) return <Navigate to="/pro" replace />
+  if (!membership || membership.status !== 'active' || (ownerOnly && membership.role === 'worker')) return <Navigate to="/pro" replace />
   return <>{children(membership)}</>
 }
 
@@ -88,8 +88,8 @@ export function TeamPage() {
       {(m) => (
         <ProPage title={t.pro.tabs.team} subtitle={<bdi>{m.pharmacy.name}</bdi>} icon={Users}>
           <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] lg:items-start">
-            <JoinCode membership={m} />
-            <MembersPanel pharmacyId={m.pharmacy_id} pharmacyName={m.pharmacy.name} />
+            {m.role === 'owner' && <JoinCode membership={m} />}
+            <MembersPanel pharmacyId={m.pharmacy_id} pharmacyName={m.pharmacy.name} readOnly={m.role !== 'owner'} />
           </div>
         </ProPage>
       )}
@@ -122,7 +122,7 @@ function AccountSection() {
   return (
     <section className="flex flex-col gap-1 rounded-card bg-white p-3">
       <h2 className="px-3 pt-2 pb-1 text-lg">{t.proSettings.account}</h2>
-      {membership?.status === 'active' && (
+      {membership?.status === 'active' && membership.role !== 'viewer' && (
         <Link to="/pro/face" className={row}>
           <ScanFace size={20} aria-hidden="true" className="text-teal-dark" />
           <span className="flex-1 font-semibold">{t.presence.manageFace}</span>

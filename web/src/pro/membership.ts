@@ -7,6 +7,7 @@ export type { Membership }
 const POLL_MS = 15000
 
 const ACTIVE_KEY = 'dawai-active-pharmacy'
+const ACTIVE_EVENT = 'dawai-active-pharmacy-changed'
 
 function savedActive(): string | null {
   try {
@@ -20,6 +21,7 @@ function savedActive(): string | null {
 export function rememberActivePharmacy(pharmacyId: string): void {
   try {
     localStorage.setItem(ACTIVE_KEY, pharmacyId)
+    window.dispatchEvent(new Event(ACTIVE_EVENT)) // a notification tap switches pharmacy while the app is open
   } catch {
     // Storage unavailable: the choice lasts until the page closes.
   }
@@ -53,6 +55,11 @@ export function useMembershipState(): MembershipState {
   const [all, setAll] = useState<Membership[]>([])
   const [activeId, setActiveId] = useState<string | null>(savedActive)
   const [loading, setLoading] = useState(true)
+  useEffect(() => {
+    const sync = () => setActiveId(savedActive())
+    window.addEventListener(ACTIVE_EVENT, sync)
+    return () => window.removeEventListener(ACTIVE_EVENT, sync)
+  }, [])
 
   const load = useCallback(async (userId: string) => {
     try {

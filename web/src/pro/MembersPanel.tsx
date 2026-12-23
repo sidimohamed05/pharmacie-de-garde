@@ -15,6 +15,8 @@ import {
   inviteByPhone,
   rejectMember,
   removeMember,
+  setMemberRole,
+  type TeamRole,
   subscribeMembers,
   type FormerMember,
   type Member,
@@ -42,9 +44,25 @@ function looksLikePhone(text: string): boolean {
  * Adding an existing account by exact email stays available behind a small « or add by email » link;
  * a number typed there by mistake is moved to the phone box instead of being refused.
  */
+function RolePicker({ value, onChange }: { value: TeamRole; onChange: (r: TeamRole) => void }) {
+  const { t } = useI18n()
+  return (
+    <fieldset className="flex flex-col gap-1">
+      <legend className="text-sm font-semibold">{t.multi.inviteRole}</legend>
+      {(['worker', 'viewer'] as const).map((r) => (
+        <label key={r} className="flex min-h-11 items-center gap-2 text-sm">
+          <input type="radio" name="invite-role" checked={value === r} onChange={() => onChange(r)} />
+          {r === 'worker' ? t.multi.roleWorkerHelp : t.multi.roleViewerHelp}
+        </label>
+      ))}
+    </fieldset>
+  )
+}
+
 function AddWorker({ pharmacyId, pharmacyName, onAdded }: { pharmacyId: string; pharmacyName: string; onAdded: () => Promise<void> }) {
   const { t } = useI18n()
   const phoneId = useId()
+  const [role, setRole] = useState<TeamRole>('worker')
   const [phone, setPhone] = useState('')
   const [moved, setMoved] = useState(false)
   const [code, setCode] = useState<string | null>(null)
@@ -87,7 +105,7 @@ function AddWorker({ pharmacyId, pharmacyName, onAdded }: { pharmacyId: string; 
     setAdded(null)
     let data: { full_name: string | null }
     try {
-      data = await addWorkerByEmail(pharmacyId, email.trim())
+      data = await addWorkerByEmail(pharmacyId, email.trim(), role)
     } catch (e) {
       setAdding(false)
       setEmailError(proErrorMessage(e, t, { already_member: 'worker_already_member' }))
@@ -103,6 +121,7 @@ function AddWorker({ pharmacyId, pharmacyName, onAdded }: { pharmacyId: string; 
     <section className="flex flex-col gap-3 rounded-card border border-edge bg-white p-4">
       <h2 className="text-sm font-semibold text-slate">{t.pro.invitePhone.title}</h2>
       <p className="text-sm text-slate">{t.pro.invitePhone.text}</p>
+      <RolePicker value={role} onChange={setRole} />
       <PhoneField
         id={phoneId}
         label={t.pro.invitePhone.label}
@@ -130,7 +149,7 @@ function AddWorker({ pharmacyId, pharmacyName, onAdded }: { pharmacyId: string; 
           setSent(number)
           setMoved(false)
           // Recorded in the background; WhatsApp opens at once whatever happens.
-          inviteByPhone(pharmacyId, number).catch((e) => setError(proErrorMessage(e, t, { daily_limit_reached: 'invite_daily_limit' })))
+          inviteByPhone(pharmacyId, number, role).catch((e) => setError(proErrorMessage(e, t, { daily_limit_reached: 'invite_daily_limit' })))
         }}
         className={`inline-flex h-11 items-center justify-center gap-2 rounded-control px-4 font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal ${
           ready ? 'bg-navy text-white hover:bg-navy/90' : 'pointer-events-none bg-mist text-slate'
@@ -197,7 +216,7 @@ function displayName(m: Member): string {
 }
 
 /** Owner view: add a worker (phone first, email behind a link), pending join requests (approve / reject), active team. */
-export function MembersPanel({ pharmacyId, pharmacyName }: { pharmacyId: string; pharmacyName: string }) {
+export function MembersPanel({ pharmacyId, pharmacyName, readOnly = false }: { pharmacyId: string; pharmacyName: string; readOnly?: boolean }) {
   const { t } = useI18n()
   const [members, setMembers] = useState<Member[]>([])
   const [phones, setPhones] = useState<Map<string, TeamPhone>>(new Map())
@@ -269,7 +288,7 @@ export function MembersPanel({ pharmacyId, pharmacyName }: { pharmacyId: string;
     <div className="flex flex-col gap-4">
       {error && <Alert kind="error">{error}</Alert>}
 
-      <AddWorker pharmacyId={pharmacyId} pharmacyName={pharmacyName} onAdded={load} />
+      {!readOnly && <AddWorker pharmacyId={pharmacyId} pharmacyName={pharmacyName} onAdded={load} />}
 
       <section className="flex flex-col gap-3 rounded-card border border-edge bg-white p-4">
         <h2 className="text-sm font-semibold text-slate">{t.pro.pendingRequests}</h2>
@@ -302,7 +321,7 @@ export function MembersPanel({ pharmacyId, pharmacyName }: { pharmacyId: string;
                     {t.pro.statusPending}
                   </span>
                 </div>
-                <div className="flex gap-2">
+                <div className={`flex gap-2 ${readOnly ? 'hidden' : ''}`}>
                   <Button
                     onClick={() => decide(m.user_id, 'approve_member')}
                     loading={busyId === m.user_id + 'approve_member'}
@@ -341,9 +360,18 @@ export function MembersPanel({ pharmacyId, pharmacyName }: { pharmacyId: string;
               <span className="flex shrink-0 items-center gap-3">
                 <span className="inline-flex items-center gap-1 text-sm text-slate">
                   <CircleCheck size={14} aria-hidden="true" className="text-teal-dark" />
-                  {m.role === 'owner' ? t.pro.roleOwner : t.pro.roleWorker}
+                  {m.role === 'owner' ? t.pro.roleOwner : m.role === 'viewer' ? t.multi.roleViewer : t.pro.roleWorker}
                 </span>
-                {m.role === 'worker' && (
+                {!readOnly && m.role !== 'owner' && (
+                  <button
+                    type="button"
+                    onClick={() => void setMemberRole(pharmacyId, m.user_id, m.role === 'viewer' ? 'worker' : 'viewer').then(load).catch((e) => setError(proErrorMessage(e, t)))}
+                    className="inline-flex h-9 items-center rounded-control border border-edge px-3 text-sm font-medium hover:border-teal"
+                  >
+                    {m.role === 'viewer' ? t.multi.toWorker : t.multi.toViewer}
+                  </button>
+                )}
+                {!readOnly && m.role !== 'owner' && (
                   <button
                     type="button"
                     onClick={() => {

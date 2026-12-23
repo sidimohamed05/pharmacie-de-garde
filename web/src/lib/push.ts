@@ -3,6 +3,7 @@ import type { PushNotificationsPlugin } from '@capacitor/push-notifications'
 import { DataError, isPushTokenSaved, registerPushToken, type PushLang } from '../data'
 import { readStorage, writeStorage } from './storage'
 import { isNativeApp } from './native'
+import { rememberActivePharmacy } from '../pro/membership'
 
 /**
  * Notifications of the Android app (Firebase). Off on the site, and in an APK built without
@@ -237,7 +238,10 @@ export async function listenPushTaps(open: (url: string) => void): Promise<void>
   if (!pushAvailable) return
   const { push } = await load()
   await push.addListener('pushNotificationActionPerformed', ({ notification }) => {
-    const url = (notification.data as { url?: unknown } | undefined)?.url
+    const data = notification.data as { url?: unknown; pharmacy_id?: unknown } | undefined
+    const url = data?.url
+    // The notice names a pharmacy: work in that one when the page opens (037).
+    if (typeof data?.pharmacy_id === 'string' && /^[0-9a-f-]{36}$/i.test(data.pharmacy_id)) rememberActivePharmacy(data.pharmacy_id)
     if (typeof url === 'string' && /^\/[a-z0-9/_-]*$/i.test(url)) open(url)
   })
 }

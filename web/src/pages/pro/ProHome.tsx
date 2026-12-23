@@ -398,12 +398,14 @@ function Dashboard({ membership, name, subscription }: { membership: Membership;
           <ExpiryCard pharmacyId={membership.pharmacy_id} />
 
           <nav aria-label={t.proHome.shortcuts} className="grid grid-cols-2 gap-2.5">
+            {membership.role !== 'viewer' && (
             <Link to="/pro/sell" className="flex flex-col gap-3 rounded-[22px] bg-navy p-4 text-white hover:bg-navy-deep focus-visible:outline-3 focus-visible:outline-teal">
               <span className="flex size-11 items-center justify-center rounded-control bg-lime text-navy">
                 <ScanBarcode size={22} aria-hidden="true" />
               </span>
               <span className="text-[15px] font-bold">{t.proHome.sell}</span>
             </Link>
+            )}
             <Link to="/pro/stock" className="flex flex-col gap-3 rounded-[22px] bg-white p-4 hover:ring-2 hover:ring-teal focus-visible:outline-3 focus-visible:outline-teal">
               <span className="flex size-11 items-center justify-center rounded-control bg-teal-soft text-teal-dark">
                 <Package size={22} aria-hidden="true" />

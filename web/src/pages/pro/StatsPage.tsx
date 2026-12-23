@@ -506,7 +506,7 @@ export default function StatsPage() {
   const { t } = useI18n()
   const { membership, loading } = useMembership()
   if (loading) return null
-  if (!membership || membership.status !== 'active' || membership.role !== 'owner') return <Navigate to="/pro" replace />
+  if (!membership || membership.status !== 'active' || membership.role === 'worker') return <Navigate to="/pro" replace />
   return (
     <ProPage title={t.stats.title} subtitle={<bdi>{membership.pharmacy.name}</bdi>} icon={BarChart3} back="/pro" trail={[{ label: t.proNav.home, to: '/pro' }]}>
       <Stats pharmacyId={membership.pharmacy_id} />

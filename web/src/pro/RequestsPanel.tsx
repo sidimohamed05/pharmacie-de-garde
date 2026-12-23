@@ -2,6 +2,7 @@ import { useId, useState, type FormEvent } from 'react'
 import { Check, CircleX, Clock, PackageCheck, Phone as PhoneIcon, Search, StickyNote, type LucideIcon } from 'lucide-react'
 import { HolderLine } from '../citizen/HolderLine'
 import { Alert, Button, Form } from '../components/Form'
+import { useMembership } from './membership'
 import { Ltr, Phone, TimeOfDay } from '../components/Numbers'
 import { Plural, Template } from '../components/Template'
 import {
@@ -153,6 +154,7 @@ function CollectConfirm({ r, onDone, onCancel }: { r: Reservation; onDone: (f: F
 
 function RequestCard({ r, status, onFeedback }: { r: Reservation; status: ReservationStatus; onFeedback: (f: Feedback) => void }) {
   const { t } = useI18n()
+  const readOnly = useMembership().membership?.role === 'viewer'
   const { act } = useRequests()
   const [mode, setMode] = useState<'idle' | 'reject' | 'collect'>('idle')
   const [busy, setBusy] = useState(false)
@@ -234,7 +236,7 @@ function RequestCard({ r, status, onFeedback }: { r: Reservation; status: Reserv
         <RejectForm r={r} onDone={done} onCancel={() => setMode('idle')} />
       ) : mode === 'collect' ? (
         <CollectConfirm r={r} onDone={done} onCancel={() => setMode('idle')} />
-      ) : (
+      ) : readOnly ? null : (
         <div className="grid grid-cols-2 gap-2">
           {status === 'pending' ? (
             <Button onClick={accept} loading={busy}>

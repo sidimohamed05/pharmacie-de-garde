@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { Link, Navigate, useNavigate } from 'react-router'
+import { Link, Navigate, useNavigate, useSearchParams } from 'react-router'
 import { Pencil } from 'lucide-react'
 import { useAuth } from '../../auth/context'
 import { Alert, Button, Form, PhoneField, SelectField, TextField } from '../../components/Form'
@@ -12,7 +12,7 @@ import { createPharmacy, savePharmacyDraft, signupInfo, type PharmacyDraft } fro
 import { proErrorMessage } from '../../pro/errors'
 import { ProPage } from '../../pro/ProPage'
 import { LocationPicker, type PickedLocation } from '../../pro/LocationPicker'
-import { useMembership } from '../../pro/membership'
+import { rememberActivePharmacy, useMembership } from '../../pro/membership'
 
 /**
  * Creating the pharmacy. What was typed at sign-up (name, district, phone) is shown, not asked again;
@@ -23,6 +23,8 @@ export function CreatePharmacy() {
   const navigate = useNavigate()
   const { session } = useAuth()
   const { membership, loading, refresh } = useMembership()
+  const [params] = useSearchParams()
+  const another = params.get('new') === '1' // a second pharmacy for an account that already has one (037)
   // While creating: the new membership must not redirect to /pro before /pro/created.
   const [submitted, setSubmitted] = useState(false)
 
@@ -42,7 +44,7 @@ export function CreatePharmacy() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  if (!loading && membership && !submitted) return <Navigate to="/pro" replace />
+  if (!loading && membership && !submitted && !another) return <Navigate to="/pro" replace />
 
   const current = (changes: Partial<PharmacyDraft> = {}): PharmacyDraft => ({
     name: name.trim(),
@@ -64,7 +66,7 @@ export function CreatePharmacy() {
     setBusy(true)
     setError(null)
     setSubmitted(true)
-    let created: { name: string; join_code: string }
+    let created: { id: string; name: string; join_code: string }
     try {
       created = await createPharmacy({
         name: name.trim(),
@@ -86,6 +88,7 @@ export function CreatePharmacy() {
     setBusy(false)
     void savePharmacyDraft(null) // the pharmacy exists: the draft is no longer needed
     // The membership is created with the pharmacy: reload it before leaving.
+    rememberActivePharmacy(created.id)
     await refresh()
     navigate('/pro/created', { replace: true, state: created })
   }

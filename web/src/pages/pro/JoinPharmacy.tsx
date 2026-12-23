@@ -30,7 +30,7 @@ export function JoinPharmacy() {
       .catch(() => undefined) // logged by the data layer; never blocks joining
   }, [])
 
-  if (!loading && membership) return <Navigate to="/pro" replace />
+  if (!loading && membership && params.get('another') !== '1') return <Navigate to="/pro" replace />
 
   const submit = async (event: FormEvent) => {
     event.preventDefault()

@@ -28,18 +28,20 @@ import { setMode } from '../lib/mode'
 import { PushPrompt } from '../components/PushPrompt'
 import { useIsAdmin } from './adminFlag'
 import { useNewFaceDevices } from './faceDevice'
+import { AccessGate } from './AccessGate'
+import { PharmacySwitcher } from './PharmacySwitcher'
 import { MembershipContext, useMembershipState, type Membership } from './membership'
 import { useReservationRequests } from './requests'
 import { RequestsContext, useRequests } from './shell'
 
 type NavKey = 'home' | 'requests' | 'clock' | 'sell' | 'stock' | 'team' | 'attendance' | 'settings'
-type NavDef = { key: NavKey; to: string; icon: LucideIcon; ownerOnly?: boolean }
+type NavDef = { key: NavKey; to: string; icon: LucideIcon; ownerOnly?: boolean; hideForViewer?: boolean }
 
 const NAV: NavDef[] = [
   { key: 'home', to: '/pro', icon: HomeIcon },
   { key: 'requests', to: '/pro/requests', icon: CalendarCheck },
-  { key: 'clock', to: '/pro/clock', icon: ScanFace },
-  { key: 'sell', to: '/pro/sell', icon: ScanBarcode },
+  { key: 'clock', to: '/pro/clock', icon: ScanFace, hideForViewer: true },
+  { key: 'sell', to: '/pro/sell', icon: ScanBarcode, hideForViewer: true },
   { key: 'stock', to: '/pro/stock', icon: Package },
   { key: 'team', to: '/pro/team', icon: Users, ownerOnly: true },
   { key: 'attendance', to: '/pro/attendance', icon: ClipboardList, ownerOnly: true },
@@ -59,7 +61,8 @@ function Sidebar({ membership }: { membership: Membership }) {
   const navigate = useNavigate()
   const { pendingCount } = useRequests()
   const current = currentKey(pathname)
-  const items = NAV.filter((n) => !n.ownerOnly || membership.role === 'owner')
+  const viewer = membership.role === 'viewer'
+  const items = NAV.filter((n) => (!n.ownerOnly || membership.role === 'owner' || viewer) && !(viewer && n.hideForViewer))
   const admin = useIsAdmin()
 
   return (
@@ -75,7 +78,9 @@ function Sidebar({ membership }: { membership: Membership }) {
           </p>
         </div>
       </div>
-      <nav aria-label={t.proNav.label} className="mt-8 flex flex-1 flex-col gap-1">
+      <PharmacySwitcher dark className="mt-4 px-2" />
+      {viewer && <p className="mt-3 rounded-control bg-white/10 px-3 py-2 text-xs font-bold text-lime">{t.multi.viewerBadge}</p>}
+      <nav aria-label={t.proNav.label} className="mt-6 flex flex-1 flex-col gap-1">
         {items.map(({ key, to, icon: Icon }) => {
           const active = key === current
           return (
@@ -137,6 +142,7 @@ function MobileNav({ membership }: { membership: Membership }) {
   const { pendingCount } = useRequests()
   const current = currentKey(pathname)
   const owner = membership.role === 'owner'
+  const viewer = membership.role === 'viewer'
   return (
     <div className="lg:hidden">
       <BottomNav
@@ -153,11 +159,11 @@ function MobileNav({ membership }: { membership: Membership }) {
             badgeLabel: t.proHome.waitingLabel.replace('{n}', String(pendingCount)),
           },
           { key: 'stock', label: t.proNav.stock, icon: Package, to: '/pro/stock' },
-          owner
+          owner || viewer
             ? { key: 'team', label: t.proNav.team, icon: Users, to: '/pro/team' }
             : { key: 'settings', label: t.proNav.account, icon: Settings, to: '/pro/settings' },
         ]}
-        action={{ label: t.proNav.clock, icon: ScanFace, to: '/pro/clock' }}
+        action={viewer ? { label: t.proNav.attendance, icon: ClipboardList, to: '/pro/attendance' } : { label: t.proNav.clock, icon: ScanFace, to: '/pro/clock' }}
       />
     </div>
   )
@@ -292,6 +298,7 @@ function FaceDeviceAlert() {
 }
 
 function ActiveShell({ membership, children }: { membership: Membership; children: ReactNode }) {
+  const { t } = useI18n()
   const requests = useReservationRequests(membership.pharmacy_id)
   return (
     <RequestsContext.Provider value={requests}>
@@ -300,10 +307,14 @@ function ActiveShell({ membership, children }: { membership: Membership; childre
         <div className="pb-bottom-nav min-w-0 flex-1 lg:pb-12">
           <MobileCitizenLink />
           <MobileAdminLink />
+          <div className="px-4 pt-3 lg:hidden">
+            <PharmacySwitcher />
+            {membership.role === 'viewer' && <p className="rounded-control bg-navy px-3 py-2 text-sm font-bold text-lime">{t.multi.viewerBadge}</p>}
+          </div>
           <RequestToast />
           <FaceDeviceAlert />
           <ProPushPrompt />
-          {children}
+          <AccessGate membership={membership}>{children}</AccessGate>
         </div>
       </div>
       <MobileNav membership={membership} />

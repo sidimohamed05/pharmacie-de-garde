@@ -315,3 +315,7 @@ Aujourd'hui : **aucune sauvegarde automatique** (projet gratuit). Le bouton « �
 - ✅ Web partie 1 (local, **ne pas pousser avant 037+038**) : couche de données + `useMembershipState` multi-pharmacies.
 - ⏳ **Reste (web)** : sélecteur de pharmacies + badge « مراقب – عرض فقط » + masquer les boutons d'écriture ; page « ملخص صيدلياتي » ; écran verrouillé + bouton « اشترك » + bandeau de grâce + message membre sans montant ; choix du rôle dans l'invitation et changement de rôle ; pages `/admin/pharmacies`, compte, tableau de bord ; textes ar/fr/en ; `/pro/create` pour une 2ᵉ pharmacie ; ouverture d'une notification → bonne pharmacie. Export Excel : lectures permises au propriétaire déjà côté serveur.
 - Tests locaux : PGlite 0.3.16 (PG 17) dans le scratchpad ; 004/005/017 plantent (bug `vector`, connu).
+
+### 2026-12-23 — web UI for 037–039 (unpushed until migrations are pasted)
+- Done: role-aware shell (viewer badge, hidden write actions), pharmacy switcher, `/pro/overview`, add/join another pharmacy (`/pro/create?new=1`, `/pro/join?another=1`), AccessGate lock + grace/suspended banner, notification tap switches pharmacy, admin dashboard (`/admin`), `/admin/pharmacies`, `/admin/accounts/:id`.
+- Push order: paste 037 → test (25 rows); paste 038 → test (22); paste 039 → test (21); re-run 015 (117), 023 (52), 031 (18), 035 (17) and face tests 004 (32), 005 (9), 017 (29); THEN push the web code.
