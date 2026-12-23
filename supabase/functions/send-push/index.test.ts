@@ -115,3 +115,16 @@ test('texts: values isolated for bidi, unknown language falls back to Arabic, li
   assert.equal(m.url, '/r')
   assert.equal(buildMessage('subscription_ending', 'en', { pharmacy: 'X' }).url, '/pro/subscription')
 })
+
+test('expiry_soon: grammar of the count, only-expired variant, link to the expiry page', () => {
+  const ar = (count: number, expired = 0) => buildMessage('expiry_soon', 'ar', { pharmacy: 'P', count, expired })
+  assert.equal(ar(5).title, '\u20685\u2069 أدوية تنتهي صلاحيتها خلال 3 أشهر')
+  assert.equal(ar(1).title, 'دواء واحد تنتهي صلاحيته خلال 3 أشهر')
+  assert.equal(ar(2).title, 'دواءان تنتهي صلاحيتهما خلال 3 أشهر')
+  assert.equal(ar(12).title, '\u206812\u2069 دواءً تنتهي صلاحيتها خلال 3 أشهر')
+  assert.equal(ar(0, 3).title, '\u20683\u2069 من الأدوية منتهية الصلاحية في مخزونك')
+  assert.equal(buildMessage('expiry_soon', 'en', { pharmacy: 'P', count: 4, expired: 0 }).title, '\u20684\u2069 medicines expire within 3 months')
+  assert.equal(buildMessage('expiry_soon', 'fr', { pharmacy: 'P', count: 1, expired: 0 }).title, '1 médicament expire dans 3 mois')
+  assert.equal(ar(5).url, '/pro/expiry')
+  assert.equal(ar(5).channel, 'dawai_general')
+})
