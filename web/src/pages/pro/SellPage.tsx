@@ -21,7 +21,8 @@ import {
 import { expiryProblem } from '../../lib/expiry'
 import { ExpiryField } from '../../pro/ExpiryField'
 import { proErrorMessage } from '../../pro/errors'
-import { parsePrice, priceText } from '../../pro/price'
+import { costOk, parseCost, parsePrice, priceText } from '../../pro/price'
+import { CostField } from '../../pro/CostField'
 import { PriceField } from '../../pro/PriceField'
 import { ProPage } from '../../pro/ProPage'
 import { useMembership, type Membership } from '../../pro/membership'
@@ -186,17 +187,18 @@ function NotStocked({ pharmacyId, medicine, isOwner, onAdded }: { pharmacyId: st
   const [quantity, setQuantity] = useState('')
   const [expiresOn, setExpiresOn] = useState('')
   const [price, setPrice] = useState(priceText(medicine.official_price))
+  const [cost, setCost] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   const submit = async (event: FormEvent) => {
     event.preventDefault()
     const p = parsePrice(price)
-    if (p === null || Number(quantity) < 1 || expiryProblem(expiresOn) !== null) return
+    if (p === null || Number(quantity) < 1 || expiryProblem(expiresOn) !== null || !costOk(cost)) return
     setBusy(true)
     setError(null)
     try {
-      await addStockBatch(pharmacyId, medicine.id, { quantity: Number(quantity), expiresOn, price: p })
+      await addStockBatch(pharmacyId, medicine.id, { quantity: Number(quantity), expiresOn, price: p, ...(parseCost(cost) ? { cost: parseCost(cost)! } : {}) })
       setBusy(false)
       onAdded()
     } catch (error) {
@@ -220,12 +222,13 @@ function NotStocked({ pharmacyId, medicine, isOwner, onAdded }: { pharmacyId: st
           />
           <ExpiryField value={expiresOn} onChange={setExpiresOn} />
           <PriceField value={price} onChange={setPrice} official={medicine.official_price} />
+          <CostField salePrice={price} value={cost} onChange={setCost} />
           <div>
             <Button
               type="submit"
               loading={busy}
               loadingLabel={t.pro.adding}
-              disabled={Number(quantity) < 1 || parsePrice(price) === null || expiryProblem(expiresOn) !== null}
+              disabled={Number(quantity) < 1 || parsePrice(price) === null || expiryProblem(expiresOn) !== null || !costOk(cost)}
             >
               <PackagePlus size={18} aria-hidden="true" />
               {t.pro.stock.addToStock}

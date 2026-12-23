@@ -10,7 +10,9 @@ import { settle } from '../lib/settle'
 import { proErrorMessage } from './errors'
 import { ExpiryDate, ExpiryStateLabel } from './ExpiryDate'
 import { expiryProblem } from '../lib/expiry'
+import { CostField } from './CostField'
 import { ExpiryField } from './ExpiryField'
+import { costOk, parseCost } from './price'
 
 const MAX_QUANTITY = 100000
 
@@ -99,8 +101,8 @@ function BatchesBody({
     onChanged(tx.discarded)
   }
 
-  const added = async (quantity: number, expiresOn: string, batchNo: string): Promise<string | null> => {
-    const saved = await settle(addStockBatch(pharmacyId, item.medicine_id, { quantity, expiresOn, batchNo }))
+  const added = async (quantity: number, expiresOn: string, batchNo: string, cost: number | null): Promise<string | null> => {
+    const saved = await settle(addStockBatch(pharmacyId, item.medicine_id, { quantity, expiresOn, batchNo, ...(cost !== null ? { cost } : {}) }))
     if (saved.error) return proErrorMessage(saved.error, t)
     setTotal(saved.data as number)
     setAdding(false)
@@ -168,35 +170,38 @@ function BatchesBody({
         </>
       )}
 
-      {canEdit &&
+      {/* Receiving boxes: any member (a worker enters the purchase price too); throwing away: the owner. */}
+      {
         (adding ? (
-          <NewBatchForm onSave={added} onCancel={() => setAdding(false)} />
+          <NewBatchForm salePrice={item.sale_price} onSave={added} onCancel={() => setAdding(false)} />
         ) : (
           <Button type="button" variant="secondary" className="self-start" onClick={() => setAdding(true)}>
             <PackagePlus size={18} aria-hidden="true" />
             {tx.addBatch}
           </Button>
-        ))}
+        ))
+      }
     </div>
   )
 }
 
-function NewBatchForm({ onSave, onCancel }: { onSave: (quantity: number, expiresOn: string, batchNo: string) => Promise<string | null>; onCancel: () => void }) {
+function NewBatchForm({ salePrice, onSave, onCancel }: { salePrice: number | null; onSave: (quantity: number, expiresOn: string, batchNo: string, cost: number | null) => Promise<string | null>; onCancel: () => void }) {
   const { t } = useI18n()
   const tx = t.expiry
   const [quantity, setQuantity] = useState('')
   const [expiresOn, setExpiresOn] = useState('')
   const [batchNo, setBatchNo] = useState('')
+  const [cost, setCost] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const n = /^\d+$/.test(quantity) ? Number(quantity) : 0
-  const ready = n >= 1 && n <= MAX_QUANTITY && expiryProblem(expiresOn) === null
+  const ready = n >= 1 && n <= MAX_QUANTITY && expiryProblem(expiresOn) === null && costOk(cost)
 
   const submit = async (event: FormEvent) => {
     event.preventDefault()
     if (!ready) return
     setBusy(true)
-    setError(await onSave(n, expiresOn, batchNo.trim()))
+    setError(await onSave(n, expiresOn, batchNo.trim(), parseCost(cost)))
     setBusy(false)
   }
 
@@ -214,6 +219,7 @@ function NewBatchForm({ onSave, onCancel }: { onSave: (quantity: number, expires
       />
       <ExpiryField value={expiresOn} onChange={setExpiresOn} />
       <TextField label={tx.batchNo} dir="ltr" maxLength={40} value={batchNo} onChange={(e) => setBatchNo(e.target.value)} hint={tx.batchNoHint} />
+      <CostField salePrice={salePrice === null ? '' : String(salePrice)} value={cost} onChange={setCost} />
       {error && <Alert kind="error">{error}</Alert>}
       <div className="flex flex-wrap gap-2">
         <Button type="submit" loading={busy} loadingLabel={t.pro.adding} disabled={!ready}>

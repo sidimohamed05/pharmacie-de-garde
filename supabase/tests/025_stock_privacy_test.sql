@@ -59,7 +59,7 @@ begin
     names := array_append(names, 'one medicine: available / low / out / not carried = out / unknown = out'::text); oks := array_append(oks, got = 'available low out out out'); details := array_append(details, coalesce(got, 'null'));
     j := public.get_pharmacy_medicine_level(ph, m1);
     select string_agg(k, ',' order by k) into got from jsonb_object_keys(j) k;
-    names := array_append(names, 'one medicine: only level and stock_online, never a quantity'::text); oks := array_append(oks, got = 'level,stock_online'); details := array_append(details, coalesce(j::text, 'null'));
+    names := array_append(names, 'one medicine: only level, stock_online and (036) the sale price, never a quantity'::text); oks := array_append(oks, got = 'level,sale_price,stock_online'); details := array_append(details, coalesce(j::text, 'null'));
     select string_agg(s.pharmacy_id::text || '=' || s.level, ' ') into got from public.get_medicine_stock_levels(m1) s;
     select count(*) into n from public.get_medicine_stock_levels(m3);
     names := array_append(names, 'map: pharmacies having one medicine, nothing at 0'::text); oks := array_append(oks, got = ph::text || '=available' and n = 0); details := array_append(details, coalesce(got, 'none') || ' / at 0: ' || n);

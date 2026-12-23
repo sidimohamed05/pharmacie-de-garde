@@ -268,7 +268,7 @@ begin
     for n2 in select unnest(array[0, 2, 6, 29, 89, 365]) loop
       j := pg_temp.stats_raw(ph, today - n2, today);
       perform set_config('role', 'authenticated', true); perform set_config('request.jwt.claims', as_o, true);
-      j2 := public.pharmacy_stats(ph, today - n2, today);
+      j2 := public.pharmacy_stats(ph, today - n2, today) - 'profit' - 'top_by_profit';   -- 036 adds the profit block
       perform set_config('role', 'postgres', true);
       if j::text <> j2::text then got := got || (n2 + 1) || 'd '; end if;
     end loop;
@@ -277,7 +277,7 @@ begin
 
     j := pg_temp.stats_raw(ph, today - 3, today - 3);
     perform set_config('role', 'authenticated', true); perform set_config('request.jwt.claims', as_o, true);
-    j2 := public.pharmacy_stats(ph, today - 3, today - 3);
+    j2 := public.pharmacy_stats(ph, today - 3, today - 3) - 'profit' - 'top_by_profit';   -- 036 adds the profit block
     perform set_config('role', 'postgres', true);
     names := array_append(names, 'a day without priced sales: revenue 0 (same as 027)'::text);
     oks := array_append(oks, j::text = j2::text and (j2 -> 'totals' ->> 'revenue') = '0' and (j2 -> 'totals' ->> 'sales') = '1');
@@ -285,7 +285,7 @@ begin
 
     j := pg_temp.stats_raw(ph, today - 500, today - 401);
     perform set_config('role', 'authenticated', true); perform set_config('request.jwt.claims', as_o, true);
-    j2 := public.pharmacy_stats(ph, today - 500, today - 401);
+    j2 := public.pharmacy_stats(ph, today - 500, today - 401) - 'profit' - 'top_by_profit';   -- 036 adds the profit block
     perform set_config('role', 'postgres', true);
     names := array_append(names, 'a period without sales: same result'::text);
     oks := array_append(oks, j::text = j2::text and (j2 -> 'totals' ->> 'sales') = '0'); details := array_append(details, (j2 -> 'totals')::text);

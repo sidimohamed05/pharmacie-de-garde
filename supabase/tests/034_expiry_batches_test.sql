@@ -70,7 +70,7 @@ begin
     got := (select relrowsecurity::text from pg_class where oid = 'private.stock_batches'::regclass) || ' '
         || (select relrowsecurity::text from pg_class where oid = 'private.expiry_reminders'::regclass);
     names := array_append(names, 'RLS enabled on both new tables'::text); oks := array_append(oks, got = 'true true'); details := array_append(details, got);
-    got := has_function_privilege('anon', 'public.add_stock_batch(uuid, uuid, integer, date, text, numeric)', 'execute')::text || ' '
+    got := (select bool_or(has_function_privilege('anon', p.oid, 'execute')) from pg_proc p where p.proname = 'add_stock_batch' and p.pronamespace = 'public'::regnamespace)::text || ' '
         || has_function_privilege('anon', 'public.medicine_batches(uuid, uuid)', 'execute')::text || ' '
         || has_function_privilege('authenticated', 'public.expiring_batches(uuid, integer)', 'execute')::text;
     names := array_append(names, 'new public functions: authenticated yes, anon no'::text); oks := array_append(oks, got = 'false false true'); details := array_append(details, got);
@@ -84,11 +84,11 @@ begin
     names := array_append(names, 'old stock sells as before (10 - 3 = 7 left)'::text); oks := array_append(oks, (j ->> 'quantity')::int = 7); details := array_append(details, j::text);
 
     -- ------------------------------------------------------------------ add_stock_batch: who and what
-    begin perform public.add_stock_batch(ph, m1, 5, today + 30); got := 'no error'; exception when others then got := sqlerrm; end;
-    names := array_append(names, 'a worker cannot receive a batch: not_owner'::text); oks := array_append(oks, got = 'not_owner'); details := array_append(details, got);
+    begin perform public.add_stock_batch(ph, m1, 5, today + 30, null, 10); got := 'no error'; exception when others then got := sqlerrm; end;   -- 036: a worker may receive a batch, but not set a sale price
+    names := array_append(names, 'a worker cannot set a sale price while receiving a batch: not_owner'::text); oks := array_append(oks, got = 'not_owner'); details := array_append(details, got);
     perform set_config('request.jwt.claims', as_x, true);
     begin perform public.add_stock_batch(ph, m1, 5, today + 30); got := 'no error'; exception when others then got := sqlerrm; end;
-    names := array_append(names, 'another pharmacy''s owner: not_owner'::text); oks := array_append(oks, got = 'not_owner'); details := array_append(details, got);
+    names := array_append(names, 'another pharmacy''s owner: refused (not_owner before 036, not_member after)'::text); oks := array_append(oks, got in ('not_owner', 'not_member')); details := array_append(details, got);
     perform set_config('request.jwt.claims', as_c, true);
     begin perform public.add_stock_batch(ph, m1, 5, today + 30); got := 'no error'; exception when others then got := sqlerrm; end;
     names := array_append(names, 'an anonymous citizen: refused'::text); oks := array_append(oks, got = 'anonymous_not_allowed'); details := array_append(details, got);
