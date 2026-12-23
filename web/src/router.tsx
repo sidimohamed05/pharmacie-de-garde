@@ -102,17 +102,19 @@ export const router = createBrowserRouter([
               { path: '/pro/sell', lazy: lazyDefault(() => import('./pages/pro/SellPage')) },
             ],
           },
-          // Supervisor pages (v2.9). The server refuses everyone else, whatever the page shows.
-          {
-            lazy: lazyDefault(() => import('./admin/AdminShell')),
-            children: [
-              { path: '/admin', loader: () => redirect('/admin/registry') },
-              { path: '/admin/registry', lazy: lazyDefault(() => import('./pages/admin/RegistryPage')) },
-              { path: '/admin/medicines', lazy: lazyDefault(() => import('./pages/admin/MedicinesPage')) },
-              { path: '/admin/subscriptions', lazy: lazyDefault(() => import('./pages/admin/SubscriptionsPage')) },
-              { path: '/admin/payments', lazy: lazyDefault(() => import('./pages/admin/PaymentsPage')) },
-            ],
-          },
+        ],
+      },
+      // Supervisor pages (v2.9, 035): own sign-in + second step inside the shell, no RequireAuth (the visitor sees the
+      // supervisor login, not the pharmacist one). The server refuses everyone else, whatever the page shows.
+      {
+        lazy: lazyDefault(() => import('./admin/AdminShell')),
+        children: [
+          { path: '/admin', loader: () => redirect('/admin/registry') },
+          { path: '/admin/registry', lazy: lazyDefault(() => import('./pages/admin/RegistryPage')) },
+          { path: '/admin/medicines', lazy: lazyDefault(() => import('./pages/admin/MedicinesPage')) },
+          { path: '/admin/subscriptions', lazy: lazyDefault(() => import('./pages/admin/SubscriptionsPage')) },
+          { path: '/admin/payments', lazy: lazyDefault(() => import('./pages/admin/PaymentsPage')) },
+          { path: '/admin/security', lazy: lazyDefault(() => import('./pages/admin/SecurityPage')) },
         ],
       },
       ...devRoutes,

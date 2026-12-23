@@ -68,51 +68,51 @@ begin
                              and j ->> 'masrvi_number' = '46000002' and j ->> 'sedad_number' is null and n = 1);
     details := array_append(details, (got || ' | ' || j::text || ' | log ' || n)::text);
 
-    perform set_config('role', 'authenticated', true); perform set_config('request.jwt.claims', as_w, true);
-    j := public.payment_options();
+    perform set_config('role', 'authenticated', true); perform set_config('request.jwt.claims', as_o, true);
+    j := public.payment_options(ph);
     perform set_config('role', 'postgres', true);
     names := array_append(names, 'payment_options: price, months, only the methods with a number'::text);
-    oks := array_append(oks, (j ->> 'price_mru')::numeric = 1000 and j -> 'months' = '[1, 3, 6, 12]'::jsonb
+    oks := array_append(oks, (j ->> 'price_mru')::numeric = 1000 and j -> 'months' = '[12]'::jsonb
                              and j -> 'methods' = '[{"method":"bankily","number":"22000001"},{"method":"masrvi","number":"46000002"}]'::jsonb);
     details := array_append(details, j::text);
 
     -- ------------------------------------------------------------------ declare a payment (owner)
     perform set_config('role', 'authenticated', true); perform set_config('request.jwt.claims', as_o, true);
-    j := public.create_payment_request(ph, 'bankily', ' ab 12 ٣٤ ', 3);
+    j := public.create_payment_request(ph, 'bankily', ' ab 12 ٣٤ ', 12);
     r1 := (j ->> 'id')::uuid;
     perform set_config('role', 'postgres', true);
     select reference || ' ' || amount_mru::int || ' ' || receiver || ' ' || status into got from private.payment_requests where id = r1;
-    names := array_append(names, 'owner declares: reference cleaned, amount computed here (3 x 1000), waits'::text);
-    oks := array_append(oks, got = 'AB1234 3000 22000001 pending' and (j ->> 'amount_mru')::numeric = 3000
+    names := array_append(names, 'owner declares: reference cleaned, amount computed here (annual price 1000), waits'::text);
+    oks := array_append(oks, got = 'AB1234 1000 22000001 pending' and (j ->> 'amount_mru')::numeric = 1000
                              and j ->> 'receipt_folder' = ph::text || '/' || r1::text);
     details := array_append(details, (got || ' | ' || j::text)::text);
 
     perform set_config('role', 'authenticated', true);
     perform set_config('request.jwt.claims', as_w, true);
-    begin perform public.create_payment_request(ph, 'bankily', 'W1234', 1); got := 'no error'; exception when others then got := sqlerrm; end;
+    begin perform public.create_payment_request(ph, 'bankily', 'W1234', 12); got := 'no error'; exception when others then got := sqlerrm; end;
     perform set_config('request.jwt.claims', as_x, true);
-    begin perform public.create_payment_request(ph, 'bankily', 'X1234', 1); got := got || ' / ' || 'no error'; exception when others then got := got || ' / ' || sqlerrm; end;
+    begin perform public.create_payment_request(ph, 'bankily', 'X1234', 12); got := got || ' / ' || 'no error'; exception when others then got := got || ' / ' || sqlerrm; end;
     perform set_config('request.jwt.claims', as_c, true);
-    begin perform public.create_payment_request(ph, 'bankily', 'C1234', 1); got := got || ' / ' || 'no error'; exception when others then got := got || ' / ' || sqlerrm; end;
+    begin perform public.create_payment_request(ph, 'bankily', 'C1234', 12); got := got || ' / ' || 'no error'; exception when others then got := got || ' / ' || sqlerrm; end;
     perform set_config('request.jwt.claims', as_d, true);
-    begin perform public.create_payment_request(demo, 'bankily', 'D1234', 1); got := got || ' / ' || 'no error'; exception when others then got := got || ' / ' || sqlerrm; end;
+    begin perform public.create_payment_request(demo, 'bankily', 'D1234', 12); got := got || ' / ' || 'no error'; exception when others then got := got || ' / ' || sqlerrm; end;
     perform set_config('role', 'postgres', true);
     names := array_append(names, 'declare refused: worker, other owner, anonymous, demo pharmacy'::text);
     oks := array_append(oks, got = 'not_owner / not_owner / anonymous_not_allowed / demo_pharmacy'); details := array_append(details, got);
 
     perform set_config('role', 'authenticated', true); perform set_config('request.jwt.claims', as_o, true);
     begin perform public.create_payment_request(ph, 'bankily', 'M1234', 2); got := 'no error'; exception when others then got := sqlerrm; end;
-    begin perform public.create_payment_request(ph, 'sedad', 'S1234', 1); got := got || ' / ' || 'no error'; exception when others then got := got || ' / ' || sqlerrm; end;
-    begin perform public.create_payment_request(ph, 'cash', 'K1234', 1); got := got || ' / ' || 'no error'; exception when others then got := got || ' / ' || sqlerrm; end;
-    begin perform public.create_payment_request(ph, 'bankily', '12', 1); got := got || ' / ' || 'no error'; exception when others then got := got || ' / ' || sqlerrm; end;
-    begin perform public.create_payment_request(ph, 'bankily', 'AB1234', 1); got := got || ' / ' || 'no error'; exception when others then got := got || ' / ' || sqlerrm; end;
+    begin perform public.create_payment_request(ph, 'sedad', 'S1234', 12); got := got || ' / ' || 'no error'; exception when others then got := got || ' / ' || sqlerrm; end;
+    begin perform public.create_payment_request(ph, 'cash', 'K1234', 12); got := got || ' / ' || 'no error'; exception when others then got := got || ' / ' || sqlerrm; end;
+    begin perform public.create_payment_request(ph, 'bankily', '12', 12); got := got || ' / ' || 'no error'; exception when others then got := got || ' / ' || sqlerrm; end;
+    begin perform public.create_payment_request(ph, 'bankily', 'AB1234', 12); got := got || ' / ' || 'no error'; exception when others then got := got || ' / ' || sqlerrm; end;
     perform set_config('role', 'postgres', true);
     names := array_append(names, 'declare refused: 2 months, method without number, unknown method, short number, same number again'::text);
     oks := array_append(oks, got = 'invalid_months / invalid_method / invalid_method / invalid_reference / reference_used'); details := array_append(details, got);
 
     perform set_config('role', 'authenticated', true); perform set_config('request.jwt.claims', as_o, true);
-    r2 := (public.create_payment_request(ph, 'masrvi', 'AB1234', 1) ->> 'id')::uuid;   -- same number, other method: allowed
-    begin perform public.create_payment_request(ph, 'masrvi', 'Z9999', 1); got := 'no error'; exception when others then got := sqlerrm; end;
+    r2 := (public.create_payment_request(ph, 'masrvi', 'AB1234', 12) ->> 'id')::uuid;   -- same number, other method: allowed
+    begin perform public.create_payment_request(ph, 'masrvi', 'Z9999', 12); got := 'no error'; exception when others then got := sqlerrm; end;
     perform set_config('role', 'postgres', true);
     names := array_append(names, 'same number on another method allowed; at most 2 waiting'::text);
     oks := array_append(oks, r2 is not null and got = 'too_many_pending'); details := array_append(details, got);
@@ -175,7 +175,7 @@ begin
     oks := array_append(oks, got = 'reason_required / not_admin / payment_already_decided'); details := array_append(details, got);
 
     perform set_config('role', 'authenticated', true); perform set_config('request.jwt.claims', as_o, true);
-    r4 := (public.create_payment_request(ph, 'masrvi', 'ab1234', 1) ->> 'id')::uuid;   -- refused number declared again
+    r4 := (public.create_payment_request(ph, 'masrvi', 'ab1234', 12) ->> 'id')::uuid;   -- refused number declared again
     perform set_config('role', 'postgres', true);
     names := array_append(names, 'after a refusal: the same number can be declared again'::text);
     oks := array_append(oks, r4 is not null); details := array_append(details, coalesce(r4::text, 'null'));
@@ -186,9 +186,9 @@ begin
     j := public.admin_confirm_payment(r1);
     begin perform public.admin_confirm_payment(r1); got := 'no error'; exception when others then got := sqlerrm; end;
     perform set_config('role', 'postgres', true);
-    select plan || ' ' || (ends_at = t0 + interval '3 months')::text into got2_tmp from private.subscriptions where pharmacy_id = ph;
-    names := array_append(names, 'confirm (running): +3 months after the current end, plan paid, only once'::text);
-    oks := array_append(oks, got2_tmp = 'paid true' and (j ->> 'ends_at')::timestamptz = t0 + interval '3 months' and got = 'payment_already_decided');
+    select plan || ' ' || (ends_at = t0 + interval '12 months')::text into got2_tmp from private.subscriptions where pharmacy_id = ph;
+    names := array_append(names, 'confirm (running): +12 months after the current end, plan paid, only once'::text);
+    oks := array_append(oks, got2_tmp = 'paid true' and (j ->> 'ends_at')::timestamptz = t0 + interval '12 months' and got = 'payment_already_decided');
     details := array_append(details, (got2_tmp || ' | ' || got)::text);
 
     update private.subscriptions set ends_at = now() - interval '10 days' where pharmacy_id = ph;
@@ -196,8 +196,8 @@ begin
     perform public.admin_confirm_payment(r4);
     perform set_config('role', 'postgres', true);
     select ends_at into t1 from private.subscriptions where pharmacy_id = ph;
-    names := array_append(names, 'confirm (ended): +1 month counted from today'::text);
-    oks := array_append(oks, t1 = now() + interval '1 month'); details := array_append(details, t1::text);
+    names := array_append(names, 'confirm (ended): +12 months counted from today'::text);
+    oks := array_append(oks, t1 = now() + interval '12 months'); details := array_append(details, t1::text);
 
     perform set_config('role', 'authenticated', true); perform set_config('request.jwt.claims', as_o, true);
     begin insert into storage.objects (bucket_id, name) values ('payment-receipts', ph::text || '/' || r4::text || '.jpg'); got := 'no error';

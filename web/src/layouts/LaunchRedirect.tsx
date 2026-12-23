@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router'
 import { useAuth } from '../auth/context'
-import { getMyMembership } from '../data'
+import { getAdminStatus, getMyMembership } from '../data'
 import { getMode, isInstalledApp, setMode } from '../lib/mode'
 
 const GIVE_UP_MS = 3000
@@ -39,8 +39,13 @@ export function LaunchRedirect({ children }: { children: ReactNode }) {
     const timer = window.setTimeout(() => done(null), GIVE_UP_MS)
     getMyMembership(user.id)
       .then((m) => {
-        if (m?.status !== 'active') setMode('citizen') // removed from the team: back to the citizen side for good
-        done(m?.status === 'active' ? '/pro' : null)
+        if (m?.status === 'active') return done('/pro')
+        // A supervisor has no pharmacy: the app opens on the supervisor space.
+        return getAdminStatus().then((a) => {
+          if (a.is_admin && !m) return done('/admin')
+          setMode('citizen') // removed from the team: back to the citizen side for good
+          done(null)
+        })
       })
       .catch(() => done(null))
       .finally(() => window.clearTimeout(timer))

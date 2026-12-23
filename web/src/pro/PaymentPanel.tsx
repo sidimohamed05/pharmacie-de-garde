@@ -91,7 +91,7 @@ export function PaymentPanel({ pharmacyId }: { pharmacyId: string }) {
 
   useEffect(() => {
     let active = true
-    Promise.all([getPaymentOptions(), getMyPaymentRequests(pharmacyId)])
+    Promise.all([getPaymentOptions(pharmacyId), getMyPaymentRequests(pharmacyId)])
       .then(([o, h]) => {
         if (!active) return
         setOptions(o)
@@ -120,7 +120,6 @@ function PaymentForm({ pharmacyId, options, full, onSent }: { pharmacyId: string
   const tp = t.subscription.pay
   const ids = { reference: useId(), receipt: useId() }
   const [method, setMethod] = useState<PaymentMethod | null>(options.methods[0]?.method ?? null)
-  const [months, setMonths] = useState(1)
   const [reference, setReference] = useState('')
   const [receipt, setReceipt] = useState<File | null>(null)
   const [busy, setBusy] = useState(false)
@@ -133,7 +132,7 @@ function PaymentForm({ pharmacyId, options, full, onSent }: { pharmacyId: string
       <section className="flex flex-col gap-3 rounded-card bg-white p-5">
         <h2 className="text-lg">{tp.title}</h2>
         <p className="font-display text-xl font-extrabold">
-          <Template text={tp.perMonth} values={{ price: <Price value={options.price_mru} /> }} />
+          <Template text={tp.perYear} values={{ price: <Price value={options.price_mru} /> }} />
         </p>
         <Alert kind="info">{tp.unavailable}</Alert>
       </section>
@@ -147,7 +146,7 @@ function PaymentForm({ pharmacyId, options, full, onSent }: { pharmacyId: string
     setDone(null)
     setError(null)
     try {
-      const made = await createPaymentRequest(pharmacyId, chosen.method, reference, months)
+      const made = await createPaymentRequest(pharmacyId, chosen.method, reference, 12)
       let receiptSent = true
       if (receipt) {
         try {
@@ -173,7 +172,7 @@ function PaymentForm({ pharmacyId, options, full, onSent }: { pharmacyId: string
       <div className="flex flex-col gap-1">
         <h2 className="text-lg">{tp.title}</h2>
         <p className="font-display text-xl font-extrabold">
-          <Template text={tp.perMonth} values={{ price: <Price value={options.price_mru} /> }} />
+          <Template text={tp.perYear} values={{ price: <Price value={options.price_mru} /> }} />
         </p>
         <p className="text-sm text-slate">{tp.intro}</p>
       </div>
@@ -186,18 +185,10 @@ function PaymentForm({ pharmacyId, options, full, onSent }: { pharmacyId: string
         ))}
       </ChipRow>
 
-      <ChipRow label={tp.months}>
-        {options.months.map((n) => (
-          <Chip key={n} selected={months === n} aria-pressed={months === n} onClick={() => setMonths(n)}>
-            <Plural n={n} forms={tp.monthsN} />
-          </Chip>
-        ))}
-      </ChipRow>
-
       {chosen && (
         <div className="flex flex-col gap-2 rounded-control bg-mist p-4">
           <p className="text-lg font-bold">
-            <Template text={tp.amount} values={{ amount: <Price value={options.price_mru * months} /> }} />
+            <Template text={tp.amount} values={{ amount: <Price value={options.price_mru} /> }} />
           </p>
           <p className="text-sm">
             <Template text={tp.sendTo} values={{ method: <bdi>{tp.methods[chosen.method]}</bdi> }} />

@@ -53,4 +53,5 @@ export * from './payments'
 export * from './push'
 // Supervisor side.
 export * from './registry'
+export * from './admin'
 export * from './salesPartitions'

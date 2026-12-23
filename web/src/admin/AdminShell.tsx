@@ -1,10 +1,14 @@
-import { useEffect, useState } from 'react'
-import { BookOpenCheck, CircleAlert, CreditCard, LoaderCircle, LogOut, PackageSearch, RefreshCw, ShieldX, Store, Wallet } from 'lucide-react'
+import { useEffect, useState, type ReactNode } from 'react'
+import { BookOpenCheck, CircleAlert, CreditCard, LoaderCircle, LogOut, PackageSearch, RefreshCw, ShieldAlert, ShieldCheck, ShieldX, Wallet } from 'lucide-react'
 import { Link, Outlet, useLocation, useNavigate } from 'react-router'
 import logoMark from '../assets/logo-mark.svg'
 import { Button } from '../components/Form'
-import { isAdmin, signOut } from '../data'
+import { useAuth } from '../auth/context'
+import { getAdminStatus, signOut, type AdminStatus } from '../data'
+import { Template } from '../components/Template'
 import { useI18n } from '../i18n/context'
+import { setMode } from '../lib/mode'
+import { AdminLogin, MfaChallenge } from './AdminGate'
 import { SalesPartitionsAlert } from './SalesPartitionsAlert'
 
 const item = 'flex h-12 items-center gap-3 rounded-[14px] px-3 text-[15px] focus-visible:outline-2 focus-visible:outline-lime'
@@ -15,6 +19,7 @@ const PAGES = [
   { to: '/admin/medicines', icon: PackageSearch, key: 'medicines' },
   { to: '/admin/subscriptions', icon: CreditCard, key: 'subscriptions' },
   { to: '/admin/payments', icon: Wallet, key: 'payments' },
+  { to: '/admin/security', icon: ShieldCheck, key: 'security' },
 ] as const
 
 /** Phone: the same pages, as tabs above the page. */
@@ -64,15 +69,11 @@ function Sidebar() {
           </Link>
         ))}
       </nav>
-      <Link to="/pro" className={`${item} ${idle}`}>
-        <Store size={20} aria-hidden="true" />
-        {t.admin.toPharmacy}
-      </Link>
       <button
         type="button"
         onClick={async () => {
           await signOut()
-          navigate('/login', { replace: true })
+          navigate('/admin', { replace: true })
         }}
         className={`${item} ${idle}`}
       >
@@ -83,66 +84,113 @@ function Sidebar() {
   )
 }
 
-/** Supervisor pages: shown to supervisors only. The server checks again on every call. */
+/** Banner on every page while the supervisor has not linked an authenticator app yet. */
+function MfaBanner() {
+  const { t } = useI18n()
+  return (
+    <Link to="/admin/security" className="flex items-center gap-2 bg-warn-soft px-4 py-3 text-sm font-semibold text-warn-ink">
+      <ShieldAlert size={18} aria-hidden="true" className="shrink-0" />
+      {t.admin.security.banner}
+    </Link>
+  )
+}
+
+/**
+ * Supervisor pages (035): own sign-in when there is no session, second step (authenticator app) when
+ * one is linked, then the pages. The server checks again on every call (private.assert_admin).
+ */
 export default function AdminShell() {
   const { t } = useI18n()
-  const [access, setAccess] = useState<'checking' | 'yes' | 'no' | 'error'>('checking')
+  const { session, loading } = useAuth()
+  const navigate = useNavigate()
+  const userId = session?.user.id ?? null
+  const [loaded, setLoaded] = useState<{ userId: string; status: AdminStatus | null; failed: boolean } | null>(null)
   const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
+    if (!userId) return
     let active = true
-    isAdmin()
-      .then((yes) => active && setAccess(yes ? 'yes' : 'no'))
-      .catch(() => active && setAccess('error')) // logged by the data layer
+    getAdminStatus()
+      .then((status) => active && setLoaded({ userId, status, failed: false }))
+      .catch(() => active && setLoaded({ userId, status: null, failed: true })) // logged by the data layer
     return () => {
       active = false
     }
-  }, [attempt])
+  }, [userId, attempt])
 
-  if (access === 'yes') {
+  // The installed app reopens on the supervisor space (LaunchRedirect), like a pharmacist's on /pro.
+  const allowed = loaded?.status?.allowed === true
+  useEffect(() => {
+    if (allowed) setMode('pro')
+  }, [allowed])
+
+  const reload = () => {
+    setLoaded(null)
+    setAttempt((n) => n + 1)
+  }
+  const otherAccount = async () => {
+    await signOut()
+    setLoaded(null)
+  }
+
+  if (loading) return <Checking />
+  if (!session) return <AdminLogin />
+  if (!loaded || loaded.userId !== userId) return <Checking />
+  const status = loaded.status
+  if (loaded.failed || !status) {
     return (
-      <div className="pro-v2 min-h-dvh bg-mist font-ui text-navy lg:flex">
-        <Sidebar />
-        <div className="min-w-0 flex-1 pb-12">
-          <PhoneTabs />
-          <SalesPartitionsAlert />
-          <Outlet />
-        </div>
-      </div>
+      <Centered>
+        <CircleAlert size={40} aria-hidden="true" className="text-danger" />
+        <p role="alert">{t.pro.errors.network}</p>
+        <Button type="button" onClick={reload}>
+          <RefreshCw size={18} aria-hidden="true" />
+          {t.admin.retry}
+        </Button>
+      </Centered>
     )
   }
-  return (
-    <main className="pro-v2 flex min-h-dvh flex-col items-center justify-center gap-4 bg-mist p-6 text-center font-ui text-navy">
-      {access === 'checking' ? (
-        <p role="status" className="inline-flex items-center gap-2 text-slate">
-          <LoaderCircle size={18} aria-hidden="true" className="motion-safe:animate-spin" />
-          {t.common.loading}
+  if (!status.is_admin) {
+    return (
+      <Centered>
+        <ShieldX size={40} aria-hidden="true" className="text-slate" />
+        <h1 className="text-xl">{t.admin.refusedTitle}</h1>
+        <p className="max-w-md text-slate">
+          <Template text={t.admin.gate.signedAs} values={{ email: <bdi>{session.user.email ?? ''}</bdi> }} />
         </p>
-      ) : access === 'no' ? (
-        <>
-          <ShieldX size={40} aria-hidden="true" className="text-slate" />
-          <h1 className="text-xl">{t.admin.refusedTitle}</h1>
-          <p className="max-w-md text-slate">{t.admin.refused}</p>
-          <Link to="/pro" className="inline-flex h-11 items-center rounded-control bg-navy px-4 font-medium text-white">
-            {t.admin.toPharmacy}
-          </Link>
-        </>
-      ) : (
-        <>
-          <CircleAlert size={40} aria-hidden="true" className="text-danger" />
-          <p role="alert">{t.pro.errors.network}</p>
-          <Button
-            type="button"
-            onClick={() => {
-              setAccess('checking')
-              setAttempt((n) => n + 1)
-            }}
-          >
-            <RefreshCw size={18} aria-hidden="true" />
-            {t.admin.retry}
-          </Button>
-        </>
-      )}
-    </main>
+        <Button type="button" onClick={() => void otherAccount()}>
+          <LogOut size={18} aria-hidden="true" />
+          {t.admin.gate.otherAccount}
+        </Button>
+      </Centered>
+    )
+  }
+  if (!status.allowed) return <MfaChallenge onDone={reload} onOtherAccount={() => void otherAccount().then(() => navigate('/admin', { replace: true }))} />
+
+  return (
+    <div className="pro-v2 min-h-dvh bg-mist font-ui text-navy lg:flex">
+      <Sidebar />
+      <div className="min-w-0 flex-1 pb-12">
+        <PhoneTabs />
+        {!status.mfa_enrolled && <MfaBanner />}
+        <SalesPartitionsAlert />
+        <Outlet />
+      </div>
+    </div>
+  )
+}
+
+function Centered({ children }: { children: ReactNode }) {
+  return <main className="pro-v2 flex min-h-dvh flex-col items-center justify-center gap-4 bg-mist p-6 text-center font-ui text-navy">{children}</main>
+}
+
+function Checking() {
+  const { t } = useI18n()
+  return (
+    <Centered>
+      <p role="status" className="inline-flex items-center gap-2 text-slate">
+        <LoaderCircle size={18} aria-hidden="true" className="motion-safe:animate-spin" />
+        {t.common.loading}
+      </p>
+    </Centered>
   )
 }

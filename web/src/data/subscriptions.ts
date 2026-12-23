@@ -41,7 +41,8 @@ export type MySubscription = {
   /** Rounded up; 0 when it has ended. */
   days_left: number
   verified: boolean
-  price_mru: number
+  /** Annual price: the owner only (null for a worker). */
+  price_mru: number | null
   period_days: number
   /** Days before the end when the pharmacist is reminded, e.g. [7, 3, 1]. */
   reminder_days: number[]
@@ -81,11 +82,16 @@ export type AdminSubscription = {
   ends_at: string
   days_left: number
   verified_at: string | null
+  /** Special annual price set for this pharmacy (null: the default price applies). */
+  special_price_mru: number | null
+  /** Annual price that applies to this pharmacy. */
+  price_mru: number
   /** A code not used yet and still valid (its number, never the code). */
   waiting_code: { number: number; expires_at: string } | null
 }
 
 export type AdminSubscriptions = {
+  /** price_mru = default annual price. */
   settings: { price_mru: number; period_days: number; trial_days: number; code_valid_days: number }
   pharmacies: AdminSubscription[]
 }
@@ -108,6 +114,12 @@ export async function createActivationCode(pharmacyId: string): Promise<NewActiv
 export async function setPharmacyVerified(pharmacyId: string, verified: boolean): Promise<void> {
   const { error } = await client().rpc('set_pharmacy_verified', { p_pharmacy_id: pharmacyId, p_verified: verified })
   if (error) failServer('setPharmacyVerified', error)
+}
+
+/** Supervisor: special annual price of one pharmacy (null: back to the default price). Refusal: invalid_price. */
+export async function setPharmacyPrice(pharmacyId: string, price: number | null): Promise<void> {
+  const { error } = await client().rpc('admin_set_pharmacy_price', { p_pharmacy_id: pharmacyId, p_price: price })
+  if (error) failServer('setPharmacyPrice', error)
 }
 
 export type ActivationCode = {

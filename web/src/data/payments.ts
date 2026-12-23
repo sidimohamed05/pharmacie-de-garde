@@ -11,7 +11,7 @@ export type PaymentMethod = (typeof PAYMENT_METHODS)[number]
 export type PaymentStatus = 'pending' | 'confirmed' | 'rejected'
 
 export type PaymentOptions = {
-  /** Monthly price. */
+  /** Annual price of this pharmacy (12 months): shown to its owner only. */
   price_mru: number
   months: number[]
   max_pending: number
@@ -19,8 +19,8 @@ export type PaymentOptions = {
   methods: { method: PaymentMethod; number: string }[]
 }
 
-export async function getPaymentOptions(): Promise<PaymentOptions> {
-  const { data, error } = await client().rpc('payment_options')
+export async function getPaymentOptions(pharmacyId: string): Promise<PaymentOptions> {
+  const { data, error } = await client().rpc('payment_options', { p_pharmacy_id: pharmacyId })
   if (error) failServer('getPaymentOptions', error)
   return data as PaymentOptions
 }
@@ -139,6 +139,7 @@ export async function rejectPayment(requestId: string, reason: string): Promise<
   if (error) failServer('rejectPayment', error)
 }
 
+/** price_mru = default annual price (12 months). */
 export type PaymentSettings = { price_mru: number; bankily_number: string | null; masrvi_number: string | null; sedad_number: string | null }
 
 export async function getPaymentSettings(): Promise<PaymentSettings> {

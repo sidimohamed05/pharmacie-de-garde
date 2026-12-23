@@ -1,6 +1,6 @@
-import { BadgeCheck, Ban, CalendarX, Check, CircleCheck, Clock, Copy, CreditCard, Gift, KeyRound, LoaderCircle, MessageCircle, Phone as PhoneIcon, Search, type LucideIcon } from 'lucide-react'
+import { BadgeCheck, Ban, CalendarX, Check, CircleCheck, Clock, Copy, CreditCard, Gift, KeyRound, LoaderCircle, MessageCircle, Phone as PhoneIcon, Search, Wallet, type LucideIcon } from 'lucide-react'
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
-import { Alert, Button } from '../../components/Form'
+import { Alert, Button, Form, TextField } from '../../components/Form'
 import { DayText, Ltr, Num, Phone, Price, TimeOfDay } from '../../components/Numbers'
 import { Plural, Template } from '../../components/Template'
 import { BottomSheet } from '../../components/ui/BottomSheet'
@@ -11,6 +11,7 @@ import {
   getActivationCodes,
   getAdminJournal,
   getAdminSubscriptions,
+  setPharmacyPrice,
   setPharmacyVerified,
   type ActivationCode,
   type AdminLogEntry,
@@ -40,7 +41,7 @@ const CODE_LOOK: Record<ActivationCode['status'], { icon: LucideIcon; className:
 }
 const day = (iso: string) => iso.slice(0, 10) // Nouakchott time is UTC
 
-type Action = { kind: 'code' | 'verify'; pharmacy: AdminSubscription }
+type Action = { kind: 'code' | 'verify' | 'price'; pharmacy: AdminSubscription }
 
 /** Supervisor: subscription of every pharmacy, activation codes, journal (023). */
 export default function SubscriptionsPage() {
@@ -93,7 +94,6 @@ export default function SubscriptionsPage() {
               text={ts.terms}
               values={{
                 price: <Price value={data.settings.price_mru} />,
-                days: <Plural n={data.settings.period_days} forms={t.subscription.days} />,
                 trial: <Plural n={data.settings.trial_days} forms={t.subscription.days} />,
               }}
             />
@@ -136,7 +136,10 @@ export default function SubscriptionsPage() {
           <Journal version={version} />
         </>
       )}
-      {data && action && (
+      {data && action?.kind === 'price' && (
+        <PriceSheet key={`price${action.pharmacy.pharmacy_id}`} p={action.pharmacy} defaultPrice={data.settings.price_mru} onDone={load} onClose={() => setAction(null)} />
+      )}
+      {data && action && action.kind !== 'price' && (
         <ActionSheet key={`${action.kind}${action.pharmacy.pharmacy_id}`} action={action} settings={data.settings} onDone={load} onClose={() => setAction(null)} />
       )}
     </ProPage>
@@ -179,6 +182,11 @@ function PharmacyRow({ p, onAction }: { p: AdminSubscription; onAction: (kind: A
           <Template text={ts.owner} values={{ name: <bdi>{p.owner_name || p.owner_email}</bdi> }} />
         </p>
       )}
+      {p.special_price_mru !== null && (
+        <p className="text-sm font-semibold">
+          <Template text={ts.special.badge} values={{ price: <Price value={p.special_price_mru} /> }} />
+        </p>
+      )}
       {p.verified_at && (
         <p className="inline-flex items-center gap-1.5 text-sm font-semibold text-teal-dark">
           <BadgeCheck size={16} aria-hidden="true" />
@@ -195,12 +203,71 @@ function PharmacyRow({ p, onAction }: { p: AdminSubscription; onAction: (kind: A
           <KeyRound size={18} aria-hidden="true" />
           {ts.generate}
         </Button>
+        <Button type="button" variant="secondary" onClick={() => onAction('price')}>
+          <Wallet size={18} aria-hidden="true" />
+          {ts.special.button}
+        </Button>
         <Button type="button" variant="secondary" onClick={() => onAction('verify')}>
           <BadgeCheck size={18} aria-hidden="true" />
           {p.verified_at ? ts.unverify : ts.verify}
         </Button>
       </div>
     </li>
+  )
+}
+
+/** Special annual price of one pharmacy (empty = the default price). The amount is never shown outside this page and the owner's payment page. */
+function PriceSheet({ p, defaultPrice, onDone, onClose }: { p: AdminSubscription; defaultPrice: number; onDone: () => Promise<void>; onClose: () => void }) {
+  const { t } = useI18n()
+  const ts = t.admin.subscriptions
+  const [value, setValue] = useState(p.special_price_mru === null ? '' : String(p.special_price_mru))
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  const save = async (price: number | null) => {
+    setBusy(true)
+    setError(null)
+    try {
+      await setPharmacyPrice(p.pharmacy_id, price)
+      await onDone()
+      onClose()
+    } catch (e) {
+      setError(proErrorMessage(e, t, { invalid_price: 'invalid_monthly_price' }))
+      setBusy(false)
+    }
+  }
+  const submit = (event: React.FormEvent) => {
+    event.preventDefault()
+    const text = value.trim().replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace(',', '.')
+    if (text === '') return void save(null)
+    const number = Number(text)
+    if (!Number.isFinite(number) || number < 0) return setError(ts.special.invalid)
+    void save(number)
+  }
+
+  return (
+    <BottomSheet open onClose={onClose} title={<Template text={ts.special.title} values={{ name: <bdi>{p.name}</bdi> }} />}>
+      <Form onSubmit={submit} className="flex flex-col gap-3" aria-label={ts.special.title.replace('{name}', p.name)}>
+        <p className="font-semibold">
+          <Template text={ts.special.current} values={{ price: <Price value={p.price_mru} /> }} />
+        </p>
+        <p className="text-sm text-slate">
+          <Template text={ts.special.hint} values={{ default: <Price value={defaultPrice} /> }} />
+        </p>
+        {error && <Alert kind="error">{error}</Alert>}
+        <TextField label={ts.special.label} dir="ltr" inputMode="decimal" value={value} onChange={(e) => setValue(e.target.value)} />
+        <div className="flex flex-wrap gap-2">
+          <Button type="submit" loading={busy}>
+            {ts.special.save}
+          </Button>
+          {p.special_price_mru !== null && (
+            <Button type="button" variant="secondary" disabled={busy} onClick={() => void save(null)}>
+              {ts.special.reset}
+            </Button>
+          )}
+        </div>
+      </Form>
+    </BottomSheet>
   )
 }
 
@@ -275,7 +342,7 @@ function ActionSheet({ action, settings, onDone, onClose }: { action: Action; se
       <div className="flex flex-col gap-3 text-[15px]">
         {kind === 'code' ? (
           <p>
-            <Template text={ts.confirmText} values={{ days: <Plural n={settings.period_days} forms={t.subscription.days} />, price: <Price value={settings.price_mru} /> }} />
+            <Template text={ts.confirmText} values={{ days: <Plural n={settings.period_days} forms={t.subscription.days} />, price: <Price value={p.price_mru} /> }} />
           </p>
         ) : (
           <>

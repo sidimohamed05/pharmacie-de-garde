@@ -31,7 +31,7 @@ begin
       (c, null, 'authenticated', 'authenticated', true, '{}');
     insert into private.admins (user_id) values (a);
     -- Known numbers, whatever the real settings are.
-    update private.subscription_settings set price_mru = 1000, period_days = 30, trial_days = 90, reminder_days = '{7,3,1}',
+    update private.subscription_settings set price_mru = 1000, annual_price_mru = 12000, period_days = 30, trial_days = 90, reminder_days = '{7,3,1}',
       code_valid_days = 7, max_wrong_codes = 5, wrong_codes_window_minutes = 60;
     insert into public.pharmacies (name, quartier, owner_id, is_demo) values ('Test 023 demo', 'sebkha', o, true) returning id into phd;
     insert into public.medicines (name, form) values ('Test023 Medicine', 'Comprimé') returning id into m;
@@ -41,7 +41,7 @@ begin
     ph := (public.create_pharmacy('Pharmacie Test 023', 'ksar', null, '+22222456789', null, 18.1, -15.98, null) ->> 'id')::uuid;
     j := public.my_subscription(ph);
     names := array_append(names, 'new pharmacy: 90-day trial'::text); oks := array_append(oks, j ->> 'status' = 'trial' and (j ->> 'days_left')::int = 90); details := array_append(details, coalesce(j::text, 'null'));
-    names := array_append(names, 'the pharmacist gets price, period and reminders'::text); oks := array_append(oks, (j ->> 'price_mru')::numeric = 1000 and (j ->> 'period_days')::int = 30 and j -> 'reminder_days' = '[7, 3, 1]'::jsonb); details := array_append(details, coalesce(j::text, 'null'));
+    names := array_append(names, 'the pharmacist gets price, period and reminders'::text); oks := array_append(oks, (j ->> 'price_mru')::numeric = 12000 and (j ->> 'period_days')::int = 30 and j -> 'reminder_days' = '[7, 3, 1]'::jsonb); details := array_append(details, coalesce(j::text, 'null'));
     perform set_config('role', 'postgres', true);
     insert into public.pharmacies (name, quartier, owner_id) values ('Test 023 other', 'arafat', x) returning id into ph2;
     insert into public.pharmacy_members (pharmacy_id, user_id, role, status) values (ph, w, 'worker', 'active'), (ph2, x, 'owner', 'active');
@@ -132,7 +132,7 @@ begin
     perform set_config('role', 'authenticated', true); perform set_config('request.jwt.claims', json_build_object('sub', a, 'role', 'authenticated', 'is_anonymous', false)::text, true);
     j := public.create_activation_code(ph);
     code1 := j ->> 'code';
-    names := array_append(names, 'supervisor generates a code XXXX-XXXX-XXXX'::text); oks := array_append(oks, code1 ~ '^([2-9A-HJKMNP-Z]{4}-){2}[2-9A-HJKMNP-Z]{4}$' and (j ->> 'days')::int = 30 and (j ->> 'price_mru')::numeric = 1000); details := array_append(details, 'format ok, code hidden here'::text);
+    names := array_append(names, 'supervisor generates a code XXXX-XXXX-XXXX'::text); oks := array_append(oks, code1 ~ '^([2-9A-HJKMNP-Z]{4}-){2}[2-9A-HJKMNP-Z]{4}$' and (j ->> 'days')::int = 30 and (j ->> 'price_mru')::numeric = 12000); details := array_append(details, 'format ok, code hidden here'::text);
     names := array_append(names, 'valid for 7 days'::text); oks := array_append(oks, abs(extract(epoch from (j ->> 'expires_at')::timestamptz - now() - interval '7 days')) < 2); details := array_append(details, j ->> 'expires_at');
     perform set_config('role', 'postgres', true);
     select count(*) into n from private.activation_codes ac where ac.pharmacy_id = ph and to_jsonb(ac)::text not like '%' || code1 || '%' and to_jsonb(ac)::text not like '%' || replace(code1, '-', '') || '%' and length(ac.code_hash) = 64;

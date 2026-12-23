@@ -30,6 +30,7 @@ import { telUrl } from '../../lib/links'
 import { reservationErrorMessage } from '../../lib/reservationErrors'
 import { proErrorMessage } from '../../pro/errors'
 import { ExpiryCountdown } from '../../pro/ExpiryCountdown'
+import { useAdminStatusState } from '../../pro/adminFlag'
 import { useMembership, type Membership } from '../../pro/membership'
 import { ProPage } from '../../pro/ProPage'
 import { RejectForm, RequestsPanel, type Feedback } from '../../pro/RequestsPanel'
@@ -437,11 +438,13 @@ export function ProHome() {
   const { session } = useAuth()
   const name = useDisplayName()
   const { membership, loading } = useMembership()
+  const admin = useAdminStatusState()
   const [params] = useSearchParams()
   const legacy = legacyTabPath(params.get('tab'), params.get('filter'))
   if (legacy) return <Navigate to={legacy} replace />
 
-  if (loading) {
+  // A supervisor without a pharmacy never sees « create / join »: straight to the supervisor space (035).
+  if (loading || (!membership && !admin.ready)) {
     return (
       <p className="flex items-center justify-center gap-2 p-10 text-slate">
         <LoaderCircle size={18} aria-hidden="true" className="motion-safe:animate-spin" />
@@ -450,6 +453,7 @@ export function ProHome() {
     )
   }
   if (!membership) {
+    if (admin.status?.is_admin) return <Navigate to="/admin" replace />
     // The choice was made at sign-up: straight to the next step (the other one stays one link away).
     const { role, joinCode } = signupInfo(session)
     if (role === 'owner') return <Navigate to="/pro/create" replace />
