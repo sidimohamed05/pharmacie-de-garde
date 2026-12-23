@@ -188,7 +188,7 @@ function Flow({ membership, userId }: { membership: Membership; userId: string }
     setStage({ kind: 'sending' })
     let result: ClockResult
     try {
-      result = await clock(action, embedding, pos)
+      result = await clock(action, embedding, pos, membership.pharmacy_id)
     } catch (error) {
       setStage({ kind: 'error', message: proErrorMessage(error, t) })
       return

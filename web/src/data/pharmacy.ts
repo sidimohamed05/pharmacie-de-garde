@@ -8,7 +8,8 @@ import { DataError, type Unsubscribe } from './types'
 
 export type Membership = {
   pharmacy_id: string
-  role: 'owner' | 'worker'
+  /** viewer = « مراقب »: sees everything in the pharmacy, changes nothing (037). */
+  role: 'owner' | 'worker' | 'viewer'
   status: 'pending' | 'active'
   pharmacy: {
     id: string
@@ -25,15 +26,44 @@ export type Membership = {
   }
 }
 
-/** The user's pharmacy membership (at most one, see 002), or null. */
-export async function getMyMembership(userId: string): Promise<Membership | null> {
+/**
+ * Every pharmacy of the account (037: one account, several pharmacies, a role in each), owner first.
+ * Pending join requests are included (status 'pending').
+ */
+export async function getMyMemberships(userId: string): Promise<Membership[]> {
   const { data, error } = await client()
     .from('pharmacy_members')
     .select('pharmacy_id, role, status, pharmacy:pharmacies(id, name, quartier, address, phone, whatsapp, lat, lng, maps_url, checkin_radius_m, demo_mode)')
     .eq('user_id', userId)
-    .maybeSingle()
-  if (error) fail('getMyMembership', error)
-  return (data as unknown as Membership | null) ?? null
+  if (error) fail('getMyMemberships', error)
+  const rows = (data as unknown as Membership[] | null) ?? []
+  const rank = (m: Membership) => (m.status === 'active' ? 0 : 1) * 10 + (m.role === 'owner' ? 0 : m.role === 'worker' ? 1 : 2)
+  return rows.filter((m) => m.pharmacy).sort((a, b) => rank(a) - rank(b) || a.pharmacy.name.localeCompare(b.pharmacy.name))
+}
+
+/** The first pharmacy of the account (the active one is chosen by the shell), or null. */
+export async function getMyMembership(userId: string): Promise<Membership | null> {
+  return (await getMyMemberships(userId))[0] ?? null
+}
+
+export type PharmacyOverview = {
+  pharmacy_id: string
+  name: string
+  role: 'owner' | 'worker' | 'viewer'
+  is_open: boolean
+  sales_today: number
+  units_today: number
+  /** Money: owner and viewer only (null for a worker). */
+  revenue_today: number | null
+  present_now: number
+  pending_reservations: number
+}
+
+/** Today's figures of every pharmacy of the account, side by side (037). */
+export async function getPharmaciesSummary(): Promise<PharmacyOverview[]> {
+  const { data, error } = await client().rpc('my_pharmacies_summary')
+  if (error) failServer('getPharmaciesSummary', error)
+  return (data as PharmacyOverview[] | null) ?? []
 }
 
 export function subscribeMyMembership(userId: string, onChange: () => void): Unsubscribe {
@@ -141,7 +171,7 @@ export async function resolveMapsLink(url: string): Promise<{ lat: number; lng: 
 
 export type Member = {
   user_id: string
-  role: 'owner' | 'worker'
+  role: 'owner' | 'worker' | 'viewer'
   status: 'pending' | 'active'
   created_at: string
   profile: { full_name: string | null; email: string | null } | null
@@ -162,9 +192,19 @@ export function subscribeMembers(pharmacyId: string, onChange: () => void): Unsu
   return subscribeTable(`members-${pharmacyId}`, 'pharmacy_members', `pharmacy_id=eq.${pharmacyId}`, onChange)
 }
 
-export async function approveMember(pharmacyId: string, userId: string): Promise<void> {
-  const { error } = await client().rpc('approve_member', { p_pharmacy_id: pharmacyId, p_user_id: userId })
+/** Owner: accepts a request. The role is the one of the invitation, unless the owner chooses another. */
+export async function approveMember(pharmacyId: string, userId: string, role: TeamRole | null = null): Promise<void> {
+  const { error } = await client().rpc('approve_member', { p_pharmacy_id: pharmacyId, p_user_id: userId, p_role: role })
   if (error) failServer('approveMember', error)
+}
+
+/** Roles the owner can give (never « owner »). */
+export type TeamRole = 'worker' | 'viewer'
+
+/** Owner: switches a member between worker and viewer. Errors: not_owner, member_not_found, invalid_role. */
+export async function setMemberRole(pharmacyId: string, userId: string, role: TeamRole): Promise<void> {
+  const { error } = await client().rpc('set_member_role', { p_pharmacy_id: pharmacyId, p_user_id: userId, p_role: role })
+  if (error) failServer('setMemberRole', error)
 }
 
 export async function rejectMember(pharmacyId: string, userId: string): Promise<void> {
@@ -210,8 +250,8 @@ export async function getFormerMembers(pharmacyId: string): Promise<FormerMember
 }
 
 /** Owner: adds an existing account by its exact email. Returns their name. */
-export async function addWorkerByEmail(pharmacyId: string, email: string): Promise<{ full_name: string | null }> {
-  const { data, error } = await client().rpc('add_worker_by_email', { p_pharmacy_id: pharmacyId, p_email: email })
+export async function addWorkerByEmail(pharmacyId: string, email: string, role: TeamRole = 'worker'): Promise<{ full_name: string | null }> {
+  const { data, error } = await client().rpc('add_worker_by_email', { p_pharmacy_id: pharmacyId, p_email: email, p_role: role })
   if (error) failServer('addWorkerByEmail', error)
   return (data as { full_name: string | null }) ?? { full_name: null }
 }
@@ -245,8 +285,8 @@ export async function getTeamPhones(pharmacyId: string): Promise<Map<string, Tea
  * Owner: records that this number was invited (the app itself opens WhatsApp; nothing is sent by the
  * server, nobody is added). Refusals: not_owner, invalid_phone, daily_limit_reached.
  */
-export async function inviteByPhone(pharmacyId: string, phone: string): Promise<{ phone: string; name: string; join_code: string }> {
-  const { data, error } = await client().rpc('invite_by_phone', { p_pharmacy_id: pharmacyId, p_phone: phone })
+export async function inviteByPhone(pharmacyId: string, phone: string, role: TeamRole = 'worker'): Promise<{ phone: string; name: string; join_code: string }> {
+  const { data, error } = await client().rpc('invite_by_phone', { p_pharmacy_id: pharmacyId, p_phone: phone, p_role: role })
   if (error) failServer('inviteByPhone', error)
   return data as { phone: string; name: string; join_code: string }
 }

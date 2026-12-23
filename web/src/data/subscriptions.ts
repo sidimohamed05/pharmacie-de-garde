@@ -7,6 +7,9 @@ import { client, fail, failServer } from './client'
 
 export type SubscriptionStatus = 'trial' | 'paid' | 'expired'
 
+/** 038: none = never paid; grace = just ended, still working; suspended = by a supervisor. */
+export type SubscriptionState = 'none' | 'trial' | 'active' | 'grace' | 'expired' | 'suspended'
+
 /** What the citizen side needs to know about a pharmacy. */
 export type PharmacyServices = {
   /** Its stock is shown and it takes reservations (subscription running). */
@@ -37,6 +40,13 @@ export const DEFAULT_SERVICES: PharmacyServices = { stock_online: true, verified
 
 export type MySubscription = {
   status: SubscriptionStatus
+  state: SubscriptionState
+  /** The paid features work (trial, active, grace). Decided by the server. */
+  has_access: boolean
+  grace_days: number
+  grace_days_left: number | null
+  /** Owner only. */
+  suspended_reason: string | null
   ends_at: string
   /** Rounded up; 0 when it has ended. */
   days_left: number

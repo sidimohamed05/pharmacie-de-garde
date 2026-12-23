@@ -69,11 +69,12 @@ export type ClockResult = {
 }
 
 /** Clock in or out with a face embedding and the GPS position (null if unknown). */
-export async function clock(action: 'in' | 'out', embedding: number[], pos: { lat: number; lng: number } | null): Promise<ClockResult> {
+export async function clock(action: 'in' | 'out', embedding: number[], pos: { lat: number; lng: number } | null, pharmacyId: string | null = null): Promise<ClockResult> {
   const { data, error } = await client().rpc(action === 'in' ? 'check_in' : 'check_out', {
     p_embedding: embedding,
     p_lat: pos?.lat ?? null,
     p_lng: pos?.lng ?? null,
+    p_pharmacy_id: pharmacyId,
   })
   if (error) failServer(action === 'in' ? 'checkIn' : 'checkOut', error)
   return data as ClockResult

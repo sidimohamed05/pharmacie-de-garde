@@ -1,15 +1,48 @@
 import { createContext, useCallback, useContext, useEffect, useState } from 'react'
 import { useAuth } from '../auth/context'
-import { getMyMembership, onMembershipLost, subscribeMyMembership, type Membership } from '../data'
+import { getMyMemberships, onMembershipLost, subscribeMyMembership, type Membership } from '../data'
 
 export type { Membership }
 
 const POLL_MS = 15000
 
-export type MembershipState = { membership: Membership | null; loading: boolean; refresh: () => Promise<void> }
+const ACTIVE_KEY = 'dawai-active-pharmacy'
+
+function savedActive(): string | null {
+  try {
+    return localStorage.getItem(ACTIVE_KEY)
+  } catch {
+    return null
+  }
+}
+
+/** Remembers, on this device, which pharmacy the person is working in (037). */
+export function rememberActivePharmacy(pharmacyId: string): void {
+  try {
+    localStorage.setItem(ACTIVE_KEY, pharmacyId)
+  } catch {
+    // Storage unavailable: the choice lasts until the page closes.
+  }
+}
+
+/** The pharmacy to work in: the remembered one if still a member there, else the first active, else the first. */
+export function pickActive(all: Membership[], wanted: string | null): Membership | null {
+  return all.find((m) => m.pharmacy_id === wanted && m.status === 'active') ?? all.find((m) => m.status === 'active') ?? all[0] ?? null
+}
+
+export type MembershipState = {
+  /** The pharmacy the person is working in right now (kept on this device). */
+  membership: Membership | null
+  /** Every pharmacy of the account (037). */
+  memberships: Membership[]
+  /** Switches the active pharmacy. */
+  setActive: (pharmacyId: string) => void
+  loading: boolean
+  refresh: () => Promise<void>
+}
 
 /**
- * The signed-in user's pharmacy membership (at most one, see 002).
+ * The signed-in user's pharmacies (037: several, a role in each) and the one in use on this device.
  * Kept fresh by Realtime on pharmacy_members, plus a slow poll while pending
  * (Realtime does not deliver a DELETE through RLS, e.g. when a request is rejected); read again
  * when the server answers « not a member » and when the app comes back to the front.
@@ -17,29 +50,35 @@ export type MembershipState = { membership: Membership | null; loading: boolean;
  */
 export function useMembershipState(): MembershipState {
   const { user } = useAuth()
-  const [membership, setMembership] = useState<Membership | null>(null)
+  const [all, setAll] = useState<Membership[]>([])
+  const [activeId, setActiveId] = useState<string | null>(savedActive)
   const [loading, setLoading] = useState(true)
 
   const load = useCallback(async (userId: string) => {
     try {
-      return await getMyMembership(userId)
+      return await getMyMemberships(userId)
     } catch {
-      return null // logged by the data layer
+      return [] // logged by the data layer
     }
   }, [])
 
   const refresh = useCallback(async () => {
     if (!user) return
-    setMembership(await load(user.id))
+    setAll(await load(user.id))
     setLoading(false)
   }, [user, load])
+
+  const setActive = useCallback((pharmacyId: string) => {
+    rememberActivePharmacy(pharmacyId)
+    setActiveId(pharmacyId)
+  }, [])
 
   useEffect(() => {
     if (!user) return
     let active = true
-    const apply = (next: Membership | null) => {
+    const apply = (next: Membership[]) => {
       if (!active) return
-      setMembership(next)
+      setAll(next)
       setLoading(false)
     }
     const reload = () => void load(user.id).then(apply)
@@ -60,6 +99,7 @@ export function useMembershipState(): MembershipState {
     }
   }, [user, load])
 
+  const membership = pickActive(all, activeId)
   const pending = membership?.status === 'pending'
   useEffect(() => {
     if (!pending) return
@@ -67,7 +107,7 @@ export function useMembershipState(): MembershipState {
     return () => window.clearInterval(timer)
   }, [pending, refresh])
 
-  return { membership, loading, refresh }
+  return { membership, memberships: all, setActive, loading, refresh }
 }
 
 export const MembershipContext = createContext<MembershipState | null>(null)
