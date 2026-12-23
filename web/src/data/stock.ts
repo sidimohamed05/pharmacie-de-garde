@@ -206,7 +206,7 @@ export async function startStockImport(pharmacyId: string, mode: ImportMode, fil
 export type ImportDatedBatch = { quantity: number; expires_on: string; batch_no?: string }
 
 /** price (MRU): null = keep the price already set, else the official price (027). */
-export type ImportBatchRow = { barcode: string | null; quantity: number; price: number | null; batches?: ImportDatedBatch[] } & (
+export type ImportBatchRow = { barcode: string | null; quantity: number; price: number | null; cost?: number | null; batches?: ImportDatedBatch[] } & (
   | { medicine_id: string }
   | { name: string; dci: string | null; form: string | null }
 )
@@ -278,7 +278,8 @@ export async function linkBarcode(pharmacyId: string, medicineId: string, barcod
  */
 
 export type BatchState = 'expired' | 'soon' | 'ok'
-export type StockBatch = { id: number; quantity: number; expires_on: string; batch_no: string | null; state: BatchState }
+/** unit_cost: purchase price of one box; only the owner receives it (036), null for anyone else or when unknown. */
+export type StockBatch = { id: number; quantity: number; expires_on: string; batch_no: string | null; state: BatchState; unit_cost: number | null }
 /** Per medicine, boxes in dated batches: expired, expiring within 3 months, all dated; the nearest date not yet passed. */
 export type ExpirySummary = { medicine_id: string; expired: number; soon: number; dated: number; next_expiry: string | null }
 export type ExpiringBatch = StockBatch & { medicine_id: string; name: string; form: string | null; state: 'expired' | 'soon' }

@@ -5,9 +5,9 @@
  */
 
 /** A medicine's information a column can hold. */
-export type Role = 'name' | 'form' | 'dosage' | 'dci' | 'barcode' | 'quantity' | 'price' | 'expiry'
-/** price: the sale price (027). Optional; a purchase price column is never taken. */
-export const ROLES: Role[] = ['name', 'quantity', 'barcode', 'form', 'dosage', 'dci', 'price', 'expiry']
+export type Role = 'name' | 'form' | 'dosage' | 'dci' | 'barcode' | 'quantity' | 'price' | 'cost' | 'expiry'
+/** price: the sale price (027). cost: the purchase price of the boxes (036), only from a titled column. Both optional. */
+export const ROLES: Role[] = ['name', 'quantity', 'barcode', 'form', 'dosage', 'dci', 'price', 'cost', 'expiry']
 
 /** Role → column index. Name and quantity are required to go on. */
 export type Columns = Partial<Record<Role, number>>

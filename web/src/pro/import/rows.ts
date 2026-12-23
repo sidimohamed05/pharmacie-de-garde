@@ -1,10 +1,11 @@
 import { normalizeBarcode } from '../../sell/scan'
 import { cip7to13, isCipTitle, signatureOf, type Analysis } from './analyze'
+import { nouakchottToday } from '../../lib/days'
 import { parseExpiry } from '../../lib/expiry'
 import { isGtin, latinDigits, normalize, parsePriceCell, parseQuantity, plainNumber } from './text'
 import type { Role, Table } from './types'
 
-export type RowWarning = 'barcodeIgnored' | 'negative' | 'expiryIgnored'
+export type RowWarning = 'barcodeIgnored' | 'negative' | 'expiryIgnored' | 'expiryPast'
 
 export type FileRow = {
   /** Line number in the file (1-based, as Excel shows it). */
@@ -18,6 +19,8 @@ export type FileRow = {
   quantity: number | null
   /** Sale price (MRU) from the file; null when there is no price column or the cell is not a price. */
   price: number | null
+  /** Purchase price of one box (MRU, 036) from the file; null when there is no such column or the cell is not a price. */
+  cost: number | null
   /** Expiry date (YYYY-MM-DD) from the file; null when there is no such column, or the cell is empty or unreadable. */
   expiry: string | null
   /** What was in the file. */
@@ -64,6 +67,8 @@ export function toFileRows(table: Table, { headerRow, start, columns }: Analysis
     const expiryText = get('expiry').trim()
     const expiry = expiryText ? parseExpiry(expiryText) : null
     if (expiryText && !expiry) warnings.push('expiryIgnored')
+    // A date already passed is applied as it is (the boxes are recorded as expired, never sold): the owner is told first.
+    if (expiry && expiry < nouakchottToday()) warnings.push('expiryPast')
 
     const form = get('form')
     const dosage = get('dosage')
@@ -75,6 +80,7 @@ export function toFileRows(table: Table, { headerRow, start, columns }: Analysis
       barcode,
       quantity: quantity?.value ?? null,
       price: parsePriceCell(get('price')),
+      cost: parsePriceCell(get('cost')),
       expiry,
       quantityText,
       barcodeText,

@@ -1041,6 +1041,29 @@ as $$
   end;
 $$;
 
+-- Batches of a medicine (034): + the purchase price, only for whoever can see profit (the owner).
+drop function public.medicine_batches(uuid, uuid);
+create function public.medicine_batches(p_pharmacy_id uuid, p_medicine_id uuid)
+returns table (id bigint, quantity integer, expires_on date, batch_no text, state text, unit_cost numeric)
+language plpgsql security definer set search_path = ''
+as $$
+begin
+  perform private.assert_not_anonymous();
+  if not private.is_member(p_pharmacy_id) then
+    raise exception 'not_member';
+  end if;
+  return query
+    select b.id, b.quantity, b.expires_on, b.batch_no,
+           case when b.expires_on < private.today_nkc() then 'expired'
+                when b.expires_on <= private.today_nkc() + make_interval(months => private.expiry_soon_months()) then 'soon'
+                else 'ok' end,
+           case when private.can_see_profit(p_pharmacy_id) then b.unit_cost end
+    from private.stock_batches b
+    where b.pharmacy_id = p_pharmacy_id and b.medicine_id = p_medicine_id
+    order by b.expires_on, b.id;
+end;
+$$;
+
 
 -- -----------------------------------------------------------------------------
 -- 5. Privileges
@@ -1054,11 +1077,11 @@ revoke all on function private.valid_cost(numeric), private.merge_cost(integer, 
   from public, anon, authenticated;
 revoke all on function public.add_stock_batch(uuid, uuid, integer, date, text, numeric, numeric),
   public.add_medicine(uuid, text, text, text, text, integer, numeric, date, text, numeric),
-  public.pharmacy_sales(uuid, date, date), public.get_medicine_availability(uuid)
+  public.pharmacy_sales(uuid, date, date), public.get_medicine_availability(uuid), public.medicine_batches(uuid, uuid)
   from public, anon, authenticated;
 grant execute on function public.add_stock_batch(uuid, uuid, integer, date, text, numeric, numeric),
   public.add_medicine(uuid, text, text, text, text, integer, numeric, date, text, numeric),
-  public.pharmacy_sales(uuid, date, date) to authenticated;
+  public.pharmacy_sales(uuid, date, date), public.medicine_batches(uuid, uuid) to authenticated;
 grant execute on function public.get_medicine_availability(uuid) to anon, authenticated;
 
 notify pgrst, 'reload schema';

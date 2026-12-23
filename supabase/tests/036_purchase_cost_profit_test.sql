@@ -172,6 +172,15 @@ begin
     begin perform count(*) from private.sales; got := 'no error'; exception when others then got := sqlstate; end;
     names := array_append(names, 'citizen cannot read the sales or the batches'::text); oks := array_append(oks, got = '42501'); details := array_append(details, got);
 
+    -- ------------------------------------------------------------------ batches: the purchase price for the owner only
+    perform set_config('role', 'authenticated', true); perform set_config('request.jwt.claims', as_o, true);
+    select string_agg(coalesce(t.unit_cost::text, '-'), ',' order by t.expires_on) into got from public.medicine_batches(ph, m1) t;
+    perform set_config('request.jwt.claims', as_w, true);
+    select string_agg(coalesce(t.unit_cost::text, '-'), ',' order by t.expires_on) into got2 from public.medicine_batches(ph, m1) t;
+    names := array_append(names, 'medicine_batches: purchase price shown to the owner, hidden from a worker'::text);
+    oks := array_append(oks, got = '12.00' and got2 = '-'); details := array_append(details, (got || ' / ' || got2)::text);
+    perform set_config('role', 'postgres', true);
+
     -- ------------------------------------------------------------------ import: a cost per row
     perform set_config('role', 'authenticated', true); perform set_config('request.jwt.claims', as_o, true);
     imp := public.start_stock_import(ph, 'add', 'cost.xlsx', 1);

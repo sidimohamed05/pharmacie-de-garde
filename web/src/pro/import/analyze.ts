@@ -24,10 +24,12 @@ const HEADER: Record<Role, RegExp> = {
   quantity: words(
     'qtes?|qts?|quantites?|qty|quantity|stocks?|stk|nbre?|nombre|dispo|disponibles?|on hand|solde|reste|boites?|(ال)?كميه|(ال)?عدد|(ال)?رصيد|(ال)?مخزون|(ال)?متوفر',
   ),
-  // Sale price only: "Prix d'achat", "PA", "Cost" are purchase prices (OTHER).
+  // Sale price only: "Prix d'achat", "PA", "Cost" are purchase prices (cost, 036).
   price: words(
     "prix|prix (de )?vente|prix public|pv|ppv|pvp|pu|prix unitaire|tarif|price|sale price|selling price|unit price|retail price|(ال)?سعر|سعر (ال)?بيع|(ال)?ثمن|ثمن (ال)?بيع",
   ),
+  // Purchase price (036): only from a title, never guessed from the numbers.
+  cost: words('prix (d )?achat|prix (de )?revient|pa|pa ht|achat|cout|couts|cost|costs|purchase|purchase price|buying price|wholesale price|(ال)?سعر (ال)?شراء|سعر (ال)?تكلفه|(ال)?تكلفه|(ال)?شراء'),
   // Expiry date (034): optional; read per line, the boxes of a line go into a dated batch.
   expiry: words('peremptions?|dates? (de )?peremption|dates? (d )?expiration|expiration|expiry|expiry date|expire|expires|exp|exp date|dlc|dluo|(ال)?صلاحيه|تاريخ (ال)?صلاحيه|تاريخ (ال)?انتهاء|(ال)?انتهاء'),
   name: words(
@@ -58,9 +60,11 @@ function headerRoles(text: string): Set<Role> | 'other' {
   // "Forme et dosage" is one column; "Nom DCI" is the DCI; "Code article" is not a name.
   if (roles.has('form')) roles.delete('dosage')
   if (roles.has('dci') || roles.has('barcode')) roles.delete('name')
+  // "Prix d'achat" holds the word « prix » too: it is the purchase price, not the sale price.
+  if (roles.has('cost')) roles.delete('price')
   if (PLAIN_CODE.test(h)) return new Set<Role>(['barcode'])
   // "Stock rayon", "Stock disponible" are quantities; "Stock min", "Valeur stock" are not.
-  if (OTHER.test(h) && !(roles.has('quantity') && /(^| )rayon( |$)/.test(h)) && !roles.has('barcode') && !roles.has('expiry')) return 'other'
+  if (OTHER.test(h) && !(roles.has('quantity') && /(^| )rayon( |$)/.test(h)) && !roles.has('barcode') && !roles.has('expiry') && !roles.has('cost')) return 'other'
   return roles
 }
 

@@ -1,4 +1,4 @@
-import { CheckCheck, CircleCheck, CircleHelp, CircleX, Plus, SkipForward, type LucideIcon } from 'lucide-react'
+import { CheckCheck, CircleCheck, CircleHelp, CircleX, Plus, SkipForward, TriangleAlert, type LucideIcon } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { Button } from '../../components/Form'
 import { Num } from '../../components/Numbers'
@@ -149,7 +149,7 @@ function Row({
           </p>
           {row.warnings.map((w) => (
             <p key={w} className="text-xs text-slate">
-              <Template text={ti.warnings[w]} values={{ text: <bdi dir="ltr">{w === 'expiryIgnored' ? row.expiryText : row.barcodeText}</bdi> }} />
+              <Template text={ti.warnings[w]} values={{ text: <bdi dir="ltr">{w === 'expiryIgnored' || w === 'expiryPast' ? row.expiryText : row.barcodeText}</bdi> }} />
             </p>
           ))}
         </div>
@@ -222,6 +222,7 @@ export function ReviewStep({
   // A line stays visible while it is being corrected, even when it leaves the filter.
   const [listed, setListed] = useState(() => linesOf(rows, filter))
   const visible = rows.filter((r) => listed.has(r.line))
+  const pastCount = rows.filter((r) => r.warnings.includes('expiryPast') && rowState(r) !== 'skipped').length
   const clear = rows.filter((r) => rowState(r) === 'suggested' && r.match.candidates[0]?.strong)
 
   const choose = (next: RowState | 'all') => {
@@ -242,6 +243,12 @@ export function ReviewStep({
         {ignored > 0 && (
           <p className="text-sm text-slate">
             <Template text={tr.ignored} values={{ lines: <Plural n={ignored} forms={ti.lines} /> }} />
+          </p>
+        )}
+        {pastCount > 0 && (
+          <p className="mt-1 flex items-start gap-1.5 text-sm font-semibold text-warn-ink">
+            <TriangleAlert size={16} aria-hidden="true" className="mt-0.5 shrink-0" />
+            <Template text={tr.pastDates} values={{ lines: <Plural n={pastCount} forms={ti.lines} /> }} />
           </p>
         )}
       </div>

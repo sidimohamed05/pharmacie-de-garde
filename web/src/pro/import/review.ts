@@ -52,6 +52,8 @@ export type PlanItem = {
   result: number
   /** Sale price from the file (first line that has one), else null. */
   price: number | null
+  /** Purchase price from the file (first line that has one), else null (036). */
+  cost: number | null
   /** Boxes with an expiry date in the file, by date (034); the rest of `quantity` stays undated. */
   dated: { expires_on: string; quantity: number }[]
 }
@@ -98,6 +100,7 @@ export function buildPlan(rows: ReviewRow[], stock: Map<string, number>, mode: I
       found.lines.push(row.line)
       found.barcode ||= barcode
       found.price ??= row.price
+      found.cost ??= row.cost
       addDated(found, row)
       plan.merged += 1
       keys.forEach((k) => byKey.set(k, found))
@@ -114,6 +117,7 @@ export function buildPlan(rows: ReviewRow[], stock: Map<string, number>, mode: I
       current: medicine ? (stock.get(medicine.id) ?? null) : null,
       result: 0,
       price: row.price,
+      cost: row.cost,
       dated: [],
     }
     addDated(item, row)
@@ -168,8 +172,8 @@ export function toBatches(items: PlanItem[], ctx: PriceContext): ImportBatchRow[
     const price = source === 'file' || source === 'typed' ? known : null
     const batches = i.dated.length > 0 ? i.dated : undefined
     return i.medicine
-      ? { medicine_id: i.medicine.id, barcode, quantity: i.quantity, price, batches }
-      : { name: i.name, dci: i.dci || null, form: i.form || null, barcode, quantity: i.quantity, price, batches }
+      ? { medicine_id: i.medicine.id, barcode, quantity: i.quantity, price, cost: i.cost, batches }
+      : { name: i.name, dci: i.dci || null, form: i.form || null, barcode, quantity: i.quantity, price, cost: i.cost, batches }
   })
   return Array.from({ length: Math.ceil(rows.length / BATCH_SIZE) }, (_, b) => rows.slice(b * BATCH_SIZE, (b + 1) * BATCH_SIZE))
 }

@@ -60,7 +60,7 @@ export async function buildBackup(pharmacyId: string, period: { from: string; to
     name: labels.batches.sheet,
     headers: labels.batches.headers,
     rows: found.flatMap(({ item, batches }) =>
-      batches.map((b) => [item.medicine.name, item.medicine.form, b.quantity, b.expires_on, b.batch_no, stateText[b.state]]),
+      batches.map((b) => [item.medicine.name, item.medicine.form, b.quantity, b.expires_on, b.batch_no, stateText[b.state], b.unit_cost]),
     ),
     textColumns: [4],
     rightToLeft: rtl,
@@ -80,6 +80,9 @@ export async function buildBackup(pharmacyId: string, period: { from: string; to
         r.amount,
         r.source === 'sale' ? labels.sales.sale : labels.sales.reservation,
         r.seller,
+        r.unit_cost,
+        r.cost,
+        r.profit,
       ]
     }),
     rightToLeft: rtl,
