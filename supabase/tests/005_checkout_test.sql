@@ -23,6 +23,7 @@ begin
   select jsonb_agg(round(sin(i * 2.3)::numeric, 6) order by i) into face_b from generate_series(1, 1024) i;
 
   begin
+    update private.subscription_settings set trial_days = 90;   -- 038: new sign-ups start without a trial; these tests need one
     insert into auth.users (id, email, aud, role, raw_user_meta_data)
     values (a, 't005.owner@dawai.test', 'authenticated', 'authenticated', '{"full_name":"Owner"}');
 

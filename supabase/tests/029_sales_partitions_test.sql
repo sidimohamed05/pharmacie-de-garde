@@ -153,6 +153,7 @@ declare
   got2 text;
 begin
   begin
+    update private.subscription_settings set trial_days = 90;   -- 038: new sign-ups start without a trial; these tests need one
     -- ------------------------------------------------------------------ structure
     select c2.relkind::text into got from pg_class c2 where c2.oid = 'private.sales'::regclass;
     select count(*) into n from pg_inherits i where i.inhparent = 'private.sales'::regclass;

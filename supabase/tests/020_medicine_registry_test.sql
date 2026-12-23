@@ -20,6 +20,7 @@ declare
   as_a text; as_b text; as_c text;
 begin
   begin
+    update private.subscription_settings set trial_days = 90;   -- 038: new sign-ups start without a trial; these tests need one
     insert into auth.users (id, email, aud, role, is_anonymous, raw_user_meta_data) values
       (a, 't020.admin@dawai.test', 'authenticated', 'authenticated', false, '{"full_name":"Supervisor"}'),
       (b, 't020.owner@dawai.test', 'authenticated', 'authenticated', false, '{"full_name":"Owner"}'),

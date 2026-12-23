@@ -30,6 +30,7 @@ declare
   lng0 constant double precision := -15.98;
 begin
   begin
+    update private.subscription_settings set trial_days = 90;   -- 038: new sign-ups start without a trial; these tests need one
     -- ------------------------------------------------------------------ 1. signatures
     select string_agg(format('%s: public(%s) → %s / private(%s) → %s', pub.proname,
              pg_get_function_arguments(pub.oid), pg_get_function_result(pub.oid),

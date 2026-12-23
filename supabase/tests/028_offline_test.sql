@@ -27,6 +27,7 @@ declare
   today date := (now() at time zone 'Africa/Nouakchott')::date;
 begin
   begin
+    update private.subscription_settings set trial_days = 90;   -- 038: new sign-ups start without a trial; these tests need one
     -- ------------------------------------------------------------------ structure
     select string_agg(p.oid::regprocedure::text, ', ') into got
     from pg_proc p join pg_namespace s on s.oid = p.pronamespace

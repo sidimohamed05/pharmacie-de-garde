@@ -23,6 +23,7 @@ declare
   ts timestamptz;
 begin
   begin
+    update private.subscription_settings set trial_days = 90;   -- 038: new sign-ups start without a trial; these tests need one
     -- ------------------------------------------------------------------ setup (postgres)
     insert into auth.users (id, email, aud, role, is_anonymous, raw_user_meta_data) values
       (o,  't014.owner@dawai.test',  'authenticated', 'authenticated', false, '{"full_name":"Owner"}'),

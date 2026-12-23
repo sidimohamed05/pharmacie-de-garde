@@ -123,10 +123,10 @@ begin
     perform set_config('role', 'authenticated', true); perform set_config('request.jwt.claims', json_build_object('sub', o, 'role', 'authenticated', 'is_anonymous', false)::text, true);
     select count(*) into n from public.inventory where pharmacy_id = ph;
     names := array_append(names, 'ended: the pharmacist still reads the stock'::text); oks := array_append(oks, n = 1); details := array_append(details, ('n = ' || coalesce(n, -1))::text);
-    n := public.set_stock(ph, m, 8);
-    names := array_append(names, 'ended: and still changes it'::text); oks := array_append(oks, n = 8); details := array_append(details, ('n = ' || coalesce(n, -1))::text);
-    perform public.accept_reservation(r); j := public.mark_reservation_collected(r);
-    names := array_append(names, 'ended: a reservation already made is finished'::text); oks := array_append(oks, (j ->> 'quantity')::int = 7); details := array_append(details, coalesce(j::text, 'null'));
+    begin perform public.set_stock(ph, m, 8); got := 'no error'; exception when others then got := sqlerrm; end;
+    names := array_append(names, 'ended (038): the stock cannot be changed any more (subscription_inactive)'::text); oks := array_append(oks, got = 'subscription_inactive'); details := array_append(details, got);
+    begin perform public.accept_reservation(r); got := 'no error'; exception when others then got := sqlerrm; end;
+    names := array_append(names, 'ended (038): a reservation cannot be handled any more'::text); oks := array_append(oks, got = 'subscription_inactive'); details := array_append(details, got);
 
     -- ------------------------------------------------------------------ activation code
     perform set_config('role', 'authenticated', true); perform set_config('request.jwt.claims', json_build_object('sub', a, 'role', 'authenticated', 'is_anonymous', false)::text, true);

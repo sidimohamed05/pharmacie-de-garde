@@ -18,6 +18,7 @@ declare
   expected text;
 begin
   begin
+    update private.subscription_settings set trial_days = 90;   -- 038: new sign-ups start without a trial; these tests need one
     -- ------------------------------------------------------------------ the rule itself
     select string_agg(coalesce(private.mr_phone(v.raw), 'null'), ' | ' order by v.i) into got
     from unnest(array['+222 22 45 67 89', '00222 22456789', '22.45.67.89', '36-45-67-89', '222 45678901', '(+222) 4567 8901',

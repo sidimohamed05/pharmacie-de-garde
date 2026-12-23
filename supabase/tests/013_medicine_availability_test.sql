@@ -21,6 +21,7 @@ declare
   local_now timestamp := now() at time zone 'Africa/Nouakchott';
 begin
   begin
+    update private.subscription_settings set trial_days = 90;   -- 038: new sign-ups start without a trial; these tests need one
     -- Setup (as postgres)
     insert into auth.users (id, email, aud, role, raw_user_meta_data)
       values (a, 't013.owner@dawai.test', 'authenticated', 'authenticated', '{"full_name":"Owner"}');
