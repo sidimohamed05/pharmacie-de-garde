@@ -31,6 +31,7 @@ export function BackupPanel({ membership }: { membership: Membership }) {
 
   const labels: BackupLabels = {
     stock: { sheet: tb.stockSheet, headers: tb.stockHeaders },
+    batches: { sheet: tb.batchesSheet, headers: tb.batchesHeaders, expired: tb.stateExpired, soon: tb.stateSoon, ok: tb.stateOk },
     sales: { sheet: tb.salesSheet, headers: t.stats.csvHeaders, sale: t.stats.csvSale, reservation: t.stats.csvReservation },
     team: { sheet: tb.teamSheet, headers: tb.teamHeaders, owner: tb.owner, worker: tb.worker, active: tb.active, pending: tb.pending },
     rightToLeft: dir === 'rtl',

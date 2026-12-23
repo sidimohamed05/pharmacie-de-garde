@@ -149,7 +149,7 @@ function Row({
           </p>
           {row.warnings.map((w) => (
             <p key={w} className="text-xs text-slate">
-              <Template text={ti.warnings[w]} values={{ text: <bdi dir="ltr">{row.barcodeText}</bdi> }} />
+              <Template text={ti.warnings[w]} values={{ text: <bdi dir="ltr">{w === 'expiryIgnored' ? row.expiryText : row.barcodeText}</bdi> }} />
             </p>
           ))}
         </div>

@@ -52,6 +52,8 @@ export type PlanItem = {
   result: number
   /** Sale price from the file (first line that has one), else null. */
   price: number | null
+  /** Boxes with an expiry date in the file, by date (034); the rest of `quantity` stays undated. */
+  dated: { expires_on: string; quantity: number }[]
 }
 
 export type Plan = {
@@ -65,6 +67,14 @@ export type Plan = {
   merged: number
   /** Items whose total is above the limit: they block the import. */
   tooHigh: PlanItem[]
+}
+
+/** A line with a readable date puts its boxes in the dated batch of that day. */
+function addDated(item: PlanItem, row: ReviewRow) {
+  if (!row.expiry || row.quantity === null || row.quantity < 1) return
+  const same = item.dated.find((d) => d.expires_on === row.expiry)
+  if (same) same.quantity += row.quantity
+  else item.dated.push({ expires_on: row.expiry, quantity: row.quantity })
 }
 
 export function buildPlan(rows: ReviewRow[], stock: Map<string, number>, mode: ImportMode): Plan {
@@ -88,6 +98,7 @@ export function buildPlan(rows: ReviewRow[], stock: Map<string, number>, mode: I
       found.lines.push(row.line)
       found.barcode ||= barcode
       found.price ??= row.price
+      addDated(found, row)
       plan.merged += 1
       keys.forEach((k) => byKey.set(k, found))
       continue
@@ -103,7 +114,9 @@ export function buildPlan(rows: ReviewRow[], stock: Map<string, number>, mode: I
       current: medicine ? (stock.get(medicine.id) ?? null) : null,
       result: 0,
       price: row.price,
+      dated: [],
     }
+    addDated(item, row)
     items.push(item)
     keys.forEach((k) => byKey.set(k, item))
   }
@@ -153,9 +166,10 @@ export function toBatches(items: PlanItem[], ctx: PriceContext): ImportBatchRow[
     const { source, price: known } = priceOf(i, ctx)
     // Kept and official: the server applies them itself (null), so a price changed meanwhile is not overwritten.
     const price = source === 'file' || source === 'typed' ? known : null
+    const batches = i.dated.length > 0 ? i.dated : undefined
     return i.medicine
-      ? { medicine_id: i.medicine.id, barcode, quantity: i.quantity, price }
-      : { name: i.name, dci: i.dci || null, form: i.form || null, barcode, quantity: i.quantity, price }
+      ? { medicine_id: i.medicine.id, barcode, quantity: i.quantity, price, batches }
+      : { name: i.name, dci: i.dci || null, form: i.form || null, barcode, quantity: i.quantity, price, batches }
   })
   return Array.from({ length: Math.ceil(rows.length / BATCH_SIZE) }, (_, b) => rows.slice(b * BATCH_SIZE, (b + 1) * BATCH_SIZE))
 }

@@ -7,15 +7,19 @@ import { Plural, Template } from '../../components/Template'
 import { useI18n } from '../../i18n/context'
 import { MedicineSuggestBox } from '../../pro/MedicineSuggestBox'
 import {
+  addStockBatch,
+  getMedicineBatches,
   getMedicineByBarcode,
   getPharmacyCatalog,
   getStock,
+  getStockExpirySummary,
   getStockQuantity,
   linkBarcode,
   sellMedicine,
-  setStock,
   type CatalogMedicine,
 } from '../../data'
+import { expiryProblem } from '../../lib/expiry'
+import { ExpiryField } from '../../pro/ExpiryField'
 import { proErrorMessage } from '../../pro/errors'
 import { parsePrice, priceText } from '../../pro/price'
 import { PriceField } from '../../pro/PriceField'
@@ -29,10 +33,11 @@ type Medicine = CatalogMedicine
 
 /**
  * What is being sold. code = scanned / typed barcode, or null when picked by name.
- * quantity null = not in the stock list.
+ * quantity null = not in the stock list; otherwise the boxes that can be SOLD: expired boxes (034)
+ * are left out of it (`expired` says how many there are, for the note under the quantity).
  */
-type Lookup = { code: string | null; medicine: Medicine | null; quantity: number | null }
-type StockEntry = { quantity: number; medicine: Medicine }
+type Lookup = { code: string | null; medicine: Medicine | null; quantity: number | null; expired: number }
+type StockEntry = { quantity: number; expired: number; medicine: Medicine }
 type Mode = 'scan' | 'name'
 
 const MAX_SALE = 100
@@ -40,19 +45,31 @@ const linkClass = 'text-sm text-navy underline underline-offset-2'
 const stepButton =
   'flex size-11 shrink-0 items-center justify-center rounded-control border border-edge bg-white text-navy hover:border-teal hover:bg-teal-soft disabled:cursor-not-allowed disabled:opacity-50'
 
+/** Boxes in the stock list minus the expired ones (034); null when the medicine is not in the list. */
+async function sellable(pharmacyId: string, medicineId: string): Promise<{ quantity: number | null; expired: number }> {
+  const [total, batches] = await Promise.all([getStockQuantity(pharmacyId, medicineId), getMedicineBatches(pharmacyId, medicineId)])
+  if (total === null) return { quantity: null, expired: 0 }
+  const expired = batches.filter((b) => b.state === 'expired').reduce((n, b) => n + b.quantity, 0)
+  return { quantity: Math.max(0, total - expired), expired }
+}
+
 async function lookup(pharmacyId: string, code: string): Promise<Lookup> {
   const medicine = await getMedicineByBarcode(pharmacyId, code)
-  if (!medicine) return { code, medicine: null, quantity: null }
-  return { code, medicine, quantity: await getStockQuantity(pharmacyId, medicine.id) }
+  if (!medicine) return { code, medicine: null, quantity: null, expired: 0 }
+  return { code, medicine, ...(await sellable(pharmacyId, medicine.id)) }
 }
 
 async function lookupById(pharmacyId: string, medicine: Medicine): Promise<Lookup> {
-  return { code: null, medicine, quantity: await getStockQuantity(pharmacyId, medicine.id) }
+  return { code: null, medicine, ...(await sellable(pharmacyId, medicine.id)) }
 }
 
 /** This pharmacy's stock list, for the search by name (members can read it). */
 async function fetchStockList(pharmacyId: string): Promise<StockEntry[]> {
-  return getStock(pharmacyId) // already sorted by name
+  const [stock, summary] = await Promise.all([getStock(pharmacyId), getStockExpirySummary(pharmacyId).catch(() => new Map())]) // sorted by name
+  return stock.map((i) => {
+    const expired = summary.get(i.medicine_id)?.expired ?? 0
+    return { quantity: Math.max(0, i.quantity - expired), expired, medicine: i.medicine }
+  })
 }
 
 function MedicineTitle({ m }: { m: Medicine }) {
@@ -74,7 +91,7 @@ function MedicineTitle({ m }: { m: Medicine }) {
   )
 }
 
-function StockLine({ quantity }: { quantity: number }) {
+function StockLine({ quantity, expired = 0 }: { quantity: number; expired?: number }) {
   const { t } = useI18n()
   const out = quantity <= 0
   const low = !out && quantity <= LOW_STOCK_THRESHOLD
@@ -88,6 +105,12 @@ function StockLine({ quantity }: { quantity: number }) {
         <span className={`inline-flex items-center gap-1 text-sm font-medium ${out ? 'text-danger' : 'text-warn-ink'}`}>
           {out ? <CircleX size={16} aria-hidden="true" /> : <TriangleAlert size={16} aria-hidden="true" />}
           {out ? t.pro.stock.out : t.pro.stock.low}
+        </span>
+      )}
+      {expired > 0 && (
+        <span className="inline-flex items-center gap-1 text-sm font-medium text-danger">
+          <CircleX size={16} aria-hidden="true" />
+          <Template text={t.expiry.sellExpired} values={{ boxes: <Num value={expired} /> }} />
         </span>
       )}
     </p>
@@ -128,7 +151,7 @@ function SaleCard({
 
   return (
     <div className="flex flex-col gap-4">
-      <StockLine quantity={found.quantity} />
+      <StockLine quantity={found.quantity} expired={found.expired} />
       {found.quantity > 0 ? (
         <>
           <div className="flex items-center gap-3">
@@ -161,6 +184,7 @@ function SaleCard({
 function NotStocked({ pharmacyId, medicine, isOwner, onAdded }: { pharmacyId: string; medicine: Medicine; isOwner: boolean; onAdded: () => void }) {
   const { t } = useI18n()
   const [quantity, setQuantity] = useState('')
+  const [expiresOn, setExpiresOn] = useState('')
   const [price, setPrice] = useState(priceText(medicine.official_price))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -168,11 +192,11 @@ function NotStocked({ pharmacyId, medicine, isOwner, onAdded }: { pharmacyId: st
   const submit = async (event: FormEvent) => {
     event.preventDefault()
     const p = parsePrice(price)
-    if (p === null) return
+    if (p === null || Number(quantity) < 1 || expiryProblem(expiresOn) !== null) return
     setBusy(true)
     setError(null)
     try {
-      await setStock(pharmacyId, medicine.id, Number(quantity), p)
+      await addStockBatch(pharmacyId, medicine.id, { quantity: Number(quantity), expiresOn, price: p })
       setBusy(false)
       onAdded()
     } catch (error) {
@@ -194,9 +218,15 @@ function NotStocked({ pharmacyId, medicine, isOwner, onAdded }: { pharmacyId: st
             value={quantity}
             onChange={(e) => setQuantity(e.target.value.replace(/\D/g, '').slice(0, 6))}
           />
+          <ExpiryField value={expiresOn} onChange={setExpiresOn} />
           <PriceField value={price} onChange={setPrice} official={medicine.official_price} />
           <div>
-            <Button type="submit" loading={busy} loadingLabel={t.pro.adding} disabled={quantity === '' || parsePrice(price) === null}>
+            <Button
+              type="submit"
+              loading={busy}
+              loadingLabel={t.pro.adding}
+              disabled={Number(quantity) < 1 || parsePrice(price) === null || expiryProblem(expiresOn) !== null}
+            >
               <PackagePlus size={18} aria-hidden="true" />
               {t.pro.stock.addToStock}
             </Button>
@@ -405,7 +435,7 @@ function Seller({ membership }: { membership: Membership }) {
     setScanning(false)
     setSold(null)
     setError(null)
-    setCurrent({ code: null, medicine: entry.medicine, quantity: entry.quantity })
+    setCurrent({ code: null, medicine: entry.medicine, quantity: entry.quantity, expired: entry.expired })
   }
 
   const refresh = async () => {

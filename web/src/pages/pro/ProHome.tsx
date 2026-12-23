@@ -39,6 +39,7 @@ import { useSubscription } from '../../pro/subscription'
 import { SubscriptionNotice } from '../../pro/SubscriptionPanel'
 import { SubscriptionView } from './SubscriptionPage'
 import { useMyPresence, usePresentCount, useStockAlerts } from '../../pro/summary'
+import { ExpiryCard } from '../../pro/ExpiryCard'
 import { StatsCard } from '../../pro/stats/StatsCard'
 
 function useDisplayName(): string {
@@ -393,6 +394,7 @@ function Dashboard({ membership, name, subscription }: { membership: Membership;
           </section>
 
           {owner && <StatsCard pharmacyId={membership.pharmacy_id} />}
+          <ExpiryCard pharmacyId={membership.pharmacy_id} />
 
           <nav aria-label={t.proHome.shortcuts} className="grid grid-cols-2 gap-2.5">
             <Link to="/pro/sell" className="flex flex-col gap-3 rounded-[22px] bg-navy p-4 text-white hover:bg-navy-deep focus-visible:outline-3 focus-visible:outline-teal">

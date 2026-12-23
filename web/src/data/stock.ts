@@ -141,7 +141,7 @@ export async function findSimilarMedicines(pharmacyId: string, name: string, for
  */
 export async function addMedicine(
   pharmacyId: string,
-  input: { name: string; dci: string; form: string; barcode: string; quantity: number; price: number },
+  input: { name: string; dci: string; form: string; barcode: string; quantity: number; price: number; expiresOn?: string; batchNo?: string },
 ): Promise<{ id: string; name: string }> {
   const { data, error } = await client().rpc('add_medicine', {
     p_pharmacy_id: pharmacyId,
@@ -151,6 +151,8 @@ export async function addMedicine(
     p_barcode: input.barcode,
     p_quantity: input.quantity,
     p_sale_price: input.price,
+    // The first batch (034): date required by the app for any new boxes.
+    ...(input.expiresOn ? { p_expires_on: input.expiresOn, p_batch_no: input.batchNo || null } : {}),
   })
   if (error) failServer('addMedicine', error)
   return data as { id: string; name: string }
@@ -200,8 +202,11 @@ export async function startStockImport(pharmacyId: string, mode: ImportMode, fil
   return data as string
 }
 
+/** A dated part of an imported line (034): `quantity` boxes expiring on `expires_on` (YYYY-MM-DD). The rest stays undated. */
+export type ImportDatedBatch = { quantity: number; expires_on: string; batch_no?: string }
+
 /** price (MRU): null = keep the price already set, else the official price (027). */
-export type ImportBatchRow = { barcode: string | null; quantity: number; price: number | null } & (
+export type ImportBatchRow = { barcode: string | null; quantity: number; price: number | null; batches?: ImportDatedBatch[] } & (
   | { medicine_id: string }
   | { name: string; dci: string | null; form: string | null }
 )
@@ -264,4 +269,66 @@ export async function sellMedicine(pharmacyId: string, medicineId: string, quant
 export async function linkBarcode(pharmacyId: string, medicineId: string, barcode: string): Promise<void> {
   const { error } = await client().rpc('link_barcode', { p_pharmacy_id: pharmacyId, p_medicine_id: medicineId, p_barcode: barcode })
   if (error) failServer('linkBarcode', error)
+}
+
+/*
+ * Expiry dates, by batch (034). The quantity of a medicine stays the total; what is not in a dated
+ * batch is "undated" (every medicine added before 034 is). Selling takes the batch that expires first.
+ * An expired batch is never sold and citizens do not see it as available.
+ */
+
+export type BatchState = 'expired' | 'soon' | 'ok'
+export type StockBatch = { id: number; quantity: number; expires_on: string; batch_no: string | null; state: BatchState }
+/** Per medicine, boxes in dated batches: expired, expiring within 3 months, all dated; the nearest date not yet passed. */
+export type ExpirySummary = { medicine_id: string; expired: number; soon: number; dated: number; next_expiry: string | null }
+export type ExpiringBatch = StockBatch & { medicine_id: string; name: string; form: string | null; state: 'expired' | 'soon' }
+
+/** The dated batches of one medicine, the one that expires first on top. */
+export async function getMedicineBatches(pharmacyId: string, medicineId: string): Promise<StockBatch[]> {
+  const { data, error } = await client().rpc('medicine_batches', { p_pharmacy_id: pharmacyId, p_medicine_id: medicineId })
+  if (error) failServer('getMedicineBatches', error)
+  return (data as StockBatch[] | null) ?? []
+}
+
+/** Medicines that have dated batches, by medicine id (the others are entirely undated). */
+export async function getStockExpirySummary(pharmacyId: string): Promise<Map<string, ExpirySummary>> {
+  const { data, error } = await client().rpc('stock_expiry_summary', { p_pharmacy_id: pharmacyId })
+  if (error) failServer('getStockExpirySummary', error)
+  return new Map(((data as ExpirySummary[] | null) ?? []).map((row) => [row.medicine_id, row]))
+}
+
+/** Expired batches and those expiring within `months` (1 to 12), by date. */
+export async function getExpiringBatches(pharmacyId: string, months = 3): Promise<ExpiringBatch[]> {
+  const { data, error } = await client().rpc('expiring_batches', { p_pharmacy_id: pharmacyId, p_months: months })
+  if (error) failServer('getExpiringBatches', error)
+  return (data as ExpiringBatch[] | null) ?? []
+}
+
+/**
+ * Owner: receives a batch (adds it to the stock list if needed). `expiresOn`: YYYY-MM-DD, required, not in the
+ * past. Errors: expiry_required, expiry_in_past, invalid_expiry, invalid_batch_no, invalid_quantity, invalid_price.
+ * Returns the new total quantity.
+ */
+export async function addStockBatch(
+  pharmacyId: string,
+  medicineId: string,
+  input: { quantity: number; expiresOn: string; batchNo?: string; price?: number },
+): Promise<number> {
+  const { data, error } = await client().rpc('add_stock_batch', {
+    p_pharmacy_id: pharmacyId,
+    p_medicine_id: medicineId,
+    p_quantity: input.quantity,
+    p_expires_on: input.expiresOn,
+    p_batch_no: input.batchNo || null,
+    p_sale_price: input.price ?? null,
+  })
+  if (error) failServer('addStockBatch', error)
+  return (data as { quantity: number }).quantity
+}
+
+/** Owner: throws a batch away (an expired one, usually). The boxes leave the stock. Returns the new total quantity. */
+export async function discardBatch(pharmacyId: string, batchId: number): Promise<number> {
+  const { data, error } = await client().rpc('discard_batch', { p_pharmacy_id: pharmacyId, p_batch_id: batchId })
+  if (error) failServer('discardBatch', error)
+  return data as number
 }

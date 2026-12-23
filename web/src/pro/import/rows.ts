@@ -1,9 +1,10 @@
 import { normalizeBarcode } from '../../sell/scan'
 import { cip7to13, isCipTitle, signatureOf, type Analysis } from './analyze'
+import { parseExpiry } from '../../lib/expiry'
 import { isGtin, latinDigits, normalize, parsePriceCell, parseQuantity, plainNumber } from './text'
 import type { Role, Table } from './types'
 
-export type RowWarning = 'barcodeIgnored' | 'negative'
+export type RowWarning = 'barcodeIgnored' | 'negative' | 'expiryIgnored'
 
 export type FileRow = {
   /** Line number in the file (1-based, as Excel shows it). */
@@ -17,9 +18,12 @@ export type FileRow = {
   quantity: number | null
   /** Sale price (MRU) from the file; null when there is no price column or the cell is not a price. */
   price: number | null
+  /** Expiry date (YYYY-MM-DD) from the file; null when there is no such column, or the cell is empty or unreadable. */
+  expiry: string | null
   /** What was in the file. */
   quantityText: string
   barcodeText: string
+  expiryText: string
   warnings: RowWarning[]
 }
 
@@ -57,6 +61,10 @@ export function toFileRows(table: Table, { headerRow, start, columns }: Analysis
     const quantity = parseQuantity(quantityText)
     if (quantity?.negative) warnings.push('negative')
 
+    const expiryText = get('expiry').trim()
+    const expiry = expiryText ? parseExpiry(expiryText) : null
+    if (expiryText && !expiry) warnings.push('expiryIgnored')
+
     const form = get('form')
     const dosage = get('dosage')
     rows.push({
@@ -67,8 +75,10 @@ export function toFileRows(table: Table, { headerRow, start, columns }: Analysis
       barcode,
       quantity: quantity?.value ?? null,
       price: parsePriceCell(get('price')),
+      expiry,
       quantityText,
       barcodeText,
+      expiryText,
       warnings,
     })
   })

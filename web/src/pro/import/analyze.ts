@@ -28,6 +28,8 @@ const HEADER: Record<Role, RegExp> = {
   price: words(
     "prix|prix (de )?vente|prix public|pv|ppv|pvp|pu|prix unitaire|tarif|price|sale price|selling price|unit price|retail price|(ال)?سعر|سعر (ال)?بيع|(ال)?ثمن|ثمن (ال)?بيع",
   ),
+  // Expiry date (034): optional; read per line, the boxes of a line go into a dated batch.
+  expiry: words('peremptions?|dates? (de )?peremption|dates? (d )?expiration|expiration|expiry|expiry date|expire|expires|exp|exp date|dlc|dluo|(ال)?صلاحيه|تاريخ (ال)?صلاحيه|تاريخ (ال)?انتهاء|(ال)?انتهاء'),
   name: words(
     'designations?|libelles?|produits?|articles?|medicaments?|noms?|specialites?|descriptions?|denomination|intitule|names?|medicines?|products?|items?|drugs?|brand|marque|(ال)?اسم|(ال)?ادويه|(ال)?دواء|(ال)?منتج|(ال)?صنف|(ال)?بيان|(ال)?تسميه',
   ),
@@ -58,7 +60,7 @@ function headerRoles(text: string): Set<Role> | 'other' {
   if (roles.has('dci') || roles.has('barcode')) roles.delete('name')
   if (PLAIN_CODE.test(h)) return new Set<Role>(['barcode'])
   // "Stock rayon", "Stock disponible" are quantities; "Stock min", "Valeur stock" are not.
-  if (OTHER.test(h) && !(roles.has('quantity') && /(^| )rayon( |$)/.test(h)) && !roles.has('barcode')) return 'other'
+  if (OTHER.test(h) && !(roles.has('quantity') && /(^| )rayon( |$)/.test(h)) && !roles.has('barcode') && !roles.has('expiry')) return 'other'
   return roles
 }
 
