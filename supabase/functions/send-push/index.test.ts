@@ -128,3 +128,13 @@ test('expiry_soon: grammar of the count, only-expired variant, link to the expir
   assert.equal(ar(5).url, '/pro/expiry')
   assert.equal(ar(5).channel, 'dawai_general')
 })
+
+test('viewer kinds: texts in each language and the page each one opens', () => {
+  assert.equal(buildMessage('viewer_request', 'ar', { pharmacy: 'P', name: 'N' }).url, '/pro/team')
+  assert.equal(buildMessage('viewer_invite', 'fr', { pharmacy: 'P' }).url, '/pro/links')
+  assert.equal(buildMessage('pharmacy_suspended', 'en', { pharmacy: 'P' }).url, '/pro')
+  const daily = buildMessage('viewer_daily', 'en', { pharmacies: 2, sales: 7, revenue: 1500 })
+  assert.equal(daily.url, '/pro')
+  assert.equal(daily.channel, 'dawai_general')
+  assert.match(daily.body, /7/)
+})

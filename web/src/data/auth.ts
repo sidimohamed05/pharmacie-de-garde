@@ -2,6 +2,7 @@ import type { Session } from '@supabase/supabase-js'
 import { client } from './client'
 import { DataError, type Unsubscribe } from './types'
 import { forgetPushToken } from './push'
+import type { AccountKind } from './viewer'
 
 /*
  * Pharmacist accounts (Supabase Auth: email + confirmation + password reset).
@@ -77,7 +78,13 @@ export async function signUp(input: {
   email: string
   password: string
   redirectTo: string
-  role: SignupRole
+  /**
+   * The kind of account, chosen on the first screen and never changed by the person (044):
+   * 'pharmacist' (owner or worker) or 'viewer' (group manager, no pharmacy of his own).
+   */
+  accountKind: AccountKind
+  /** Pharmacist only. */
+  role?: SignupRole
   pharmacy?: PharmacyDraft
   /** Code of the invitation link the person came from (worker). */
   joinCode?: string | null
@@ -90,10 +97,11 @@ export async function signUp(input: {
     options: {
       data: {
         full_name: input.fullName,
-        signup_role: input.role,
+        account_kind: input.accountKind,
+        ...(input.accountKind === 'pharmacist' && input.role ? { signup_role: input.role } : {}),
         ...(input.phone ? { phone: input.phone } : {}),
-        ...(input.role === 'owner' && input.pharmacy ? { pharmacy: input.pharmacy } : {}),
-        ...(input.role === 'worker' && input.joinCode ? { join_code: input.joinCode } : {}),
+        ...(input.accountKind === 'pharmacist' && input.role === 'owner' && input.pharmacy ? { pharmacy: input.pharmacy } : {}),
+        ...(input.accountKind === 'pharmacist' && input.role === 'worker' && input.joinCode ? { join_code: input.joinCode } : {}),
       },
       emailRedirectTo: input.redirectTo,
     },

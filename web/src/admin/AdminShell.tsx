@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { BookOpenCheck, CircleAlert, LayoutDashboard, Store, CreditCard, LoaderCircle, LogOut, PackageSearch, RefreshCw, ShieldAlert, ShieldCheck, ShieldX, Wallet } from 'lucide-react'
+import { BookOpenCheck, CircleAlert, LayoutDashboard, Store, Users, CreditCard, LoaderCircle, LogOut, PackageSearch, RefreshCw, ShieldAlert, ShieldCheck, ShieldX, Wallet } from 'lucide-react'
 import { Link, Outlet, useLocation, useNavigate } from 'react-router'
 import logoMark from '../assets/logo-mark.svg'
 import { Button } from '../components/Form'
@@ -17,6 +17,7 @@ const idle = 'font-medium text-on-navy-muted hover:bg-white/8 hover:text-white'
 const PAGES = [
   { to: '/admin', icon: LayoutDashboard, key: 'dashboard' },
   { to: '/admin/pharmacies', icon: Store, key: 'pharmacies' },
+  { to: '/admin/accounts', icon: Users, key: 'accounts' },
   { to: '/admin/registry', icon: BookOpenCheck, key: 'registry' },
   { to: '/admin/medicines', icon: PackageSearch, key: 'medicines' },
   { to: '/admin/subscriptions', icon: CreditCard, key: 'subscriptions' },
@@ -40,7 +41,7 @@ function PhoneTabs() {
           className={`flex h-11 flex-none items-center justify-center gap-2 rounded-control px-3 text-[13px] whitespace-nowrap focus-visible:outline-2 focus-visible:outline-lime ${pathname === to ? 'bg-lime font-bold text-navy' : 'bg-white/8 font-medium text-on-navy-muted'}`}
         >
           <Icon size={18} aria-hidden="true" className="shrink-0" />
-          <span>{key === 'dashboard' ? t.adminPh.dash : key === 'pharmacies' ? t.adminPh.title : t.admin[key].title}</span>
+          <span>{key === 'dashboard' ? t.adminPh.dash : key === 'pharmacies' ? t.adminPh.title : key === 'accounts' ? t.viewer.admin.nav : t.admin[key].title}</span>
         </Link>
       ))}
     </nav>
@@ -67,7 +68,7 @@ function Sidebar() {
         {PAGES.map(({ to, icon: Icon, key }) => (
           <Link key={to} to={to} aria-current={pathname === to ? 'page' : undefined} className={`${item} ${pathname === to ? 'bg-lime font-bold text-navy' : idle}`}>
             <Icon size={20} aria-hidden="true" />
-            {key === 'dashboard' ? t.adminPh.dash : key === 'pharmacies' ? t.adminPh.title : t.admin[key].title}
+            {key === 'dashboard' ? t.adminPh.dash : key === 'pharmacies' ? t.adminPh.title : key === 'accounts' ? t.viewer.admin.nav : t.admin[key].title}
           </Link>
         ))}
       </nav>

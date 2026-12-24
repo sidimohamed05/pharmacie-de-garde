@@ -41,6 +41,8 @@ export * from './offline'
 // Pharmacist side.
 export * from './auth'
 export * from './pharmacy'
+// Viewer (مراقب) accounts and their links to pharmacies (044).
+export * from './viewer'
 export * from './stock'
 export * from './adminMedicines'
 export * from './presence'

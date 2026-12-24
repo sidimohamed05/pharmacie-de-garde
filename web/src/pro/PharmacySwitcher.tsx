@@ -32,7 +32,7 @@ export function PharmacySwitcher({ dark = false, className = '' }: { dark?: bool
           value={membership.pharmacy_id}
           onChange={(e) => {
             setActive(e.target.value)
-            void navigate('/pro')
+            if (membership.role !== 'viewer') void navigate('/pro')
           }}
           className={`h-11 w-full appearance-none rounded-control border bg-white ps-3 pe-9 text-sm font-bold text-navy opacity-100 ${dark ? 'border-white' : 'border-navy/40'}`}
           style={{ colorScheme: 'light', color: '#0b2e59', backgroundColor: '#ffffff' }}
@@ -45,7 +45,7 @@ export function PharmacySwitcher({ dark = false, className = '' }: { dark?: bool
         </select>
         <ChevronDown size={18} aria-hidden="true" className="pointer-events-none absolute end-3 top-1/2 -translate-y-1/2 text-navy" />
       </div>
-      <Link to="/pro/overview" className={`inline-flex items-center gap-2 text-sm font-semibold ${dark ? 'text-lime' : 'text-teal-dark'}`}>
+      <Link to={membership.role === 'viewer' ? '/pro' : '/pro/overview'} className={`inline-flex items-center gap-2 text-sm font-semibold ${dark ? 'text-lime' : 'text-teal-dark'}`}>
         <LayoutGrid size={16} aria-hidden="true" />
         {t.multi.overview}
       </Link>

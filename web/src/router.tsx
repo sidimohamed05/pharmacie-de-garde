@@ -83,7 +83,9 @@ export const router = createBrowserRouter([
             // Pharmacist shell (v2.6): membership, navigation, request alerts.
             lazy: lazyNamed(() => import('./pro/ProShell'), 'ProShell'),
             children: [
-              { path: '/pro', lazy: lazyNamed(() => import('./pages/pro/ProHome'), 'ProHome') },
+              { path: '/pro', lazy: lazyNamed(() => import('./pages/pro/HomeRoute'), 'HomeRoute') },
+              { path: '/pro/links', lazy: lazyNamed(() => import('./pages/pro/ViewerPages'), 'ViewerLinksPage') },
+              { path: '/pro/pharmacy', lazy: lazyNamed(() => import('./pages/pro/ViewerPages'), 'ViewerPharmacyPage') },
               { path: '/pro/requests', lazy: lazyNamed(() => import('./pages/pro/ProSections'), 'RequestsPage') },
               { path: '/pro/stock', lazy: lazyNamed(() => import('./pages/pro/ProSections'), 'StockPage') },
               { path: '/pro/stock/import', lazy: lazyDefault(() => import('./pages/pro/ImportPage')) },
@@ -113,6 +115,7 @@ export const router = createBrowserRouter([
         children: [
           { path: '/admin', lazy: lazyDefault(() => import('./pages/admin/DashboardPage')) },
           { path: '/admin/pharmacies', lazy: lazyDefault(() => import('./pages/admin/PharmaciesPage')) },
+          { path: '/admin/accounts', lazy: lazyDefault(() => import('./pages/admin/AccountsPage')) },
           { path: '/admin/accounts/:id', lazy: lazyDefault(() => import('./pages/admin/AccountPage')) },
           { path: '/admin/registry', lazy: lazyDefault(() => import('./pages/admin/RegistryPage')) },
           { path: '/admin/medicines', lazy: lazyDefault(() => import('./pages/admin/MedicinesPage')) },

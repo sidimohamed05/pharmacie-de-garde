@@ -1,6 +1,8 @@
 import { Building2, CircleCheck, CircleX, Download, Lock, LoaderCircle, Plus, Trophy } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router'
+import { useAccountKind } from '../../auth/useAccountKind'
+import { useMyViewerLinks } from '../../pro/viewerLinks'
 import { Alert, Button } from '../../components/Form'
 import { DateText, Num, Price } from '../../components/Numbers'
 import { Template } from '../../components/Template'
@@ -45,9 +47,28 @@ export default function OverviewPage() {
   const [metric, setMetric] = useState<Metric>('revenue')
   const q = useLiveQuery(`group-${period.from}-${period.to}`, () => getGroupSummary(period.from, period.to), undefined, 60_000)
   const owner = membership?.role === 'owner'
+  const viewer = useAccountKind().kind === 'viewer'
+  const invites = useMyViewerLinks().links.filter((l) => l.direction === 'incoming').length
 
   return (
-    <ProPage title={tg.title} subtitle={tg.lead} icon={Building2}>
+    <ProPage title={viewer ? t.viewer.summaryTitle : tg.title} subtitle={tg.lead} icon={Building2} back={viewer ? null : '/pro'}>
+      {viewer && invites > 0 && (
+        <Alert kind="info">
+          {t.viewer.invitesBanner.replace('{n}', String(invites))}{' '}
+          <Link to="/pro/links" className="font-semibold underline">
+            {t.viewer.openLinks}
+          </Link>
+        </Alert>
+      )}
+      {viewer && q.state === 'ok' && q.data.length === 0 && (
+        <section className="flex flex-col items-start gap-3 rounded-card bg-white p-5">
+          <h2 className="text-base font-bold">{t.viewer.empty.title}</h2>
+          <p className="text-sm text-slate">{t.viewer.empty.text}</p>
+          <Link to="/pro/links" className="inline-flex h-11 items-center rounded-control bg-navy px-4 font-semibold text-white">
+            {t.viewer.empty.cta}
+          </Link>
+        </section>
+      )}
       <PeriodPicker period={period} onChange={setPeriod} />
       {loading || q.state === 'loading' ? (
         <p role="status" className="inline-flex items-center gap-2 text-slate">
@@ -62,8 +83,9 @@ export default function OverviewPage() {
           </button>
         </Alert>
       ) : (
-        <Dashboard rows={q.data} period={period} metric={metric} setMetric={setMetric} />
+        <Dashboard rows={q.data} period={period} metric={metric} setMetric={setMetric} viewer={viewer} />
       )}
+      {!viewer && (
       <div className="flex flex-wrap gap-2">
         {owner && (
           <Link to="/pro/create?new=1" className="inline-flex h-11 items-center gap-2 rounded-control border border-edge bg-white px-4 font-medium">
@@ -75,11 +97,12 @@ export default function OverviewPage() {
           {t.pro.joinTitle}
         </Link>
       </div>
+      )}
     </ProPage>
   )
 }
 
-function Dashboard({ rows, period, metric, setMetric }: { rows: GroupRow[]; period: Period; metric: Metric; setMetric: (m: Metric) => void }) {
+function Dashboard({ rows, period, metric, setMetric, viewer }: { rows: GroupRow[]; period: Period; metric: Metric; setMetric: (m: Metric) => void; viewer: boolean }) {
   const { t, dir } = useI18n()
   const tg = t.group
   const navigate = useNavigate()
@@ -101,7 +124,7 @@ function Dashboard({ rows, period, metric, setMetric }: { rows: GroupRow[]; peri
       {withMoney.length > 0 && (
         <section aria-label={tg.total} className="flex flex-col gap-3 rounded-[22px] bg-navy p-5 text-white">
           <h2 className="text-sm font-bold text-lime">{tg.total}</h2>
-          <dl className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+          <dl className={`grid grid-cols-2 gap-4 ${viewer ? 'lg:grid-cols-3' : 'lg:grid-cols-4'}`}>
             <div>
               <dt className="text-xs text-on-navy-muted">{tg.revenue}</dt>
               <dd className="font-display text-[22px] font-extrabold">
@@ -120,12 +143,14 @@ function Dashboard({ rows, period, metric, setMetric }: { rows: GroupRow[]; peri
                 <Num value={sum(open, 'sales')} />
               </dd>
             </div>
-            <div>
-              <dt className="text-xs text-on-navy-muted">{tg.reservations}</dt>
-              <dd className="font-display text-[22px] font-extrabold">
-                <Num value={sum(open, 'reservations')} />
-              </dd>
-            </div>
+            {!viewer && (
+              <div>
+                <dt className="text-xs text-on-navy-muted">{tg.reservations}</dt>
+                <dd className="font-display text-[22px] font-extrabold">
+                  <Num value={sum(open, 'reservations')} />
+                </dd>
+              </div>
+            )}
           </dl>
           {(partialMoney || lockedCount > 0) && (
             <p className="text-xs text-on-navy-muted">
@@ -196,9 +221,11 @@ function Dashboard({ rows, period, metric, setMetric }: { rows: GroupRow[]; peri
                   <Figure label={tg.sales}>
                     <Num value={r.sales ?? 0} />
                   </Figure>
-                  <Figure label={tg.reservations}>
-                    <Num value={r.reservations ?? 0} />
-                  </Figure>
+                  {!viewer && (
+                    <Figure label={tg.reservations}>
+                      <Num value={r.reservations ?? 0} />
+                    </Figure>
+                  )}
                   <Figure label={tg.lowStock}>
                     <Num value={(r.low_stock ?? 0) + (r.out_stock ?? 0)} />
                   </Figure>
@@ -240,12 +267,12 @@ function Dashboard({ rows, period, metric, setMetric }: { rows: GroupRow[]; peri
                     {tg.openLog}
                   </button>
                 )}
-                {!r.has_access && r.role === 'owner' && (
+                {!viewer && !r.has_access && r.role === 'owner' && (
                   <button type="button" className="inline-flex h-11 items-center justify-center rounded-control bg-navy px-4 font-medium text-white" onClick={() => go(r, '/pro/subscription')}>
                     {tg.renew}
                   </button>
                 )}
-                <button type="button" className="inline-flex h-11 items-center justify-center rounded-control border border-edge bg-white px-4 font-medium" onClick={() => go(r, '/pro')}>
+                <button type="button" className="inline-flex h-11 items-center justify-center rounded-control border border-edge bg-white px-4 font-medium" onClick={() => go(r, viewer ? '/pro/pharmacy' : '/pro')}>
                   {t.multi.openIt}
                 </button>
               </div>

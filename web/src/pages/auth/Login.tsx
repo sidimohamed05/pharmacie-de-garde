@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { Link, Navigate, useLocation, useNavigate } from 'react-router'
+import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router'
 import { useAuth } from '../../auth/context'
 import { authErrorMessage } from '../../auth/errors'
 import { Alert, Form, PasswordField, TextField } from '../../components/Form'
@@ -15,6 +15,7 @@ export function Login() {
   const { session, loading: authLoading } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
+  const asViewer = useSearchParams()[0].get('as') === 'viewer'
   const from = (location.state as { from?: string } | null)?.from ?? '/pro'
 
   const [email, setEmail] = useState((location.state as { email?: string } | null)?.email ?? '')
@@ -40,12 +41,13 @@ export function Login() {
 
   return (
     <AuthCard
-      title={t.proAuth.loginHero}
-      accent={t.proAuth.loginAccent}
+      title={asViewer ? t.viewer.auth.signupTitle : t.proAuth.loginHero}
+      accent={asViewer ? undefined : t.proAuth.loginAccent}
+      space={asViewer ? t.viewer.auth.space : undefined}
       footer={
         <p>
-          {t.proAuth.newPharmacy}{' '}
-          <Link to="/signup" state={{ from }} className={linkClass}>
+          {asViewer ? t.viewer.auth.kindViewer : t.proAuth.newPharmacy}{' '}
+          <Link to={asViewer ? '/signup?as=viewer' : '/signup'} state={{ from }} className={linkClass}>
             {t.auth.createAccount}
           </Link>
         </p>

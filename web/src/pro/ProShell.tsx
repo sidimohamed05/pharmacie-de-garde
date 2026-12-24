@@ -28,7 +28,10 @@ import { signOut } from '../data'
 import { useI18n } from '../i18n/context'
 import { setMode } from '../lib/mode'
 import { PushPrompt } from '../components/PushPrompt'
+import { useAccountKind } from '../auth/useAccountKind'
 import { useIsAdmin } from './adminFlag'
+import { ViewerShell } from './ViewerShell'
+import { usePharmacyViewerLinks } from './viewerLinks'
 import { useNewFaceDevices } from './faceDevice'
 import { AccessGate } from './AccessGate'
 import { PharmacySwitcher } from './PharmacySwitcher'
@@ -66,6 +69,8 @@ function Sidebar({ membership }: { membership: Membership }) {
   const { pendingCount } = useRequests()
   const current = currentKey(pathname)
   const viewer = membership.role === 'viewer'
+  const vlinks = usePharmacyViewerLinks(membership.pharmacy_id, membership.role === 'owner').links
+  const viewerRequests = vlinks.filter((l) => l.direction === 'incoming').length
   const items = NAV.filter((n) => (!n.ownerOnly || membership.role === 'owner' || viewer) && !(viewer && n.hideForViewer))
   const admin = useIsAdmin()
 
@@ -98,6 +103,11 @@ function Sidebar({ membership }: { membership: Membership }) {
             >
               <Icon size={20} strokeWidth={2} aria-hidden="true" />
               <span className="flex-1">{t.proNav[key]}</span>
+              {key === 'team' && viewerRequests > 0 && (
+                <span className={`min-w-6 rounded-full px-1.5 text-center text-xs leading-6 font-extrabold ${active ? 'bg-navy text-lime' : 'bg-lime text-navy'}`}>
+                  <Num value={viewerRequests} />
+                </span>
+              )}
               {key === 'requests' && pendingCount > 0 && (
                 <span className={`min-w-6 rounded-full px-1.5 text-center text-xs leading-6 font-extrabold ${active ? 'bg-navy text-lime' : 'bg-lime text-navy'}`}>
                   <Num value={pendingCount} />
@@ -333,7 +343,7 @@ function ActiveShell({ membership, children }: { membership: Membership; childre
  * Every /pro page: v2 look (`pro-v2` maps the older panels onto the v2 colors and shapes),
  * the membership (loaded once), and for an active member the navigation + request alerts.
  */
-export function ProShell() {
+function PharmacistShell() {
   const state = useMembershipState()
   const active = state.membership?.status === 'active' ? state.membership : null
   // An active member who is on the pharmacist side: the app reopens here (LaunchRedirect).
@@ -354,4 +364,11 @@ export function ProShell() {
       </div>
     </MembershipContext.Provider>
   )
+}
+
+/** Every /pro page: a viewer account has its own interface (044); a pharmacist keeps the one above. */
+export function ProShell() {
+  const { kind, loading } = useAccountKind()
+  if (loading || kind === null) return <div className="min-h-dvh bg-mist" aria-busy="true" />
+  return kind === 'viewer' ? <ViewerShell /> : <PharmacistShell />
 }

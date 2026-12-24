@@ -35,7 +35,7 @@ function HeaderLanguages() {
  * a big title, the form in a white card floating over it, links under the card.
  * `title` is the page's h1; `accent` adds a lime second line.
  */
-export function AuthCard({ title, accent, children, footer }: { title: string; accent?: string; children: ReactNode; footer?: ReactNode }) {
+export function AuthCard({ title, accent, children, footer, space }: { title: string; accent?: string; children: ReactNode; footer?: ReactNode; space?: string }) {
   const { t, dir } = useI18n()
   const Back = dir === 'rtl' ? ChevronRight : ChevronLeft
   return (
@@ -57,7 +57,7 @@ export function AuthCard({ title, accent, children, footer }: { title: string; a
           <div className="relative mt-7 flex size-17 items-center justify-center rounded-[22px] bg-white">
             <img src={logoMark} alt={t.appName} className="h-13.5 w-12" />
           </div>
-          <p className="relative mt-4 inline-flex rounded-full bg-lime px-3 py-1 text-xs font-bold text-navy">{t.proAuth.space}</p>
+          <p className="relative mt-4 inline-flex rounded-full bg-lime px-3 py-1 text-xs font-bold text-navy">{space ?? t.proAuth.space}</p>
           <h1 className="relative mt-3 font-display text-[28px] leading-tight font-extrabold">
             {title}
             {accent && (

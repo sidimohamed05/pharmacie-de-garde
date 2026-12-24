@@ -2,6 +2,7 @@
 // a kind and its values (032); everything the person reads is written here.
 
 export type Kind = 'reservation_new' | 'reservation_accepted' | 'reservation_rejected' | 'subscription_ending' | 'expiry_soon'
+  | 'viewer_request' | 'viewer_invite' | 'pharmacy_suspended' | 'viewer_daily'
 export type Lang = 'ar' | 'fr' | 'en'
 export type Args = Record<string, unknown>
 export type Message = { title: string; body: string; url: string; channel: 'dawai_bookings' | 'dawai_general' }
@@ -13,6 +14,10 @@ const TEXTS: Record<Lang, Record<Kind, { title: string; body: string }>> = {
     reservation_rejected: { title: 'تعذّر حجزك', body: '{pharmacy}: {reason}' },
     subscription_ending: { title: 'ينتهي اشتراكك بعد 3 أيام', body: 'جدّد اشتراك {pharmacy} حتى يبقى مخزونك ظاهراً للمواطنين.' },
     expiry_soon: { title: '{count} أدوية تنتهي صلاحيتها خلال 3 أشهر', body: '{pharmacy}: افتح «قاربت الانتهاء» لترى الدفعات وتبيع الأقرب انتهاءً أولاً.' },
+    viewer_request: { title: 'طلب مراقبة جديد', body: '{name} يطلب متابعة {pharmacy}. اقبل أو ارفض من صفحة الفريق.' },
+    viewer_invite: { title: 'دعوة لمتابعة صيدلية', body: '{pharmacy} تدعوك لمتابعتها. افتح صيدلياتي المرتبطة لتردّ.' },
+    pharmacy_suspended: { title: 'صيدلية موقوفة', body: 'تم تعليق {pharmacy}. لا تظهر أرقامها حتى يُعاد تفعيلها.' },
+    viewer_daily: { title: 'ملخص اليوم', body: '{sales} عملية بيع في {pharmacies} صيدلية — {revenue} أوقية.' },
   },
   fr: {
     reservation_new: { title: 'Nouvelle réservation', body: '{medicine} × {quantity} — code {code}' },
@@ -20,6 +25,10 @@ const TEXTS: Record<Lang, Record<Kind, { title: string; body: string }>> = {
     reservation_rejected: { title: 'Réservation refusée', body: '{pharmacy} : {reason}' },
     subscription_ending: { title: 'Votre abonnement finit dans 3 jours', body: 'Renouvelez l’abonnement de {pharmacy} pour que votre stock reste visible.' },
     expiry_soon: { title: '{count} médicaments expirent dans 3 mois', body: '{pharmacy} : ouvrez « Bientôt périmés » pour voir les lots et vendre d’abord les plus proches.' },
+    viewer_request: { title: "Demande d'observateur", body: '{name} demande à suivre {pharmacy}. Acceptez ou refusez depuis la page Équipe.' },
+    viewer_invite: { title: 'Invitation à suivre une pharmacie', body: '{pharmacy} vous invite à la suivre. Ouvrez « Mes pharmacies liées » pour répondre.' },
+    pharmacy_suspended: { title: 'Pharmacie suspendue', body: '{pharmacy} est suspendue. Ses chiffres sont masqués jusqu’à la réactivation.' },
+    viewer_daily: { title: 'Résumé du jour', body: '{sales} ventes dans {pharmacies} pharmacie(s) — {revenue} MRU.' },
   },
   en: {
     reservation_new: { title: 'New reservation', body: '{medicine} × {quantity} — code {code}' },
@@ -27,6 +36,10 @@ const TEXTS: Record<Lang, Record<Kind, { title: string; body: string }>> = {
     reservation_rejected: { title: 'Reservation refused', body: '{pharmacy}: {reason}' },
     subscription_ending: { title: 'Your subscription ends in 3 days', body: 'Renew the subscription of {pharmacy} so your stock stays visible.' },
     expiry_soon: { title: '{count} medicines expire within 3 months', body: '{pharmacy}: open “Expiring soon” to see the batches and sell the nearest first.' },
+    viewer_request: { title: 'New viewer request', body: '{name} asks to follow {pharmacy}. Accept or refuse from the Team page.' },
+    viewer_invite: { title: 'Invitation to follow a pharmacy', body: '{pharmacy} invites you to follow it. Open “My linked pharmacies” to answer.' },
+    pharmacy_suspended: { title: 'Pharmacy suspended', body: '{pharmacy} is suspended. Its figures are hidden until it is reactivated.' },
+    viewer_daily: { title: "Today's summary", body: '{sales} sales across {pharmacies} pharmacies — {revenue} MRU.' },
   },
 }
 
@@ -47,6 +60,9 @@ function urlOf(kind: Kind, args: Args): string {
   if (kind === 'reservation_new') return '/pro/requests'
   if (kind === 'subscription_ending') return '/pro/subscription'
   if (kind === 'expiry_soon') return '/pro/expiry'
+  if (kind === 'viewer_request') return '/pro/team'
+  if (kind === 'viewer_invite') return '/pro/links'
+  if (kind === 'pharmacy_suspended' || kind === 'viewer_daily') return '/pro'
   return id ? `/r/${id}` : '/r'
 }
 

@@ -1,13 +1,13 @@
-import { CircleAlert, KeyRound, LogIn, Store, UserRound } from 'lucide-react'
+import { CircleAlert, Eye, KeyRound, LogIn, Store, UserRound } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
-import { Link, Navigate, useLocation, useNavigate } from 'react-router'
+import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router'
 import { redirectUrl, useAuth } from '../../auth/context'
 import { MIN_PASSWORD_LENGTH, authErrorMessage } from '../../auth/errors'
 import { Alert, Form, PasswordField, PhoneField, SelectField, TextField } from '../../components/Form'
 import { Ltr } from '../../components/Numbers'
 import { Plural, Template } from '../../components/Template'
 import { Button } from '../../components/ui/Button'
-import { signUp, type SignupRole } from '../../data'
+import { signUp, type AccountKind, type SignupRole } from '../../data'
 import { useI18n } from '../../i18n/context'
 import { toE164 } from '../../lib/phone'
 import { QUARTIERS } from '../../lib/quartiers'
@@ -35,6 +35,10 @@ export function Signup() {
   const navigate = useNavigate()
   const from = (useLocation().state as { from?: string } | null)?.from
   const joinCode = invitationCode(from)
+  const [params] = useSearchParams()
+  // The account kind is chosen here and never changes (044). An invitation link is always a pharmacist's.
+  const [kind, setKind] = useState<AccountKind>(params.get('as') === 'viewer' && !joinCode ? 'viewer' : 'pharmacist')
+  const viewer = kind === 'viewer'
 
   const [role, setRole] = useState<SignupRole>(from?.startsWith('/pro/join') ? 'worker' : 'owner')
   const [pharmacyName, setPharmacyName] = useState('')
@@ -63,10 +67,9 @@ export function Signup() {
         email: cleanEmail,
         password,
         redirectTo: redirectUrl('/pro'),
-        role,
-        pharmacy: { name: pharmacyName.trim(), quartier, phone },
-        joinCode,
-        phone: toE164(role === 'owner' && samePhone ? phone : myPhone),
+        accountKind: kind,
+        ...(viewer ? {} : { role, pharmacy: { name: pharmacyName.trim(), quartier, phone }, joinCode }),
+        phone: toE164(!viewer && role === 'owner' && samePhone ? phone : myPhone),
       })
       if (alreadyRegistered) {
         setTaken(cleanEmail)
@@ -84,7 +87,8 @@ export function Signup() {
 
   return (
     <AuthCard
-      title={t.auth.signupTitle}
+      title={viewer ? t.viewer.auth.signupTitle : t.auth.signupTitle}
+      space={viewer ? t.viewer.auth.space : undefined}
       footer={
         <p>
           {t.auth.haveAccount}{' '}
@@ -114,6 +118,32 @@ export function Signup() {
             </div>
           </div>
         )}
+        {!joinCode && (
+          <fieldset className="flex flex-col gap-2">
+            <legend className="mb-2 text-sm font-medium">{t.viewer.auth.kindQuestion}</legend>
+            <div className="grid grid-cols-2 gap-2">
+              {(
+                [
+                  ['pharmacist', Store, t.viewer.start.pharmacist],
+                  ['viewer', Eye, t.viewer.start.viewer],
+                ] as const
+              ).map(([value, Icon, label]) => (
+                <label
+                  key={value}
+                  className={`flex min-h-12 cursor-pointer items-center gap-2 rounded-control border px-3 py-2 text-sm font-semibold has-focus-visible:outline-2 has-focus-visible:outline-teal ${
+                    kind === value ? 'border-navy bg-navy text-white' : 'border-edge bg-white text-navy'
+                  }`}
+                >
+                  <input type="radio" name="kind" value={value} checked={kind === value} onChange={() => setKind(value)} className="sr-only" />
+                  <Icon size={18} aria-hidden="true" className="shrink-0" />
+                  {label}
+                </label>
+              ))}
+            </div>
+            <p className="text-xs text-slate">{viewer ? t.viewer.auth.viewerNote : t.viewer.auth.kindLocked}</p>
+          </fieldset>
+        )}
+        {!viewer && (
         <fieldset className="flex flex-col gap-2">
           <legend className="mb-2 text-sm font-medium">{t.auth.roleQuestion}</legend>
           <div className="grid grid-cols-2 gap-2">
@@ -136,7 +166,8 @@ export function Signup() {
             ))}
           </div>
         </fieldset>
-        {role === 'owner' && (
+        )}
+        {!viewer && role === 'owner' && (
           <>
             <TextField label={t.auth.pharmacyName} required minLength={2} maxLength={120} value={pharmacyName} onChange={(e) => setPharmacyName(e.target.value)} />
             <SelectField
@@ -157,20 +188,20 @@ export function Signup() {
           </>
         )}
         <TextField
-          label={role === 'owner' ? t.auth.ownerName : t.auth.yourName}
+          label={!viewer && role === 'owner' ? t.auth.ownerName : t.auth.yourName}
           autoComplete="name"
           required
           minLength={2}
           value={fullName}
           onChange={(e) => setFullName(e.target.value)}
         />
-        {role === 'owner' && (
+        {!viewer && role === 'owner' && (
           <label className="inline-flex items-center gap-2 text-sm">
             <input type="checkbox" checked={samePhone} onChange={(e) => setSamePhone(e.target.checked)} className="size-4 accent-navy" />
             {t.auth.samePhone}
           </label>
         )}
-        {(role === 'worker' || !samePhone) && (
+        {(viewer || role === 'worker' || !samePhone) && (
           <PhoneField label={t.auth.yourPhone} required hint={t.auth.yourPhoneHint} value={myPhone} onChange={setMyPhone} />
         )}
         <TextField label={t.auth.email} type="email" dir="ltr" autoComplete="email" placeholder="name@example.com" required value={email} onChange={(e) => {

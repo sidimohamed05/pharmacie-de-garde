@@ -1,5 +1,6 @@
 import { client, fail, failServer, subscribeTable } from './client'
 import { DataError, type Unsubscribe } from './types'
+import { getMyViewerLinks } from './viewer'
 
 /*
  * Pharmacist side: membership, the pharmacy itself, the team.
@@ -8,7 +9,7 @@ import { DataError, type Unsubscribe } from './types'
 
 export type Membership = {
   pharmacy_id: string
-  /** viewer = « مراقب »: sees everything in the pharmacy, changes nothing (037). */
+  /** viewer = a linked viewer account (044, not a team member): sees everything, changes nothing. */
   role: 'owner' | 'worker' | 'viewer'
   status: 'pending' | 'active'
   pharmacy: {
@@ -26,17 +27,31 @@ export type Membership = {
   }
 }
 
+const PHARMACY_COLUMNS = 'id, name, quartier, address, phone, whatsapp, lat, lng, maps_url, checkin_radius_m, demo_mode'
+
 /**
  * Every pharmacy of the account (037: one account, several pharmacies, a role in each), owner first.
- * Pending join requests are included (status 'pending').
+ * Pending join requests are included (status 'pending'). A viewer account (044) has no team row: its
+ * pharmacies are its active links, given the role « viewer ».
  */
 export async function getMyMemberships(userId: string): Promise<Membership[]> {
-  const { data, error } = await client()
-    .from('pharmacy_members')
-    .select('pharmacy_id, role, status, pharmacy:pharmacies(id, name, quartier, address, phone, whatsapp, lat, lng, maps_url, checkin_radius_m, demo_mode)')
-    .eq('user_id', userId)
-  if (error) fail('getMyMemberships', error)
-  const rows = (data as unknown as Membership[] | null) ?? []
+  const [team, links] = await Promise.all([
+    client()
+      .from('pharmacy_members')
+      .select(`pharmacy_id, role, status, pharmacy:pharmacies(${PHARMACY_COLUMNS})`)
+      .eq('user_id', userId),
+    getMyViewerLinks().catch(() => []), // logged by the data layer; a failure must not hide the team
+  ])
+  if (team.error) fail('getMyMemberships', team.error)
+  const rows = (team.data as unknown as Membership[] | null) ?? []
+  const linked = links.filter((l) => l.status === 'active').map((l) => l.pharmacy_id)
+  if (linked.length > 0) {
+    const { data, error } = await client().from('pharmacies').select(PHARMACY_COLUMNS).in('id', linked)
+    if (error) fail('getMyMemberships', error)
+    for (const pharmacy of (data as unknown as Membership['pharmacy'][] | null) ?? []) {
+      rows.push({ pharmacy_id: pharmacy.id, role: 'viewer', status: 'active', pharmacy })
+    }
+  }
   const rank = (m: Membership) => (m.status === 'active' ? 0 : 1) * 10 + (m.role === 'owner' ? 0 : m.role === 'worker' ? 1 : 2)
   return rows.filter((m) => m.pharmacy).sort((a, b) => rank(a) - rank(b) || a.pharmacy.name.localeCompare(b.pharmacy.name))
 }
@@ -174,7 +189,7 @@ export async function resolveMapsLink(url: string): Promise<{ lat: number; lng: 
 
 export type Member = {
   user_id: string
-  role: 'owner' | 'worker' | 'viewer'
+  role: 'owner' | 'worker'
   status: 'pending' | 'active'
   created_at: string
   profile: { full_name: string | null; email: string | null } | null
@@ -195,19 +210,10 @@ export function subscribeMembers(pharmacyId: string, onChange: () => void): Unsu
   return subscribeTable(`members-${pharmacyId}`, 'pharmacy_members', `pharmacy_id=eq.${pharmacyId}`, onChange)
 }
 
-/** Owner: accepts a request. The role is the one of the invitation, unless the owner chooses another. */
-export async function approveMember(pharmacyId: string, userId: string, role: TeamRole | null = null): Promise<void> {
-  const { error } = await client().rpc('approve_member', { p_pharmacy_id: pharmacyId, p_user_id: userId, p_role: role })
+/** Owner: accepts a request (the team is owner and workers only: the person becomes a worker). */
+export async function approveMember(pharmacyId: string, userId: string): Promise<void> {
+  const { error } = await client().rpc('approve_member', { p_pharmacy_id: pharmacyId, p_user_id: userId })
   if (error) failServer('approveMember', error)
-}
-
-/** Roles the owner can give (never « owner »). */
-export type TeamRole = 'worker' | 'viewer'
-
-/** Owner: switches a member between worker and viewer. Errors: not_owner, member_not_found, invalid_role. */
-export async function setMemberRole(pharmacyId: string, userId: string, role: TeamRole): Promise<void> {
-  const { error } = await client().rpc('set_member_role', { p_pharmacy_id: pharmacyId, p_user_id: userId, p_role: role })
-  if (error) failServer('setMemberRole', error)
 }
 
 export async function rejectMember(pharmacyId: string, userId: string): Promise<void> {
@@ -252,9 +258,9 @@ export async function getFormerMembers(pharmacyId: string): Promise<FormerMember
   return (data as FormerMember[] | null) ?? []
 }
 
-/** Owner: adds an existing account by its exact email. Returns their name. */
-export async function addWorkerByEmail(pharmacyId: string, email: string, role: TeamRole = 'worker'): Promise<{ full_name: string | null }> {
-  const { data, error } = await client().rpc('add_worker_by_email', { p_pharmacy_id: pharmacyId, p_email: email, p_role: role })
+/** Owner: adds an existing pharmacist account by its exact email (a viewer account is refused: viewer_account). */
+export async function addWorkerByEmail(pharmacyId: string, email: string): Promise<{ full_name: string | null }> {
+  const { data, error } = await client().rpc('add_worker_by_email', { p_pharmacy_id: pharmacyId, p_email: email })
   if (error) failServer('addWorkerByEmail', error)
   return (data as { full_name: string | null }) ?? { full_name: null }
 }
@@ -288,8 +294,8 @@ export async function getTeamPhones(pharmacyId: string): Promise<Map<string, Tea
  * Owner: records that this number was invited (the app itself opens WhatsApp; nothing is sent by the
  * server, nobody is added). Refusals: not_owner, invalid_phone, daily_limit_reached.
  */
-export async function inviteByPhone(pharmacyId: string, phone: string, role: TeamRole = 'worker'): Promise<{ phone: string; name: string; join_code: string }> {
-  const { data, error } = await client().rpc('invite_by_phone', { p_pharmacy_id: pharmacyId, p_phone: phone, p_role: role })
+export async function inviteByPhone(pharmacyId: string, phone: string): Promise<{ phone: string; name: string; join_code: string }> {
+  const { data, error } = await client().rpc('invite_by_phone', { p_pharmacy_id: pharmacyId, p_phone: phone })
   if (error) failServer('inviteByPhone', error)
   return data as { phone: string; name: string; join_code: string }
 }

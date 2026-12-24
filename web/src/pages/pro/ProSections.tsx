@@ -1,3 +1,6 @@
+import { useAccountKind } from '../../auth/useAccountKind'
+import { ViewerLinksPanel } from '../../pro/ViewerLinksPanel'
+import { ViewerSettingsPage } from './ViewerPages'
 import { useEffect, useState, type ReactNode } from 'react'
 import { CalendarCheck, CreditCard, ChevronLeft, ChevronRight, ClipboardList, LogOut, Package, House, ScanFace, Settings, ShieldCheck, Users } from 'lucide-react'
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router'
@@ -90,6 +93,7 @@ export function TeamPage() {
           <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] lg:items-start">
             {m.role === 'owner' && <JoinCode membership={m} />}
             <MembersPanel pharmacyId={m.pharmacy_id} pharmacyName={m.pharmacy.name} readOnly={m.role !== 'owner'} />
+            {m.role === 'owner' && <ViewerLinksPanel pharmacyId={m.pharmacy_id} />}
           </div>
         </ProPage>
       )}
@@ -110,7 +114,7 @@ export function AttendancePage() {
   )
 }
 
-function AccountSection() {
+export function AccountSection() {
   const { t, dir } = useI18n()
   const navigate = useNavigate()
   const { membership } = useMembership()
@@ -129,7 +133,7 @@ function AccountSection() {
           <Chevron size={18} aria-hidden="true" className="text-slate" />
         </Link>
       )}
-      {membership?.status === 'active' && (
+      {membership?.status === 'active' && membership.role !== 'viewer' && (
         <Link to="/pro/subscription" className={row}>
           <CreditCard size={20} aria-hidden="true" className="text-teal-dark" />
           <span className="flex-1 font-semibold">{t.subscription.title}</span>
@@ -171,6 +175,12 @@ function AccountSection() {
 
 /** Settings: the pharmacy (owner) and the account (everyone, also before joining a pharmacy). */
 export function SettingsPage() {
+  const { kind } = useAccountKind()
+  if (kind === 'viewer') return <ViewerSettingsPage />
+  return <PharmacistSettingsPage />
+}
+
+function PharmacistSettingsPage() {
   const { t } = useI18n()
   const { membership, refresh } = useMembership()
   const owner = membership?.status === 'active' && membership.role === 'owner'

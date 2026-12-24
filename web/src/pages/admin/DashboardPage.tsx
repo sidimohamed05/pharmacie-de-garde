@@ -62,6 +62,7 @@ export default function DashboardPage() {
               {(['none', 'trial', 'active', 'grace', 'expired', 'suspended'] as const).map((s) => (
                 <Tile key={s} label={ta[s]} value={data.counts[s]} to="/admin/pharmacies" />
               ))}
+              <Tile label={t.viewer.admin.viewersCount} value={data.viewers} to="/admin/accounts" />
               <Tile label={ta.newMonth} value={data.new_this_month} />
               <Tile label={ta.incompleteCount} value={data.incomplete_signups} to="/admin/pharmacies" />
               <Tile label={ta.pendingPayments} value={data.pending_payments} to="/admin/payments" />
