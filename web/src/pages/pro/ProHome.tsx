@@ -371,6 +371,7 @@ function Dashboard({ membership, name, subscription }: { membership: Membership;
   // Kept here: the card itself goes away once its request is answered.
   const [feedback, setFeedback] = useState<Feedback>(null)
   const owner = membership.role === 'owner'
+  const viewer = membership.role === 'viewer'
   const present = usePresentCount(membership.pharmacy_id)
   const alerts = useStockAlerts(membership.pharmacy_id)
   const alertCount = alerts ? alerts.low + alerts.out : alerts
@@ -381,10 +382,10 @@ function Dashboard({ membership, name, subscription }: { membership: Membership;
   return (
     <main>
       <StatusHeader membership={membership} name={name} />
-      <div className="relative mx-auto -mt-12 grid max-w-6xl lg:mt-6 gap-4 px-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-6 lg:px-8">
+      <div className={`relative mx-auto -mt-12 grid max-w-6xl lg:mt-6 gap-4 px-4 ${viewer ? 'lg:grid-cols-1' : 'lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]'} lg:gap-6 lg:px-8`}>
         <div className="flex min-w-0 flex-col gap-3">
           {subscription && <SubscriptionNotice s={subscription} owner={owner} />}
-          {oldest && <NewRequestCard key={oldest.id} r={oldest} waiting={pending.length} onFeedback={setFeedback} />}
+          {!viewer && oldest && <NewRequestCard key={oldest.id} r={oldest} waiting={pending.length} onFeedback={setFeedback} />}
           {feedback && <Alert kind={feedback.kind}>{feedback.text}</Alert>}
 
           <section aria-label={t.pro.summary.label} className="grid grid-cols-2 gap-2.5">
@@ -425,12 +426,14 @@ function Dashboard({ membership, name, subscription }: { membership: Membership;
         </div>
 
         {/* Computer: the requests stay in view next to the dashboard. */}
-        <section aria-labelledby="home-requests" className="hidden min-w-0 flex-col gap-3 lg:flex">
-          <h2 id="home-requests" className="text-lg">
-            {t.proNav.requests}
-          </h2>
-          <RequestsPanel requests={requests} compact />
-        </section>
+        {!viewer && (
+          <section aria-labelledby="home-requests" className="hidden min-w-0 flex-col gap-3 lg:flex">
+            <h2 id="home-requests" className="text-lg">
+              {t.proNav.requests}
+            </h2>
+            <RequestsPanel requests={requests} compact />
+          </section>
+        )}
       </div>
     </main>
   )

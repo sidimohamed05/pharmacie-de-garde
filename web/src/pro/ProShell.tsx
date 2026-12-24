@@ -41,7 +41,7 @@ type NavDef = { key: NavKey; to: string; icon: LucideIcon; ownerOnly?: boolean; 
 
 const NAV: NavDef[] = [
   { key: 'home', to: '/pro', icon: HomeIcon },
-  { key: 'requests', to: '/pro/requests', icon: CalendarCheck },
+  { key: 'requests', to: '/pro/requests', icon: CalendarCheck, hideForViewer: true },
   { key: 'clock', to: '/pro/clock', icon: ScanFace, hideForViewer: true },
   { key: 'sell', to: '/pro/sell', icon: ScanBarcode, hideForViewer: true },
   { key: 'stock', to: '/pro/stock', icon: Package },
@@ -154,14 +154,17 @@ function MobileNav({ membership }: { membership: Membership }) {
         current={current}
         items={[
           { key: 'home', label: t.proNav.home, icon: HomeIcon, to: '/pro' },
-          {
-            key: 'requests',
-            label: t.proNav.requests,
-            icon: CalendarCheck,
-            to: '/pro/requests',
-            badge: pendingCount,
-            badgeLabel: t.proHome.waitingLabel.replace('{n}', String(pendingCount)),
-          },
+          // A viewer never sees citizens' requests (042): the stats screen takes their place.
+          viewer
+            ? { key: 'transactions', label: t.proNav.transactions, icon: Receipt, to: '/pro/transactions' }
+            : {
+                key: 'requests',
+                label: t.proNav.requests,
+                icon: CalendarCheck,
+                to: '/pro/requests',
+                badge: pendingCount,
+                badgeLabel: t.proHome.waitingLabel.replace('{n}', String(pendingCount)),
+              },
           { key: 'stock', label: t.proNav.stock, icon: Package, to: '/pro/stock' },
           owner || viewer
             ? { key: 'team', label: t.proNav.team, icon: Users, to: '/pro/team' }
@@ -303,7 +306,7 @@ function FaceDeviceAlert() {
 
 function ActiveShell({ membership, children }: { membership: Membership; children: ReactNode }) {
   const { t } = useI18n()
-  const requests = useReservationRequests(membership.pharmacy_id)
+  const requests = useReservationRequests(membership.role === 'viewer' ? null : membership.pharmacy_id)
   return (
     <RequestsContext.Provider value={requests}>
       <div className="lg:flex">

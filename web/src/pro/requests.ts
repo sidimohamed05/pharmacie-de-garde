@@ -35,9 +35,15 @@ export type ReservationRequests = {
  * The pharmacy's reservations, live. A request that arrives while /pro is open rings
  * (sound + vibration), shows a banner, and puts the count in the tab title.
  */
-export function useReservationRequests(pharmacyId: string): ReservationRequests {
+export function useReservationRequests(pharmacyId: string | null): ReservationRequests {
   const now = useNow(15_000)
-  const list = useLiveQuery(pharmacyId, () => getPharmacyReservations(pharmacyId), (cb) => subscribePharmacyReservations(pharmacyId, cb), POLL_MS)
+  // pharmacyId null (a viewer, 042): nothing is read, nothing is subscribed, no alert, no sound.
+  const list = useLiveQuery(
+    pharmacyId,
+    () => getPharmacyReservations(pharmacyId ?? ''),
+    (cb) => subscribePharmacyReservations(pharmacyId ?? '', cb),
+    POLL_MS,
+  )
   const { reload } = list
   const act = useCallback(
     async (action: () => Promise<unknown>) => {

@@ -21,10 +21,10 @@ import { useRequests } from '../../pro/shell'
 import { StockPanel, type StockFilter } from '../../pro/StockPanel'
 
 /** Renders `children` for an active member (owner only if asked), otherwise back to /pro. */
-function ActiveOnly({ ownerOnly = false, children }: { ownerOnly?: boolean; children: (m: Membership) => ReactNode }) {
+function ActiveOnly({ ownerOnly = false, hideForViewer = false, children }: { ownerOnly?: boolean; hideForViewer?: boolean; children: (m: Membership) => ReactNode }) {
   const { membership, loading } = useMembership()
   if (loading) return null
-  if (!membership || membership.status !== 'active' || (ownerOnly && membership.role === 'worker')) return <Navigate to="/pro" replace />
+  if (!membership || membership.status !== 'active' || (ownerOnly && membership.role === 'worker') || (hideForViewer && membership.role === 'viewer')) return <Navigate to="/pro" replace />
   return <>{children(membership)}</>
 }
 
@@ -36,7 +36,7 @@ function RequestsContent() {
 export function RequestsPage() {
   const { t } = useI18n()
   return (
-    <ActiveOnly>
+    <ActiveOnly hideForViewer>
       {(m) => (
         <ProPage title={t.pro.tabs.requests} subtitle={<bdi>{m.pharmacy.name}</bdi>} icon={CalendarCheck} width="narrow">
           <RequestsContent />
