@@ -136,7 +136,7 @@ export function MedicineSuggestBox<T extends Suggestible>({
             id={listId}
             role="listbox"
             aria-label={ts.listLabel}
-            className="flex max-h-[26rem] flex-col divide-y divide-edge overflow-y-auto rounded-control border border-edge bg-white"
+            className="max-h-[26rem] divide-y divide-edge overflow-y-auto rounded-control border border-edge bg-white"
           >
             {results.map((s, i) => {
               const disabled = !choosable(s)
@@ -148,7 +148,7 @@ export function MedicineSuggestBox<T extends Suggestible>({
                   role="option"
                   aria-selected={selected}
                   aria-disabled={disabled || undefined}
-                  className={`flex min-h-12 items-center justify-between gap-3 px-3 py-2 ${
+                  className={`flex min-h-12 shrink-0 items-center justify-between gap-3 px-3 py-2.5 ${
                     disabled ? 'cursor-default' : 'cursor-pointer'
                   } ${selected && !disabled ? 'bg-teal-soft' : !disabled ? 'hover:bg-teal-soft' : ''}`}
                   onMouseMove={() => !selected && setActive({ forResults: results, row: i })}
@@ -156,22 +156,22 @@ export function MedicineSuggestBox<T extends Suggestible>({
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={() => pick(s)}
                 >
-                  <span className="flex min-w-0 flex-col items-start">
-                    <bdi dir="ltr" className="max-w-full font-medium leading-snug break-words">
+                  <span className="flex min-w-0 flex-1 flex-col items-start gap-0.5">
+                    <bdi dir="auto" className="block max-w-full font-semibold leading-normal break-words text-navy">
                       {s.item.name}
                     </bdi>
                     {s.item.form && (
-                      <bdi dir="ltr" className="max-w-full text-sm leading-snug break-words text-navy">
+                      <bdi dir="auto" className="block max-w-full text-sm leading-normal break-words text-navy">
                         {s.item.form}
                       </bdi>
                     )}
                     {s.item.holder && (
-                      <bdi dir="ltr" className="max-w-full text-xs leading-snug break-words text-slate">
+                      <bdi dir="auto" className="block max-w-full text-xs leading-normal break-words text-slate">
                         {s.item.holder}
                       </bdi>
                     )}
                   </span>
-                  <span className="flex shrink-0 flex-col items-end gap-1 text-xs font-medium text-slate">
+                  <span className="flex shrink-0 flex-col items-end gap-1 whitespace-nowrap text-xs font-medium leading-normal text-slate">
                     {s.tier === 'stock' && (
                       <span className="inline-flex items-center gap-1 text-teal-dark">
                         <Boxes size={14} aria-hidden="true" />
