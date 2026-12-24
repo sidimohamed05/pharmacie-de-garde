@@ -342,3 +342,20 @@ Aujourd'hui : **aucune sauvegarde automatique** (projet gratuit). Le bouton « �
 - Side effect: in `036_purchase_cost_profit_test.sql` the row « worker receives a batch… » expected `not_owner` for a worker's sale price; after 043 it returns `no error / invalid_cost / invalid_cost / not_member` and batch B = 11 boxes (test now passes price 30 = unchanged, so later rows keep their numbers) — test updated, not re-run locally.
 - Web: new `pro/PriceTrio.tsx` replaces `CostField` (purchase price · sale price · profit %, any two work out the third; a worker has no % field, no profit). Used in « add batch » (sale price pre-filled with the current one; confirm « سيتغير سعر البيع من X إلى Y » when it changes, also in edit-price), « add from catalog », « new medicine », sell-page add form, and the edit-price / « أكمل الأسعار » sheet (purchase price and % there are a calculator only: just the sale price is saved). The batch form is hidden from a viewer. Note « سعر البيع يظهر للمواطنين ».
 - Push order: paste 043 → run its test → THEN push.
+
+## État validé — 037 → 043 (2026-12-24)
+Tout est collé dans Supabase, testé (toutes les lignes « نجح »), le code est poussé sur `v2`, et le tout a été essayé à la main par l'utilisateur : superviseur, verrou d'abonnement, rôle observateur, plusieurs pharmacies, journal des transactions, prix, voix.
+
+| Migration | Contenu | Collée | Test SQL |
+|---|---|---|---|
+| 037_viewer_multi_pharmacy | rôle `viewer`, plusieurs pharmacies par compte, `assert_can_write`, `set_member_role`, `my_pharmacies(_summary)` | ✅ | ✅ (25) |
+| 038_subscription_lock | états d'abonnement, `pharmacy_has_paid_access` (verrou unique), grâce 7 j | ✅ | ✅ (22) |
+| 039_admin_pharmacies | fonctions superviseur (`admin_pharmacies`, essai / activation / suspension, tableau de bord, journal) | ✅ | ✅ (21) |
+| 040_group_dashboard | `pharmacy_transactions`, `pharmacy_sellers`, `pharmacies_group_summary` | ✅ | ✅ (39) |
+| 041_worker_own_sales | l'employé ne lit que ses propres ventes | ✅ | ✅ |
+| 042_viewer_no_reservations | l'observateur ne lit aucune ligne de réservation (RLS) | ✅ | ✅ |
+| 043_worker_sets_sale_price_on_receive | l'employé peut saisir le prix de vente à la réception d'un lot | ✅ | ✅ ; test 036 mis à jour (`0043786`) |
+
+- Web (poussé) : interface observateur, sélecteur de pharmacies, `/pro/overview`, `/pro/transactions`, écran verrouillé + bandeau de grâce, pages admin, voix (`guide.ts`), `PriceTrio` (prix d'achat · prix de vente · marge %, liés ; confirmation si le prix de vente change ; pas de marge pour l'employé).
+- Tests de non-régression à garder : 015 (120), 023, 031, 035, 036, 037, et tests visage 004 / 005 / 017.
+- Plus de migration en attente de collage.
