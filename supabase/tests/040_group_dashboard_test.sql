@@ -1,7 +1,7 @@
 -- Dawaï — test of 040_group_dashboard. Paste into the SQL Editor (after 040) and run.
 -- Everything it creates is rolled back; only the result table is returned.
 -- Arrays are filled with array_append and explicit types (see CLAUDE.md).
--- Expected: every row « نجح ».
+-- Expected: every row « نجح ». (Needs 041 too: a worker sees only his own sales.)
 create or replace function pg_temp.test_040()
 returns table (test text, result text, detail text)
 language plpgsql
@@ -169,8 +169,8 @@ begin
     details := array_append(details, ja::text);
     select count(*), count(t.unit_price), count(t.unit_cost), count(t.cost), count(t.profit) into n, n2, n3, n4, n5
       from public.pharmacy_transactions(a, d - 1, d + 1) t;
-    names := array_append(names, 'worker: reads the 2 transactions with sale price, but purchase price, cost and profit are null'::text);
-    oks := array_append(oks, n = 2 and n2 = 2 and n3 = 0 and n4 = 0 and n5 = 0);
+    names := array_append(names, 'worker: reads only his own transaction (041) with sale price, but purchase price, cost and profit are null'::text);
+    oks := array_append(oks, n = 1 and n2 = 1 and n3 = 0 and n4 = 0 and n5 = 0);
     details := array_append(details, n || ' / ' || n2 || ' / ' || n3 || ' / ' || n4 || ' / ' || n5);
     j := public.my_pharmacies_summary();
     select e into ja from jsonb_array_elements(j) e where e->>'pharmacy_id' = a::text;
