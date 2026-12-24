@@ -53,7 +53,7 @@ begin
     insert into auth.users (id, email, aud, role, is_anonymous, raw_user_meta_data) values
       (o, 't038.owner@dawai.test', 'authenticated', 'authenticated', false, '{"full_name":"Owner 038"}'),
       (w, 't038.worker@dawai.test', 'authenticated', 'authenticated', false, '{"full_name":"Worker 038"}'),
-      (v, 't038.viewer@dawai.test', 'authenticated', 'authenticated', false, '{"full_name":"Viewer 038"}'),
+      (v, 't038.viewer@dawai.test', 'authenticated', 'authenticated', false, '{"full_name":"Viewer 038","account_kind":"viewer"}'),
       (x, 't038.other@dawai.test', 'authenticated', 'authenticated', false, '{"full_name":"Other 038"}'),
       (adm, 't038.admin@dawai.test', 'authenticated', 'authenticated', false, '{"full_name":"Admin 038"}'),
       (c, null, 'authenticated', 'authenticated', true, '{}');
@@ -77,7 +77,8 @@ begin
     insert into public.pharmacies (name, quartier, owner_id) values ('Test 038 C', 'riyad', x) returning id into cc;
     insert into public.pharmacies (name, quartier, owner_id, is_demo) values ('Test 038 demo', 'riyad', x, true) returning id into dem;
     insert into public.pharmacy_members (pharmacy_id, user_id, role, status) values
-      (a, o, 'owner', 'active'), (a, w, 'worker', 'active'), (a, v, 'viewer', 'active'), (b, o, 'owner', 'active'), (cc, x, 'owner', 'active');
+      (a, o, 'owner', 'active'), (a, w, 'worker', 'active'), (b, o, 'owner', 'active'), (cc, x, 'owner', 'active');
+    insert into private.viewer_links (pharmacy_id, viewer_id, status, requested_by) values (a, v, 'active', 'admin');
     insert into public.medicines (name, form) values ('Test038 Med', 'tab') returning id into med;
     insert into public.inventory (pharmacy_id, medicine_id, quantity, sale_price) values (a, med, 10, 100), (b, med, 10, 100), (cc, med, 10, 100);
     update private.subscriptions set plan = 'paid', ends_at = now() + interval '100 days' where pharmacy_id in (a, b, cc);   -- a reservation needs a pharmacy that is online

@@ -12,7 +12,8 @@ declare
   adm uuid := gen_random_uuid();  -- supervisor, member of nothing
   o uuid := gen_random_uuid();    -- owner of P1 (none), P2 (active), P3 (expired)
   w uuid := gen_random_uuid();    -- worker of P2
-  v uuid := gen_random_uuid();    -- viewer of P2, owner of P4
+  v uuid := gen_random_uuid();    -- owner of P4, P5
+  vw uuid := gen_random_uuid();   -- viewer account linked to P2
   i uuid := gen_random_uuid();    -- signed up as an owner, never created a pharmacy
   as_adm text; as_o text; as_w text;
   p1 uuid; p2 uuid; p3 uuid; p4 uuid; p5 uuid; dem uuid;
@@ -27,7 +28,8 @@ begin
       (adm, 't039.admin@dawai.test', 'authenticated', 'authenticated', false, '{"full_name":"Admin 039"}'),
       (o, 't039.owner@dawai.test', 'authenticated', 'authenticated', false, '{"full_name":"Owner 039"}'),
       (w, 't039.worker@dawai.test', 'authenticated', 'authenticated', false, '{"full_name":"Worker 039"}'),
-      (v, 't039.viewer@dawai.test', 'authenticated', 'authenticated', false, '{"full_name":"Viewer 039"}'),
+      (v, 't039.owner2@dawai.test', 'authenticated', 'authenticated', false, '{"full_name":"Owner2 039"}'),
+      (vw, 't039.viewer@dawai.test', 'authenticated', 'authenticated', false, '{"full_name":"Viewer 039","account_kind":"viewer"}'),
       (i, 't039.incomplete@dawai.test', 'authenticated', 'authenticated', false,
        '{"full_name":"Incomplete 039","signup_role":"owner","pharmacy":{"name":"Pharmacie Inachevée","quartier":"ksar","phone":"22000077"}}');
     insert into private.admins (user_id) values (adm);
@@ -41,7 +43,8 @@ begin
     insert into public.pharmacies (name, quartier, owner_id, is_demo) values ('Test 039 demo', 'ksar', v, true) returning id into dem;
     insert into public.pharmacy_members (pharmacy_id, user_id, role, status) values
       (p1, o, 'owner', 'active'), (p2, o, 'owner', 'active'), (p3, o, 'owner', 'active'),
-      (p2, w, 'worker', 'active'), (p2, v, 'viewer', 'active'), (p4, v, 'owner', 'active'), (p5, v, 'owner', 'active');
+      (p2, w, 'worker', 'active'), (p4, v, 'owner', 'active'), (p5, v, 'owner', 'active');
+    insert into private.viewer_links (pharmacy_id, viewer_id, status, requested_by) values (p2, vw, 'active', 'admin');
     update private.subscriptions set plan = 'paid', ends_at = now() + interval '200 days' where pharmacy_id = p2;
     update private.subscriptions set plan = 'paid', ends_at = now() - interval '40 days' where pharmacy_id = p3;
     update private.subscriptions set plan = 'trial', ends_at = now() + interval '10 days' where pharmacy_id = p4;
@@ -85,8 +88,8 @@ begin
     oks := array_append(oks, j2 ->> 'name' = 'Test 039 P2' and j2 ->> 'quartier' = 'arafat' and j2 ->> 'owner_name' = 'Owner 039'
                              and j2 ->> 'owner_phone' = '+22233990001' and j2 ->> 'created_at' is not null and j2 ->> 'state' = 'active'
                              and j2 ->> 'ends_at' is not null and (j2 ->> 'is_test') = 'false'
-                             and jsonb_array_length(j2 -> 'members') = 3
-                             and exists (select 1 from jsonb_array_elements(j2 -> 'members') m where m ->> 'role' = 'viewer')
+                             and jsonb_array_length(j2 -> 'members') = 2
+                             and not exists (select 1 from jsonb_array_elements(j2 -> 'members') m where m ->> 'role' = 'viewer')
                              and exists (select 1 from jsonb_array_elements(j2 -> 'members') m where m ->> 'role' = 'worker'));
     details := array_append(details, j2::text);
 
@@ -194,9 +197,13 @@ begin
     -- ------------------------------------------------------------------ D. account page
     j := public.admin_account(v);
     names := array_append(names, 'account page: all the account''s pharmacies with its role in each (demo left out)'::text);
-    oks := array_append(oks, jsonb_array_length(j -> 'pharmacies') = 3
-                             and exists (select 1 from jsonb_array_elements(j -> 'pharmacies') e where e ->> 'pharmacy_id' = p2::text and e ->> 'role' = 'viewer')
+    oks := array_append(oks, jsonb_array_length(j -> 'pharmacies') = 2 and j ->> 'account_kind' = 'pharmacist'
                              and exists (select 1 from jsonb_array_elements(j -> 'pharmacies') e where e ->> 'pharmacy_id' = p4::text and e ->> 'role' = 'owner'));
+    details := array_append(details, j::text);
+    j := public.admin_account(vw);
+    names := array_append(names, 'account page of a viewer account: its kind and its links (no team row)'::text);
+    oks := array_append(oks, jsonb_array_length(j -> 'pharmacies') = 0 and j ->> 'account_kind' = 'viewer'
+                             and jsonb_array_length(j -> 'viewer_links') = 1 and j -> 'viewer_links' -> 0 ->> 'pharmacy_id' = p2::text);
     details := array_append(details, j::text);
 
     -- ------------------------------------------------------------------ E. dashboard

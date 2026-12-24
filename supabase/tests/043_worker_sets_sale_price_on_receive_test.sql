@@ -25,11 +25,12 @@ begin
     insert into auth.users (id, email, aud, role, is_anonymous, raw_user_meta_data) values
       (o, 't043.owner@dawai.test', 'authenticated', 'authenticated', false, '{"full_name":"Owner 043"}'),
       (w, 't043.worker@dawai.test', 'authenticated', 'authenticated', false, '{"full_name":"Worker 043"}'),
-      (v, 't043.viewer@dawai.test', 'authenticated', 'authenticated', false, '{"full_name":"Viewer 043"}'),
+      (v, 't043.viewer@dawai.test', 'authenticated', 'authenticated', false, '{"full_name":"Viewer 043","account_kind":"viewer"}'),
       (x, 't043.outsider@dawai.test', 'authenticated', 'authenticated', false, '{"full_name":"Outsider 043"}');
     insert into public.pharmacies (name, quartier, owner_id) values ('Test 043 A', 'ksar', o) returning id into a;
     insert into public.pharmacy_members (pharmacy_id, user_id, role, status) values
-      (a, o, 'owner', 'active'), (a, w, 'worker', 'active'), (a, v, 'viewer', 'active');
+      (a, o, 'owner', 'active'), (a, w, 'worker', 'active');
+    insert into private.viewer_links (pharmacy_id, viewer_id, status, requested_by) values (a, v, 'active', 'admin');
     update private.subscriptions set plan = 'paid', ends_at = now() + interval '100 days' where pharmacy_id = a;
     insert into public.medicines (name, form) values ('Test043 Med', 'tab') returning id into med;
     as_o := json_build_object('sub', o, 'role', 'authenticated', 'is_anonymous', false)::text;

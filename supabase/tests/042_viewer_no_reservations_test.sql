@@ -24,11 +24,12 @@ begin
     insert into auth.users (id, email, aud, role, is_anonymous, raw_user_meta_data) values
       (o, 't042.owner@dawai.test', 'authenticated', 'authenticated', false, '{"full_name":"Owner 042"}'),
       (w, 't042.worker@dawai.test', 'authenticated', 'authenticated', false, '{"full_name":"Worker 042"}'),
-      (v, 't042.viewer@dawai.test', 'authenticated', 'authenticated', false, '{"full_name":"Viewer 042"}'),
+      (v, 't042.viewer@dawai.test', 'authenticated', 'authenticated', false, '{"full_name":"Viewer 042","account_kind":"viewer"}'),
       (c, 't042.citizen@dawai.test', 'authenticated', 'authenticated', false, '{"full_name":"Citizen 042"}');
     insert into public.pharmacies (name, quartier, owner_id) values ('Test 042 A', 'ksar', o) returning id into a;
     insert into public.pharmacy_members (pharmacy_id, user_id, role, status) values
-      (a, o, 'owner', 'active'), (a, w, 'worker', 'active'), (a, v, 'viewer', 'active');
+      (a, o, 'owner', 'active'), (a, w, 'worker', 'active');
+    insert into private.viewer_links (pharmacy_id, viewer_id, status, requested_by) values (a, v, 'active', 'admin');
     update private.subscriptions set plan = 'paid', ends_at = now() + interval '100 days' where pharmacy_id = a;
     insert into public.medicines (name, form) values ('Test042 Med', 'tab') returning id into med;
     insert into public.inventory (pharmacy_id, medicine_id, quantity, sale_price) values (a, med, 10, 10);

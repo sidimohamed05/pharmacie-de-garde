@@ -85,8 +85,8 @@ begin
     names := array_append(names, 'old stock sells as before (10 - 3 = 7 left)'::text); oks := array_append(oks, (j ->> 'quantity')::int = 7); details := array_append(details, j::text);
 
     -- ------------------------------------------------------------------ add_stock_batch: who and what
-    begin perform public.add_stock_batch(ph, m1, 5, today + 30, null, 10); got := 'no error'; exception when others then got := sqlerrm; end;   -- 036: a worker may receive a batch, but not set a sale price
-    names := array_append(names, 'a worker cannot set a sale price while receiving a batch: not_owner'::text); oks := array_append(oks, got = 'not_owner'); details := array_append(details, got);
+    begin perform public.add_stock_batch(ph, m1, 5, today + 30, null, -1); got := 'no error'; exception when others then got := sqlerrm; end;   -- 043: a worker may set the sale price while receiving (the amount is validated); nothing is received here
+    names := array_append(names, 'a worker''s invalid sale price (-1) while receiving a batch is refused'::text); oks := array_append(oks, got <> 'no error' and got <> 'not_owner'); details := array_append(details, got);
     perform set_config('request.jwt.claims', as_x, true);
     begin perform public.add_stock_batch(ph, m1, 5, today + 30); got := 'no error'; exception when others then got := sqlerrm; end;
     names := array_append(names, 'another pharmacy''s owner: refused (not_owner before 036, not_member after)'::text); oks := array_append(oks, got in ('not_owner', 'not_member')); details := array_append(details, got);

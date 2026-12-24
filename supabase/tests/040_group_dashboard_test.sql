@@ -30,7 +30,7 @@ begin
     insert into auth.users (id, email, aud, role, is_anonymous, raw_user_meta_data) values
       (o, 't040.owner@dawai.test', 'authenticated', 'authenticated', false, '{"full_name":"Owner 040"}'),
       (w, 't040.worker@dawai.test', 'authenticated', 'authenticated', false, '{"full_name":"Worker 040"}'),
-      (v, 't040.viewer@dawai.test', 'authenticated', 'authenticated', false, '{"full_name":"Viewer 040"}'),
+      (v, 't040.viewer@dawai.test', 'authenticated', 'authenticated', false, '{"full_name":"Viewer 040","account_kind":"viewer"}'),
       (x, 't040.other@dawai.test', 'authenticated', 'authenticated', false, '{"full_name":"Other 040"}'),
       (c, null, 'authenticated', 'authenticated', true, '{}');
     insert into public.pharmacies (name, quartier, owner_id) values ('Test 040 A', 'ksar', o) returning id into a;
@@ -39,8 +39,8 @@ begin
     insert into public.pharmacies (name, quartier, owner_id) values ('Test 040 C', 'riyad', x) returning id into cc;
     insert into public.pharmacy_members (pharmacy_id, user_id, role, status) values
       (a, o, 'owner', 'active'), (b, o, 'owner', 'active'), (l, o, 'owner', 'active'), (cc, x, 'owner', 'active'),
-      (a, w, 'worker', 'active'),
-      (a, v, 'viewer', 'active'), (b, v, 'viewer', 'active'), (l, v, 'viewer', 'active');
+      (a, w, 'worker', 'active');
+    insert into private.viewer_links (pharmacy_id, viewer_id, status, requested_by) values (a, v, 'active', 'admin'), (b, v, 'active', 'admin'), (l, v, 'active', 'admin');
     update private.subscriptions set plan = 'paid', ends_at = now() + interval '100 days' where pharmacy_id in (a, b, l, cc);
     insert into public.medicines (name, form) values ('Test040 Med', 'tab') returning id into med;
     insert into public.medicines (name, form) values ('Test040 Low', 'tab') returning id into med2;
@@ -196,7 +196,7 @@ begin
     oks := array_append(oks, jsonb_array_length(j) = 1 and (j->0->>'pharmacy_id') = cc::text); details := array_append(details, jsonb_array_length(j)::text);
     -- A pending member is not a member either.
     perform set_config('role', 'postgres', true);
-    insert into public.pharmacy_members (pharmacy_id, user_id, role, status) values (a, x, 'viewer', 'pending');
+    insert into public.pharmacy_members (pharmacy_id, user_id, role, status) values (a, x, 'worker', 'pending');
     perform set_config('role', 'authenticated', true); perform set_config('request.jwt.claims', as_x, true);
     begin perform public.pharmacy_transactions(a, d - 1, d + 1); got := 'ok'; exception when others then got := sqlerrm; end;
     names := array_append(names, 'pending member: transactions of A refused'::text);

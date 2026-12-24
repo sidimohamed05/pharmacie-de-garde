@@ -1,4 +1,5 @@
--- Dawaï — test of 037_viewer_multi_pharmacy. Paste into the SQL Editor (after 037) and run.
+-- Dawaï — test of 037_viewer_multi_pharmacy (rewritten for 044: the viewer is a separate account linked to the pharmacy,
+-- no longer a team role). Paste into the SQL Editor (after 044) and run.
 -- Everything it creates is rolled back; only the result table is returned.
 -- Arrays are filled with array_append and explicit types (see CLAUDE.md).
 create or replace function pg_temp.test_037()
@@ -11,10 +12,11 @@ declare
   details text[] := '{}';
   o uuid := gen_random_uuid();   -- owner of A
   w uuid := gen_random_uuid();   -- worker of A
-  v uuid := gen_random_uuid();   -- viewer in A, worker in B
+  v uuid := gen_random_uuid();   -- viewer account linked to A
+  y uuid := gen_random_uuid();   -- worker in B (a pharmacist account)
   x uuid := gen_random_uuid();   -- owner of B
   c uuid := gen_random_uuid();   -- citizen who reserves
-  as_o text; as_w text; as_v text; as_x text; as_c text;
+  as_o text; as_w text; as_v text; as_x text; as_c text; as_y text;
   a uuid; b uuid;
   med uuid; res uuid; imp uuid;
   j jsonb; j2 jsonb;
@@ -33,14 +35,16 @@ begin
     insert into auth.users (id, email, aud, role, is_anonymous, raw_user_meta_data) values
       (o, 't037.owner@dawai.test', 'authenticated', 'authenticated', false, '{"full_name":"Owner 037"}'),
       (w, 't037.worker@dawai.test', 'authenticated', 'authenticated', false, '{"full_name":"Worker 037"}'),
-      (v, 't037.viewer@dawai.test', 'authenticated', 'authenticated', false, '{"full_name":"Viewer 037"}'),
+      (v, 't037.viewer@dawai.test', 'authenticated', 'authenticated', false, '{"full_name":"Viewer 037","account_kind":"viewer"}'),
+      (y, 't037.workerb@dawai.test', 'authenticated', 'authenticated', false, '{"full_name":"Worker B 037"}'),
       (x, 't037.other@dawai.test', 'authenticated', 'authenticated', false, '{"full_name":"Other 037"}'),
       (c, 't037.citizen@dawai.test', 'authenticated', 'authenticated', false, '{"full_name":"Citizen 037"}');
     insert into public.pharmacies (name, quartier, owner_id) values ('Test 037 A', 'ksar', o) returning id into a;
     insert into public.pharmacies (name, quartier, owner_id) values ('Test 037 B', 'arafat', x) returning id into b;
     insert into public.pharmacy_members (pharmacy_id, user_id, role, status) values
-      (a, o, 'owner', 'active'), (a, w, 'worker', 'active'), (a, v, 'viewer', 'active'),
-      (b, x, 'owner', 'active'), (b, v, 'worker', 'active');   -- same account: viewer in A, worker in B
+      (a, o, 'owner', 'active'), (a, w, 'worker', 'active'),
+      (b, x, 'owner', 'active'), (b, y, 'worker', 'active');
+    insert into private.viewer_links (pharmacy_id, viewer_id, status, requested_by) values (a, v, 'active', 'admin');
     insert into public.medicines (name, form) values ('Test037 Med', 'tab') returning id into med;
     insert into public.inventory (pharmacy_id, medicine_id, quantity, sale_price) values (a, med, 10, 100), (b, med, 10, 100);
     insert into public.attendance (pharmacy_id, user_id, lat, lng, distance_m, method) values (a, w, 18.1, -15.9, 5, 'face');
@@ -51,12 +55,13 @@ begin
     as_v := json_build_object('sub', v, 'role', 'authenticated', 'is_anonymous', false)::text;
     as_x := json_build_object('sub', x, 'role', 'authenticated', 'is_anonymous', false)::text;
     as_c := json_build_object('sub', c, 'role', 'authenticated', 'is_anonymous', false)::text;
+    as_y := json_build_object('sub', y, 'role', 'authenticated', 'is_anonymous', false)::text;
 
     -- ------------------------------------------------------------------ A. the guard
     perform set_config('role', 'authenticated', true); perform set_config('request.jwt.claims', as_v, true);
-    names := array_append(names, 'viewer: member of A, cannot write in A, can write in B (same account)'::text);
-    oks := array_append(oks, private.is_member(a) and not private.can_write(a) and private.is_viewer(a)
-                             and private.can_write(b) and not private.is_viewer(b) and not private.is_owner(a));
+    names := array_append(names, 'viewer: reader of A (never a team member), cannot write in A, closed out of B'::text);
+    oks := array_append(oks, private.is_member(a) and not private.is_team_member(a) and not private.can_write(a) and private.is_viewer(a)
+                             and not private.is_member(b) and not private.can_write(b) and not private.is_owner(a));
     details := array_append(details, 'is_member/can_write/is_viewer'::text);
 
     begin perform private.assert_can_write(a); got := 'ok'; exception when others then got := sqlerrm; end;
@@ -74,9 +79,11 @@ begin
     names := array_append(names, 'viewer cannot sell nor accept a reservation in A'::text);
     oks := array_append(oks, got = 'viewer_read_only / viewer_read_only'); details := array_append(details, got);
 
+    perform set_config('request.jwt.claims', as_y, true);
     begin j := public.sell_medicine(b, null, 1, med); got := 'ok'; exception when others then got := sqlerrm; end;
-    names := array_append(names, 'the same account sells in B (worker there)'::text);
+    names := array_append(names, 'the worker of B sells in B'::text);
     oks := array_append(oks, got = 'ok'); details := array_append(details, got);
+    perform set_config('request.jwt.claims', as_v, true);
 
     perform set_config('request.jwt.claims', as_o, true);
     imp := public.start_stock_import(a, 'add', 'x.csv', 1);
@@ -93,6 +100,8 @@ begin
           -- read only, or about the caller's own account / citizen features
           'get_medicine_availability', 'get_medicine_stock_levels', 'get_pharmacy_hours', 'get_pharmacy_medicine_level',
           'get_pharmacy_services', 'is_admin', 'admin_status', 'my_face_status', 'my_phone', 'set_my_phone', 'my_subscription',
+          -- the viewer's own links and settings (tested in 044)
+          'request_viewer_link', 'accept_viewer_link', 'end_viewer_link', 'my_viewer_links', 'my_viewer_settings', 'set_daily_summary',
           'offline_catalog', 'offline_pharmacy_hours', 'pharmacy_catalog', 'find_pharmacy_medicine', 'medicine_batches',
           'expiring_batches', 'stock_expiry_summary', 'present_count', 'pharmacy_stats', 'pharmacy_sales', 'team_phones',
           'former_members', 'search_medicines', 'my_pharmacies', 'my_pharmacies_summary', 'pharmacy_transactions', 'pharmacy_sellers', 'pharmacies_group_summary', 'join_pharmacy', 'leave_pharmacy',
@@ -155,43 +164,26 @@ begin
     select count(*) into n from public.inventory where pharmacy_id = a;
     select count(*) into n2 from public.pharmacy_members where pharmacy_id = a;
     names := array_append(names, 'viewer reads stock and the team of A through RLS'::text);
-    oks := array_append(oks, n = 1 and n2 = 3); details := array_append(details, n || ' / ' || n2);
+    oks := array_append(oks, n = 1 and n2 = 2); details := array_append(details, n || ' / ' || n2);
 
     -- ------------------------------------------------------------------ D. face and attendance
-    perform set_config('request.jwt.claims', as_o, true);
-    perform public.set_member_role(a, w, 'viewer');
-    names := array_append(names, 'owner switches a worker to viewer; his open clock-in is closed'::text);
-    perform set_config('role', 'postgres', true);
-    select count(*) into n from public.attendance where pharmacy_id = a and user_id = w and check_out_at is null;
-    select count(*) into n2 from public.pharmacy_members where pharmacy_id = a and user_id = w and role = 'viewer';
-    oks := array_append(oks, n = 0 and n2 = 1); details := array_append(details, n || ' / ' || n2);
-
-    perform set_config('role', 'authenticated', true); perform set_config('request.jwt.claims', as_w, true);
+    perform set_config('role', 'authenticated', true); perform set_config('request.jwt.claims', as_v, true);
     begin perform public.check_in(null, 18.1, -15.9); got := 'ok'; exception when others then got := sqlerrm; end;
     begin perform public.enroll_face('[]'::jsonb, true); got := got || ' / ok'; exception when others then got := got || ' / ' || sqlerrm; end;
-    names := array_append(names, 'a viewer-only account: no clock-in, no face enrolment'::text);
+    names := array_append(names, 'a viewer account: no clock-in, no face enrolment'::text);
     perform set_config('role', 'postgres', true);
     oks := array_append(oks, got = 'not_member / not_member' and private.my_active_pharmacy() is null); details := array_append(details, got);
     perform set_config('role', 'authenticated', true);
 
-    perform set_config('request.jwt.claims', as_v, true);
-    perform set_config('role', 'postgres', true);
-    names := array_append(names, 'worker in B and viewer in A: active pharmacy for work is B'::text);
-    oks := array_append(oks, private.my_active_pharmacy() = b); details := array_append(details, 'my_active_pharmacy');
-    perform set_config('role', 'authenticated', true);
-
     begin perform public.check_in(null, 18.1, -15.9, a); got := 'ok'; exception when others then got := sqlerrm; end;
-    names := array_append(names, 'check_in for the pharmacy where he is only a viewer: refused before any face check'::text);
+    names := array_append(names, 'check_in for the pharmacy he only follows: refused before any face check'::text);
     oks := array_append(oks, got = 'not_member'); details := array_append(details, got);
 
-    perform set_config('request.jwt.claims', as_o, true);
-    perform public.set_member_role(a, w, 'worker');
-    begin perform public.set_member_role(a, o, 'viewer'); got := 'ok'; exception when others then got := sqlerrm; end;
-    begin perform public.set_member_role(a, w, 'owner'); got := got || ' / ok'; exception when others then got := got || ' / ' || sqlerrm; end;
-    perform set_config('request.jwt.claims', as_w, true);
-    begin perform public.set_member_role(a, v, 'worker'); got := got || ' / ok'; exception when others then got := got || ' / ' || sqlerrm; end;
-    names := array_append(names, 'set_member_role: never the owner, never "owner", only the owner of that pharmacy'::text);
-    oks := array_append(oks, got = 'member_not_found / invalid_role / not_owner'); details := array_append(details, got);
+    perform set_config('request.jwt.claims', as_y, true);
+    perform set_config('role', 'postgres', true);
+    names := array_append(names, 'the worker of B: active pharmacy for work is B'::text);
+    oks := array_append(oks, private.my_active_pharmacy() = b); details := array_append(details, 'my_active_pharmacy');
+    perform set_config('role', 'authenticated', true);
 
     -- ------------------------------------------------------------------ E. several pharmacies per account
     perform set_config('request.jwt.claims', as_o, true);
@@ -227,43 +219,54 @@ begin
     names := array_append(names, 'a member of A only: sees no row of B, cannot change nor read stats of B'::text);
     oks := array_append(oks, n = 0 and n2 = 0 and got = 'not_owner / not_member / not_owner'); details := array_append(details, n || ' / ' || n2 || ' / ' || got);
 
-    -- ------------------------------------------------------------------ F. invitations with a role
+    -- ------------------------------------------------------------------ F. invitations: the team is owner + worker only
     perform set_config('request.jwt.claims', as_o, true);
-    j := public.add_worker_by_email(a, 't037.citizen@dawai.test', 'viewer');
-    begin perform public.add_worker_by_email(a, 't037.other@dawai.test', 'owner'); got := 'ok'; exception when others then got := sqlerrm; end;
-    names := array_append(names, 'add by email: the owner picks the role; "owner" refused'::text);
+    begin perform public.add_worker_by_email(a, 't037.citizen@dawai.test', 'viewer'); got := 'ok'; exception when others then got := sqlerrm; end;
+    begin perform public.add_worker_by_email(a, 't037.citizen@dawai.test', 'owner'); got := got || ' / ok'; exception when others then got := got || ' / ' || sqlerrm; end;
+    j := public.add_worker_by_email(a, 't037.citizen@dawai.test');
+    names := array_append(names, 'add by email: « viewer » and « owner » refused (invalid_role); the default adds a worker'::text);
     perform set_config('role', 'postgres', true);
-    oks := array_append(oks, j ->> 'role' = 'viewer' and got = 'invalid_role'
-                             and exists (select 1 from public.pharmacy_members where pharmacy_id = a and user_id = c and role = 'viewer' and status = 'active'));
-    details := array_append(details, j::text || ' / ' || got);
+    oks := array_append(oks, got = 'invalid_role / invalid_role' and j ->> 'role' = 'worker'
+                             and exists (select 1 from public.pharmacy_members where pharmacy_id = a and user_id = c and role = 'worker' and status = 'active'));
+    details := array_append(details, got || ' / ' || j::text);
 
     update public.profiles set phone = '+22233000001' where id = x;
     perform set_config('role', 'authenticated', true); perform set_config('request.jwt.claims', as_o, true);
-    j := public.invite_by_phone(a, '33000001', 'viewer');
-    begin perform public.invite_by_phone(a, '33000002', 'boss'); got := 'ok'; exception when others then got := sqlerrm; end;
-    perform set_config('request.jwt.claims', as_o, true);
+    begin perform public.invite_by_phone(a, '33000002', 'viewer'); got := 'ok'; exception when others then got := sqlerrm; end;
+    j := public.invite_by_phone(a, '33000001');
     perform public.approve_member(a, x);
-    names := array_append(names, 'invite by phone as viewer: the request approved later becomes a viewer'::text);
+    names := array_append(names, 'invite by phone: « viewer » refused; the request approved later becomes a worker'::text);
     perform set_config('role', 'postgres', true);
-    oks := array_append(oks, j ->> 'role' = 'viewer' and got = 'invalid_role'
-                             and exists (select 1 from public.pharmacy_members where pharmacy_id = a and user_id = x and role = 'viewer' and status = 'active'));
-    details := array_append(details, j::text || ' / ' || got);
+    oks := array_append(oks, got = 'invalid_role' and j ->> 'role' = 'worker'
+                             and exists (select 1 from public.pharmacy_members where pharmacy_id = a and user_id = x and role = 'worker' and status = 'active'));
+    details := array_append(details, got || ' / ' || j::text);
 
     -- ------------------------------------------------------------------ G. the account's pharmacies and today's summary
-    perform set_config('role', 'authenticated', true); perform set_config('request.jwt.claims', as_v, true);
+    perform set_config('role', 'authenticated', true); perform set_config('request.jwt.claims', as_x, true);
     j := public.my_pharmacies();
-    names := array_append(names, 'my_pharmacies: both pharmacies with their role'::text);
+    names := array_append(names, 'my_pharmacies: an owner who also works elsewhere sees both, with their role'::text);
     oks := array_append(oks, jsonb_array_length(j) = 2
-                             and exists (select 1 from jsonb_array_elements(j) e where e ->> 'pharmacy_id' = a::text and e ->> 'role' = 'viewer')
-                             and exists (select 1 from jsonb_array_elements(j) e where e ->> 'pharmacy_id' = b::text and e ->> 'role' = 'worker'));
+                             and exists (select 1 from jsonb_array_elements(j) e where e ->> 'pharmacy_id' = b::text and e ->> 'role' = 'owner')
+                             and exists (select 1 from jsonb_array_elements(j) e where e ->> 'pharmacy_id' = a::text and e ->> 'role' = 'worker'));
+    details := array_append(details, j::text);
+
+    perform set_config('request.jwt.claims', as_v, true);
+    j := public.my_pharmacies();
+    names := array_append(names, 'my_pharmacies: the viewer sees only A, as « viewer »'::text);
+    oks := array_append(oks, jsonb_array_length(j) = 1 and j -> 0 ->> 'pharmacy_id' = a::text and j -> 0 ->> 'role' = 'viewer');
     details := array_append(details, j::text);
 
     j := public.my_pharmacies_summary();
-    names := array_append(names, 'summary: revenue shown for the viewer''s pharmacy A, hidden (null) for the worker role in B'::text);
-    oks := array_append(oks, jsonb_array_length(j) = 2
-                             and (select e -> 'revenue_today' from jsonb_array_elements(j) e where e ->> 'pharmacy_id' = a::text) <> 'null'::jsonb
-                             and (select e -> 'revenue_today' from jsonb_array_elements(j) e where e ->> 'pharmacy_id' = b::text) = 'null'::jsonb
-                             and (select (e ->> 'pending_reservations')::int from jsonb_array_elements(j) e where e ->> 'pharmacy_id' = a::text) = 1);
+    names := array_append(names, 'summary: the viewer gets the revenue of A and its pending reservations count (never the rows)'::text);
+    oks := array_append(oks, jsonb_array_length(j) = 1
+                             and (j -> 0 -> 'revenue_today') <> 'null'::jsonb
+                             and (j -> 0 ->> 'pending_reservations')::int = 1);
+    details := array_append(details, j::text);
+
+    perform set_config('request.jwt.claims', as_y, true);
+    j := public.my_pharmacies_summary();
+    names := array_append(names, 'summary: a worker gets counts and no money (revenue null)'::text);
+    oks := array_append(oks, jsonb_array_length(j) = 1 and (j -> 0 -> 'revenue_today') = 'null'::jsonb);
     details := array_append(details, j::text);
 
     -- ------------------------------------------------------------------ H. notifications
