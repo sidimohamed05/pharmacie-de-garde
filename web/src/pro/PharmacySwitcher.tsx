@@ -32,10 +32,11 @@ export function PharmacySwitcher({ dark = false, className = '' }: { dark?: bool
           setActive(e.target.value)
           void navigate('/pro')
         }}
-        className={`h-11 w-full rounded-control border px-3 text-sm font-semibold ${dark ? 'border-white/20 bg-white/10 text-white' : 'border-edge bg-white text-navy'}`}
+        className={`h-11 w-full rounded-control border px-3 text-sm font-semibold ${dark ? 'border-white/20 bg-navy-deep text-white' : 'border-edge bg-white text-navy'}`}
+        style={{ colorScheme: dark ? 'dark' : 'light' }}
       >
         {active.map((m) => (
-          <option key={m.pharmacy_id} value={m.pharmacy_id} className="text-navy">
+          <option key={m.pharmacy_id} value={m.pharmacy_id} className={dark ? 'bg-navy-deep text-white' : 'bg-white text-navy'}>
             {m.pharmacy.name} — {roleLabel(m.role)}
           </option>
         ))}

@@ -114,3 +114,98 @@ export async function getPharmacySales(pharmacyId: string, from: string, to: str
     if (page.length < PAGE) return rows
   }
 }
+
+// ---------------------------------------------------------------------------- group dashboard (040)
+
+export type PharmacyState = 'none' | 'trial' | 'active' | 'grace' | 'expired' | 'suspended'
+
+/**
+ * One pharmacy of the account for a period. Without paid access (`has_access` false) every figure is null:
+ * the pharmacy is listed with its state only. Money (revenue, profit, cost) is null for a worker.
+ */
+export type GroupRow = {
+  pharmacy_id: string
+  name: string
+  quartier: string | null
+  role: 'owner' | 'worker' | 'viewer'
+  state: PharmacyState
+  has_access: boolean
+  subscription_ends_at: string | null
+  is_open: boolean
+  sales: number | null
+  boxes: number | null
+  revenue: number | null
+  profit: number | null
+  cost: number | null
+  uncosted_sales: number | null
+  reservations: number | null
+  reservations_collected: number | null
+  low_stock: number | null
+  out_stock: number | null
+  expiring_soon: number | null
+  expired: number | null
+  present_now: number | null
+}
+
+/** Every active pharmacy of the account, best profit first (the server sorts). Days: 'YYYY-MM-DD', 366 at most. */
+export async function getGroupSummary(from: string, to: string): Promise<GroupRow[]> {
+  const { data, error } = await client().rpc('pharmacies_group_summary', { p_from: from, p_to: to })
+  if (error) failServer('getGroupSummary', error)
+  return (data as GroupRow[] | null) ?? []
+}
+
+/** One line of the read-only sales log. Purchase price, cost and profit are null for a worker. */
+export type Transaction = {
+  sale_id: string
+  sold_at: string
+  medicine_id: string
+  name: string
+  form: string | null
+  quantity: number
+  unit_price: number | null
+  amount: number | null
+  source: 'sale' | 'reservation'
+  seller_id: string | null
+  seller: string | null
+  unit_cost: number | null
+  cost: number | null
+  profit: number | null
+  total_count: number
+}
+
+export type TransactionFilter = { from: string; to: string; seller?: string | null; query?: string | null }
+
+export const TRANSACTIONS_PAGE = 100
+
+/** Newest first. `total_count` (same on every row) = all the rows of the filter. Errors: not_member, subscription_inactive. */
+export async function getTransactions(pharmacyId: string, f: TransactionFilter, offset = 0, limit = TRANSACTIONS_PAGE): Promise<Transaction[]> {
+  const { data, error } = await client().rpc('pharmacy_transactions', {
+    p_pharmacy_id: pharmacyId,
+    p_from: f.from,
+    p_to: f.to,
+    p_seller: f.seller ?? null,
+    p_query: f.query?.trim() || null,
+    p_limit: limit,
+    p_offset: offset,
+  })
+  if (error) failServer('getTransactions', error)
+  return (data as Transaction[] | null) ?? []
+}
+
+/** Every line of the filter (Excel export), 500 at a time. */
+export async function getAllTransactions(pharmacyId: string, f: TransactionFilter): Promise<Transaction[]> {
+  const rows: Transaction[] = []
+  for (;;) {
+    const page = await getTransactions(pharmacyId, f, rows.length, 500)
+    rows.push(...page)
+    if (page.length < 500 || rows.length >= (page[0]?.total_count ?? 0)) return rows
+  }
+}
+
+export type Seller = { user_id: string; name: string | null; sales: number }
+
+export async function getSellers(pharmacyId: string, from: string, to: string): Promise<Seller[]> {
+  const { data, error } = await client().rpc('pharmacy_sellers', { p_pharmacy_id: pharmacyId, p_from: from, p_to: to })
+  if (error) failServer('getSellers', error)
+  return (data as Seller[] | null) ?? []
+}

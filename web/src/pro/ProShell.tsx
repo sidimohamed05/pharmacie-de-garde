@@ -8,6 +8,8 @@ import {
   Package,
   ScanBarcode,
   ScanFace,
+  BarChart3,
+  Receipt,
   Settings,
   ShieldAlert,
   ShieldCheck,
@@ -34,7 +36,7 @@ import { MembershipContext, useMembershipState, type Membership } from './member
 import { useReservationRequests } from './requests'
 import { RequestsContext, useRequests } from './shell'
 
-type NavKey = 'home' | 'requests' | 'clock' | 'sell' | 'stock' | 'team' | 'attendance' | 'settings'
+type NavKey = 'home' | 'requests' | 'clock' | 'sell' | 'stock' | 'stats' | 'transactions' | 'team' | 'attendance' | 'settings'
 type NavDef = { key: NavKey; to: string; icon: LucideIcon; ownerOnly?: boolean; hideForViewer?: boolean }
 
 const NAV: NavDef[] = [
@@ -43,6 +45,8 @@ const NAV: NavDef[] = [
   { key: 'clock', to: '/pro/clock', icon: ScanFace, hideForViewer: true },
   { key: 'sell', to: '/pro/sell', icon: ScanBarcode, hideForViewer: true },
   { key: 'stock', to: '/pro/stock', icon: Package },
+  { key: 'stats', to: '/pro/stats', icon: BarChart3, ownerOnly: true },
+  { key: 'transactions', to: '/pro/transactions', icon: Receipt },
   { key: 'team', to: '/pro/team', icon: Users, ownerOnly: true },
   { key: 'attendance', to: '/pro/attendance', icon: ClipboardList, ownerOnly: true },
   { key: 'settings', to: '/pro/settings', icon: Settings },

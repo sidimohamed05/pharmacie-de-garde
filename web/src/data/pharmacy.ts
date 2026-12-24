@@ -50,13 +50,16 @@ export type PharmacyOverview = {
   pharmacy_id: string
   name: string
   role: 'owner' | 'worker' | 'viewer'
+  state: 'none' | 'trial' | 'active' | 'grace' | 'expired' | 'suspended'
+  has_access: boolean
   is_open: boolean
-  sales_today: number
-  units_today: number
+  /** The figures are null when the pharmacy has no paid access (040). */
+  sales_today: number | null
+  units_today: number | null
   /** Money: owner and viewer only (null for a worker). */
   revenue_today: number | null
-  present_now: number
-  pending_reservations: number
+  present_now: number | null
+  pending_reservations: number | null
 }
 
 /** Today's figures of every pharmacy of the account, side by side (037). */

@@ -88,6 +88,7 @@ export const router = createBrowserRouter([
               { path: '/pro/stock', lazy: lazyNamed(() => import('./pages/pro/ProSections'), 'StockPage') },
               { path: '/pro/stock/import', lazy: lazyDefault(() => import('./pages/pro/ImportPage')) },
               { path: '/pro/expiry', lazy: lazyDefault(() => import('./pages/pro/ExpiryPage')) },
+              { path: '/pro/transactions', lazy: lazyDefault(() => import('./pages/pro/TransactionsPage')) },
               { path: '/pro/stats', lazy: lazyDefault(() => import('./pages/pro/StatsPage')) },
               { path: '/pro/team', lazy: lazyNamed(() => import('./pages/pro/ProSections'), 'TeamPage') },
               { path: '/pro/attendance', lazy: lazyNamed(() => import('./pages/pro/ProSections'), 'AttendancePage') },

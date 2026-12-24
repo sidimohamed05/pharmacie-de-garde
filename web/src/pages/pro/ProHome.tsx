@@ -11,6 +11,7 @@ import {
   Phone as PhoneIcon,
   ScanBarcode,
   ScanFace,
+  Receipt,
   Settings,
   Store,
   TriangleAlert,
@@ -146,7 +147,9 @@ function StatusHeader({ membership, name }: { membership: Membership; name: stri
   const { t } = useI18n()
   const { user } = useAuth()
   const status = useLiveQuery(membership.pharmacy_id, () => getPharmacyStatus(membership.pharmacy_id), (cb) => subscribePharmacyStatus(membership.pharmacy_id, cb))
-  const me = useMyPresence(membership.pharmacy_id, user?.id)
+  const myPresence = useMyPresence(membership.pharmacy_id, user?.id)
+  // A supervisor does not clock in and has no face: no presence, no « enrol your face » button.
+  const me = membership.role === 'viewer' ? null : myPresence
   const open = status.state === 'ok' ? Boolean(status.data?.is_open) : null
   const shift = me?.shift ?? null
   const enrolled = me?.face?.enrolled ?? false
@@ -394,7 +397,7 @@ function Dashboard({ membership, name, subscription }: { membership: Membership;
             />
           </section>
 
-          {owner && <StatsCard pharmacyId={membership.pharmacy_id} />}
+          {(owner || membership.role === 'viewer') && <StatsCard pharmacyId={membership.pharmacy_id} />}
           <ExpiryCard pharmacyId={membership.pharmacy_id} />
 
           <nav aria-label={t.proHome.shortcuts} className="grid grid-cols-2 gap-2.5">
@@ -413,6 +416,12 @@ function Dashboard({ membership, name, subscription }: { membership: Membership;
               <span className="text-[15px] font-bold">{t.proNav.stock}</span>
             </Link>
           </nav>
+          <Link to="/pro/transactions" className="flex items-center gap-3 rounded-[22px] bg-white p-4 hover:ring-2 hover:ring-teal focus-visible:outline-3 focus-visible:outline-teal">
+            <span className="flex size-11 shrink-0 items-center justify-center rounded-control bg-teal-soft text-teal-dark">
+              <Receipt size={22} aria-hidden="true" />
+            </span>
+            <span className="text-[15px] font-bold">{t.proNav.transactions}</span>
+          </Link>
         </div>
 
         {/* Computer: the requests stay in view next to the dashboard. */}
