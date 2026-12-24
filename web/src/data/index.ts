@@ -41,6 +41,7 @@ export * from './offline'
 // Pharmacist side.
 export * from './auth'
 export * from './barcodes'
+export * from './bgte'
 export * from './pharmacy'
 // Viewer (مراقب) accounts and their links to pharmacies (044).
 export * from './viewer'

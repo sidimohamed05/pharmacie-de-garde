@@ -90,6 +90,7 @@ export const router = createBrowserRouter([
               { path: '/pro/requests', lazy: lazyNamed(() => import('./pages/pro/ProSections'), 'RequestsPage') },
               { path: '/pro/stock', lazy: lazyNamed(() => import('./pages/pro/ProSections'), 'StockPage') },
               { path: '/pro/stock/import', lazy: lazyDefault(() => import('./pages/pro/ImportPage')) },
+              { path: '/pro/stock/bgte', lazy: lazyDefault(() => import('./pages/pro/BgtePage')) },
               { path: '/pro/expiry', lazy: lazyDefault(() => import('./pages/pro/ExpiryPage')) },
               { path: '/pro/transactions', lazy: lazyDefault(() => import('./pages/pro/TransactionsPage')) },
               { path: '/pro/stats', lazy: lazyDefault(() => import('./pages/pro/StatsPage')) },
@@ -116,6 +117,7 @@ export const router = createBrowserRouter([
         children: [
           { path: '/admin', lazy: lazyDefault(() => import('./pages/admin/DashboardPage')) },
           { path: '/admin/pharmacies', lazy: lazyDefault(() => import('./pages/admin/PharmaciesPage')) },
+          { path: '/admin/pharmacies/:id/bgte', lazy: lazyDefault(() => import('./pages/admin/BgtePage')) },
           { path: '/admin/accounts', lazy: lazyDefault(() => import('./pages/admin/AccountsPage')) },
           { path: '/admin/accounts/:id', lazy: lazyDefault(() => import('./pages/admin/AccountPage')) },
           { path: '/admin/registry', lazy: lazyDefault(() => import('./pages/admin/RegistryPage')) },

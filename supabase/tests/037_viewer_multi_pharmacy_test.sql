@@ -107,6 +107,7 @@ begin
           'former_members', 'search_medicines', 'my_pharmacies', 'my_pharmacies_summary', 'pharmacy_transactions', 'pharmacy_sellers', 'pharmacies_group_summary', 'join_pharmacy', 'leave_pharmacy',
           'create_pharmacy', 'create_reservation', 'cancel_reservation', 'register_push_token', 'unregister_push_token',
           'delete_my_face', 'delete_my_face_device',
+          'get_pricing_rules', -- 046: the margin rule is public information for any signed-in account
           'enroll_face' -- an account that works in another pharmacy may enrol; tested below with a viewer-only account
         )
     loop
@@ -125,7 +126,7 @@ begin
         execute format('select public.%I(%s)', fn.proname, coalesce(v_args, ''));
         v_bad := v_bad || fn.proname || '=ACCEPTED ';
       exception when others then
-        if sqlerrm not in ('viewer_read_only', 'not_owner', 'not_member', 'not_admin', 'primary_owner_only', 'transfer_not_found') then
+        if sqlerrm not in ('viewer_read_only', 'not_owner', 'not_member', 'not_admin', 'primary_owner_only', 'transfer_not_found', 'sync_not_found') then
           v_bad := v_bad || fn.proname || '=' || sqlerrm || ' ';
         end if;
       end;

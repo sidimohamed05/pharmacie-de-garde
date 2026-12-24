@@ -1,9 +1,12 @@
+import { TriangleAlert, WandSparkles } from 'lucide-react'
 import { useState } from 'react'
 import { TextField } from '../components/Form'
 import { Price } from '../components/Numbers'
 import { Template } from '../components/Template'
 import { useI18n } from '../i18n/context'
+import { suggestSalePrice } from './bgte/rule'
 import { useMembership } from './membership'
+import { usePricingRules } from './pricingRules'
 import { costDraft, costFromMarkup, markupPercent, parseCost, parsePrice, priceDraft } from './price'
 
 type Key = 'cost' | 'sale' | 'percent'
@@ -37,6 +40,9 @@ export function PriceTrio({
   const tc = t.pro.stock.cost
   const ts = t.pro.stock
   const showPercent = membership?.role !== 'worker'
+  const rules = usePricingRules(membership?.pharmacy.id)
+  // The sale price was filled by the margin rule (046), not typed: it follows the purchase price until the user types it.
+  const [ruleFilled, setRuleFilled] = useState(false)
 
   // The two fields typed last decide which one is worked out.
   const [driven, setDriven] = useState<Key[]>([])
@@ -48,6 +54,14 @@ export function PriceTrio({
   const percentShown = driven.includes('percent') ? percentText : worked
   const saleInvalid = sale.trim() !== '' && saleN === null
   const costInvalid = cost.trim() !== '' && costN === null
+  const ruleSale = suggestSalePrice(costN, rules)
+  const aboveRule = ruleSale !== null && saleN !== null && saleN > ruleSale
+  const applyRule = () => {
+    if (ruleSale === null) return
+    onSale(String(ruleSale))
+    setRuleFilled(true)
+    touch('sale')
+  }
 
   const touch = (key: Key): Key | undefined => {
     const next = [...driven.filter((k) => k !== key), key].slice(-2)
@@ -70,11 +84,22 @@ export function PriceTrio({
         const s = round2(c * (1 + p / 100))
         onSale(parsePrice(String(s)) !== null ? String(s) : '')
       }
+    } else if (sale.trim() === '' || ruleFilled) {
+      // The margin rule fills an empty sale price (and keeps following the purchase price while it is the rule's).
+      const suggested = suggestSalePrice(parseCost(value), rules)
+      if (suggested !== null) {
+        onSale(String(suggested))
+        setRuleFilled(true)
+      } else if (ruleFilled) {
+        onSale('')
+        setRuleFilled(false)
+      }
     }
   }
   const changeSale = (text: string) => {
     const value = priceDraft(text)
     onSale(value)
+    setRuleFilled(false)
     const other = touch('sale')
     const p = percentNumber(percentText)
     if (showPercent && other === 'percent' && p !== null) {
@@ -84,7 +109,11 @@ export function PriceTrio({
     }
   }
   const changePercent = (raw: string) => {
-    const text = raw.replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660)).replace(/[٫,]/g, '.').replace(/[^\d.]/g, '').slice(0, 7)
+    const text = raw
+      .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+      .replace(/[٫,]/g, '.')
+      .replace(/[^\d.]/g, '')
+      .slice(0, 7)
     setPercentText(text)
     // With only the percentage typed, the sale price (often pre-filled) is kept and the purchase price worked out.
     const other = touch('percent') ?? (saleN !== null ? 'sale' : costN !== null ? 'cost' : undefined)
@@ -132,6 +161,32 @@ export function PriceTrio({
           }
         />
       </div>
+      {(ruleFilled && ruleSale !== null && saleN === ruleSale) || (ruleSale !== null && saleN !== ruleSale) || aboveRule ? (
+        <div className="flex flex-wrap items-center gap-2 text-sm">
+          {ruleFilled && ruleSale !== null && saleN === ruleSale && (
+            <span className="inline-flex items-center gap-1 rounded-control bg-mist px-2 py-1 font-medium text-navy">
+              <WandSparkles className="size-4" aria-hidden />
+              {tc.ruleBadge}
+            </span>
+          )}
+          {ruleSale !== null && saleN !== ruleSale && (
+            <button
+              type="button"
+              onClick={applyRule}
+              className="inline-flex min-h-9 items-center gap-1 rounded-control border border-edge px-3 font-medium text-navy hover:bg-mist"
+            >
+              <WandSparkles className="size-4" aria-hidden />
+              {tc.applyRule} (<Price value={ruleSale} />)
+            </button>
+          )}
+          {aboveRule && (
+            <span role="status" className="inline-flex items-center gap-1 rounded-control bg-warn-soft px-2 py-1 font-medium text-warn-ink">
+              <TriangleAlert className="size-4" aria-hidden />
+              {tc.aboveRule}
+            </span>
+          )}
+        </div>
+      ) : null}
       {showPercent && (
         <TextField
           label={tc.percent}

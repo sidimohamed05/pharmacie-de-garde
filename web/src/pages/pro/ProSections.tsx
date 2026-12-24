@@ -21,6 +21,7 @@ import { ProPage } from '../../pro/ProPage'
 import { RequestsPanel } from '../../pro/RequestsPanel'
 import { BackupPanel } from '../../pro/BackupPanel'
 import { SettingsPanel } from '../../pro/SettingsPanel'
+import { PricingPanel } from '../../pro/bgte/PricingPanel'
 import { useRequests } from '../../pro/shell'
 import { StockPanel, type StockFilter } from '../../pro/StockPanel'
 
@@ -198,6 +199,7 @@ function PharmacistSettingsPage() {
           <div className="flex min-w-0 flex-col gap-4">
             <PharmacyDetailsPanel membership={membership} onSaved={() => void refresh()} />
             <SettingsPanel membership={membership} onSaved={() => void refresh()} />
+            <PricingPanel pharmacyId={membership.pharmacy_id} />
             <BackupPanel membership={membership} />
           </div>
         ) : null}

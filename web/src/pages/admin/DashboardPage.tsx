@@ -7,6 +7,7 @@ import { getAdminDashboard, type AdminDashboard } from '../../data'
 import { useI18n } from '../../i18n/context'
 import { whatsappUrl } from '../../lib/links'
 import { proErrorMessage } from '../../pro/errors'
+import { PricingPanel } from '../../pro/bgte/PricingPanel'
 import { ProPage } from '../../pro/ProPage'
 
 function Tile({ label, value, to }: { label: string; value: number; to?: string }) {
@@ -67,6 +68,7 @@ export default function DashboardPage() {
               <Tile label={ta.incompleteCount} value={data.incomplete_signups} to="/admin/pharmacies" />
               <Tile label={ta.pendingPayments} value={data.pending_payments} to="/admin/payments" />
             </section>
+            <PricingPanel pharmacyId={null} />
             <h2 className="text-lg">{ta.endingSoon}</h2>
             {data.expiring.length === 0 ? (
               <p className="rounded-card bg-white p-4 text-slate">{ta.none0}</p>

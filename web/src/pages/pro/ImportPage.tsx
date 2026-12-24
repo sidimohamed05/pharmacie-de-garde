@@ -1,4 +1,4 @@
-import { CircleCheck, Download, FileUp, LoaderCircle, ShieldCheck } from 'lucide-react'
+import { CircleCheck, Download, FileUp, LoaderCircle, RefreshCw, ShieldCheck } from 'lucide-react'
 import { useRef, useState, type ChangeEvent } from 'react'
 import { Link, Navigate } from 'react-router'
 import { Alert, Button } from '../../components/Form'
@@ -156,6 +156,13 @@ function Wizard({ pharmacyId }: { pharmacyId: string }) {
 
       {step.kind === 'file' && (
         <>
+          <Link to="/pro/stock/bgte" className="flex items-center gap-3 rounded-card border border-teal bg-teal-soft p-4 font-medium text-navy hover:border-teal-dark">
+            <RefreshCw size={20} aria-hidden="true" className="shrink-0 text-teal-dark" />
+            <span>
+              {t.bgte.entryTitle}
+              <span className="block text-sm font-normal text-slate">{t.bgte.entryHint}</span>
+            </span>
+          </Link>
           <section className="flex flex-col gap-4 rounded-card border border-edge bg-white p-4">
             <p>{ti.intro}</p>
             <p className="flex items-start gap-2 text-sm text-slate">

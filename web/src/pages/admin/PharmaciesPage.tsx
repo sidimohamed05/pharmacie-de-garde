@@ -118,6 +118,11 @@ function Row({ p, onAction }: { p: AdminPharmacyRow; onAction: (k: Kind) => void
       </p>
       {suspended && p.suspended_reason && <p className="text-sm text-warn-ink">{p.suspended_reason}</p>}
       <p className="text-sm">
+        <Link className="font-semibold underline" to={`/admin/pharmacies/${p.pharmacy_id}/bgte`} state={{ name: p.name }}>
+          {t.bgte.adminLink}
+        </Link>
+      </p>
+      <p className="text-sm">
         {ta.owner}:{' '}
         {p.owner_id ? (
           <Link className="font-semibold underline" to={`/admin/accounts/${p.owner_id}`}>

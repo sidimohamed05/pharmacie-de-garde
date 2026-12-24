@@ -370,3 +370,8 @@ Tout est collé dans Supabase, testé (toutes les lignes « نجح »), le code 
 ## 045 — قاموس الباركود المشترك (محلي، لم يُدفع)
 - الهجرة والاختبار (46) والواجهة و`/admin/barcodes` جاهزة؛ ملف BDPM (91 رابطاً) في `supabase/manual/`. التقرير: `docs/REPORT-045-barcodes.md`.
 - ترتيب الدفع: لصق 044 ← اختباراته ← لصق 045 ← اختباره ← (اختياري) BDPM ← push.
+
+## 046 — مزامنة مخزون BGTE وقاعدة الهامش (محلي، لم يُدفع)
+- الهجرة `046_bgte_sync.sql` + اختبار (55) + واجهة `/pro/stock/bgte` و`/admin/pharmacies/:id/bgte` + `PricingPanel` + قاعدة `PriceTrio`. التقرير: `docs/REPORT-046-bgte.md` (ترتيب اللصق، الأعداد، التحليل الجاف، قائمة التجربة).
+- ترتيب الدفع: لصق 046 ← اختباره (55) ← إعادة 015 (156) و037 وبقية اختبارات عدم الانحدار ← push.
+- xls القديم غير مدعوم (يُطلب حفظه xlsx). `private_data/` في `.gitignore`.
