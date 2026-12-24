@@ -1,20 +1,23 @@
-import { CircleX, Link2, LoaderCircle, Minus, PackagePlus, Pill, Plus, ScanBarcode, Search, TriangleAlert } from 'lucide-react'
+import { CircleX, LoaderCircle, Minus, PackagePlus, Pill, Plus, ScanBarcode, Search, TriangleAlert } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
-import { Link } from 'react-router'
 import { Alert, Button, Form, TextField } from '../../components/Form'
 import { Ltr, Num } from '../../components/Numbers'
 import { Plural, Template } from '../../components/Template'
 import { useI18n } from '../../i18n/context'
 import { MedicineSuggestBox } from '../../pro/MedicineSuggestBox'
+import { BarcodeResolve } from '../../pro/BarcodeResolve'
 import {
   addStockBatch,
   getMedicineBatches,
   getMedicineByBarcode,
-  getPharmacyCatalog,
+  isResolved,
+  resolveBarcode,
+  type DisputedBarcode,
+  type SuggestedBarcode,
+  type UnknownBarcode,
   getStock,
   getStockExpirySummary,
   getStockQuantity,
-  linkBarcode,
   sellMedicine,
   type CatalogMedicine,
   isManagerRole,
@@ -42,7 +45,6 @@ type StockEntry = { quantity: number; expired: number; medicine: Medicine }
 type Mode = 'scan' | 'name'
 
 const MAX_SALE = 100
-const linkClass = 'text-sm text-navy underline underline-offset-2'
 const stepButton =
   'flex size-11 shrink-0 items-center justify-center rounded-control border border-edge bg-white text-navy hover:border-teal hover:bg-teal-soft disabled:cursor-not-allowed disabled:opacity-50'
 
@@ -242,83 +244,6 @@ function NotStocked({ pharmacyId, medicine, isOwner, onAdded }: { pharmacyId: st
   )
 }
 
-/** Unknown barcode: the owner links it to a catalog medicine that has no barcode yet. */
-function LinkBarcode({ pharmacyId, code, onLinked }: { pharmacyId: string; code: string; onLinked: () => void }) {
-  const { t } = useI18n()
-  const [catalog, setCatalog] = useState<Medicine[] | null>(null)
-  const [query, setQuery] = useState('')
-  const [busyId, setBusyId] = useState<string | null>(null)
-  const [error, setError] = useState<string | null>(null)
-
-  useEffect(() => {
-    let active = true
-    getPharmacyCatalog(pharmacyId)
-      .then((list) => list.filter((m) => !m.barcode))
-      .catch(() => [] as Medicine[]) // logged by the data layer
-      .then((list) => {
-        if (active) setCatalog(list)
-      })
-    return () => {
-      active = false
-    }
-  }, [pharmacyId])
-
-  const stockIds = useMemo(() => new Set<string>(), [])
-
-  const link = async (m: Medicine) => {
-    setBusyId(m.id)
-    setError(null)
-    try {
-      await linkBarcode(pharmacyId, m.id, code)
-      setBusyId(null)
-      onLinked()
-    } catch (error) {
-      setBusyId(null)
-      setError(proErrorMessage(error, t))
-    }
-  }
-
-  return (
-    <div className="flex flex-col gap-3">
-      <p className="text-sm">{t.sell.linkHelp}</p>
-      {catalog === null ? (
-        <p className="text-sm text-slate">{t.common.loading}</p>
-      ) : (
-        <MedicineSuggestBox
-          pharmacyId={pharmacyId}
-          items={catalog}
-          stockIds={stockIds}
-          value={query}
-          onChange={setQuery}
-          onPick={(m) => {
-            if (busyId === null) void link(m)
-          }}
-          placeholder={t.sell.linkSearch}
-          noMatch={
-            <>
-              {t.sell.linkNoMatch}{' '}
-              <Link to="/pro" className={linkClass}>
-                {t.sell.linkAddInStock}
-              </Link>
-            </>
-          }
-          renderEnd={(m) =>
-            busyId === m.id ? (
-              <LoaderCircle size={16} aria-hidden="true" className="animate-spin" />
-            ) : (
-              <span className="inline-flex items-center gap-1 text-navy">
-                <Link2 size={16} aria-hidden="true" />
-                {t.sell.link}
-              </span>
-            )
-          }
-        />
-      )}
-      {error && <Alert kind="error">{error}</Alert>}
-    </div>
-  )
-}
-
 /** Search this pharmacy's stock by brand name or active ingredient (no case, no accents). */
 function StockSearch({ pharmacyId, onPick }: { pharmacyId: string; onPick: (entry: StockEntry) => void }) {
   const { t } = useI18n()
@@ -404,6 +329,8 @@ function Seller({ membership }: { membership: Membership }) {
   const [scanning, setScanning] = useState(true)
   const [manual, setManual] = useState('')
   const [current, setCurrent] = useState<Lookup | null>(null)
+  /** A scanned code the dictionary cannot open by itself: the team is asked (045). */
+  const [unresolved, setUnresolved] = useState<SuggestedBarcode | DisputedBarcode | UnknownBarcode | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [sold, setSold] = useState<{ name: string; count: number; left: number } | null>(null)
@@ -421,8 +348,16 @@ function Seller({ membership }: { membership: Membership }) {
         return
       }
       setLoading(true)
+      setUnresolved(null)
       try {
-        setCurrent(await lookup(pharmacyId, code))
+        // The shared dictionary first (045): known codes open at once; the others ask the team.
+        const resolution = await resolveBarcode(pharmacyId, code)
+        if (isResolved(resolution)) {
+          setCurrent(await lookup(pharmacyId, code))
+        } else {
+          setUnresolved(resolution)
+          setCurrent({ code, medicine: null, quantity: null, expired: 0 })
+        }
       } catch (e) {
         setCurrent(null)
         setError(proErrorMessage(e, t))
@@ -456,6 +391,7 @@ function Seller({ membership }: { membership: Membership }) {
     unlockFeedback()
     setMode(next)
     setCurrent(null)
+    setUnresolved(null)
     setSold(null)
     setError(null)
     setManual('')
@@ -558,14 +494,12 @@ function Seller({ membership }: { membership: Membership }) {
                 <TriangleAlert size={18} aria-hidden="true" />
                 <span className="text-navy">{t.sell.unknown}</span>
               </p>
-              {isOwner && current.code ? (
-                <LinkBarcode pharmacyId={pharmacyId} code={current.code} onLinked={() => void refresh()} />
-              ) : (
-                <p className="text-sm text-slate">{t.sell.askOwnerLink}</p>
-              )}
+              {unresolved && current.code ? (
+                <BarcodeResolve key={unresolved.code} pharmacyId={pharmacyId} resolution={unresolved} onResolved={() => void refresh()} />
+              ) : null}
               <div className="flex flex-col gap-2 border-t border-edge pt-3">
-                {isOwner && <p className="text-sm text-slate">{t.sell.orSellByName}</p>}
-                <Button variant={isOwner ? 'secondary' : 'primary'} onClick={() => choose('name')} className="w-full">
+                <p className="text-sm text-slate">{t.sell.orSellByName}</p>
+                <Button variant="secondary" onClick={() => choose('name')} className="w-full">
                   <Search size={18} aria-hidden="true" />
                   {t.sell.searchByNameAndSell}
                 </Button>

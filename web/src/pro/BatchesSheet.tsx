@@ -4,6 +4,7 @@ import { Alert, Button, Form, TextField } from '../components/Form'
 import { Num } from '../components/Numbers'
 import { Plural, Template } from '../components/Template'
 import { BottomSheet } from '../components/ui/BottomSheet'
+import { BoxScan } from './BoxScan'
 import { addStockBatch, discardBatch, getMedicineBatches, type StockBatch, type StockItem } from '../data'
 import { useI18n } from '../i18n/context'
 import { settle } from '../lib/settle'
@@ -27,6 +28,7 @@ export function BatchesSheet({
   item,
   canEdit,
   startAdding,
+  prefill,
   onClose,
   onChanged,
 }: {
@@ -34,6 +36,8 @@ export function BatchesSheet({
   item: StockItem | null
   canEdit: boolean
   startAdding: boolean
+  /** Expiry and batch number read from a DataMatrix on the box: the new-batch form starts with them (editable). */
+  prefill?: { expiry: string | null; lot: string | null }
   onClose: () => void
   /** The stock changed (a batch added or removed): the list behind the sheet reloads. */
   onChanged: (notice: string) => void
@@ -41,7 +45,7 @@ export function BatchesSheet({
   const { t } = useI18n()
   return (
     <BottomSheet open={item !== null} onClose={onClose} title={item ? t.expiry.batchesTitle.replace('{name}', item.medicine.name) : ''}>
-      {item && <BatchesBody key={item.medicine_id} pharmacyId={pharmacyId} item={item} canEdit={canEdit} startAdding={startAdding} onChanged={onChanged} />}
+      {item && <BatchesBody key={item.medicine_id} pharmacyId={pharmacyId} item={item} canEdit={canEdit} startAdding={startAdding} prefill={prefill} onChanged={onChanged} />}
     </BottomSheet>
   )
 }
@@ -51,12 +55,14 @@ function BatchesBody({
   item,
   canEdit,
   startAdding,
+  prefill,
   onChanged,
 }: {
   pharmacyId: string
   item: StockItem
   canEdit: boolean
   startAdding: boolean
+  prefill?: { expiry: string | null; lot: string | null }
   onChanged: (notice: string) => void
 }) {
   const { t } = useI18n()
@@ -177,7 +183,7 @@ function BatchesBody({
       {/* Receiving boxes: owner and worker (both enter the purchase and the sale price); a viewer never sees the form. */}
       {!isViewer &&
         (adding ? (
-          <NewBatchForm salePrice={item.sale_price} onSave={added} onCancel={() => setAdding(false)} />
+          <NewBatchForm pharmacyId={pharmacyId} medicineId={item.medicine_id} salePrice={item.sale_price} prefill={prefill} onSave={added} onCancel={() => setAdding(false)} />
         ) : (
           <Button type="button" variant="secondary" className="self-start" onClick={() => setAdding(true)}>
             <PackagePlus size={18} aria-hidden="true" />
@@ -188,12 +194,12 @@ function BatchesBody({
   )
 }
 
-function NewBatchForm({ salePrice, onSave, onCancel }: { salePrice: number | null; onSave: (quantity: number, expiresOn: string, batchNo: string, cost: number | null, price: number | null) => Promise<string | null>; onCancel: () => void }) {
+function NewBatchForm({ pharmacyId, medicineId, salePrice, prefill, onSave, onCancel }: { pharmacyId: string; medicineId: string; salePrice: number | null; prefill?: { expiry: string | null; lot: string | null }; onSave: (quantity: number, expiresOn: string, batchNo: string, cost: number | null, price: number | null) => Promise<string | null>; onCancel: () => void }) {
   const { t } = useI18n()
   const tx = t.expiry
   const [quantity, setQuantity] = useState('')
-  const [expiresOn, setExpiresOn] = useState('')
-  const [batchNo, setBatchNo] = useState('')
+  const [expiresOn, setExpiresOn] = useState(prefill?.expiry ?? '')
+  const [batchNo, setBatchNo] = useState(prefill?.lot ?? '')
   const [cost, setCost] = useState('')
   const [price, setPrice] = useState(priceText(salePrice))
   const [busy, setBusy] = useState(false)
@@ -220,6 +226,14 @@ function NewBatchForm({ salePrice, onSave, onCancel }: { salePrice: number | nul
         autoFocus
         value={quantity}
         onChange={(e) => setQuantity(e.target.value.replace(/\D/g, '').slice(0, 6))}
+      />
+      <BoxScan
+        pharmacyId={pharmacyId}
+        medicineId={medicineId}
+        onInfo={(info) => {
+          if (info.expiry) setExpiresOn(info.expiry)
+          if (info.lot) setBatchNo(info.lot)
+        }}
       />
       <ExpiryField value={expiresOn} onChange={setExpiresOn} />
       <TextField label={tx.batchNo} dir="ltr" maxLength={40} value={batchNo} onChange={(e) => setBatchNo(e.target.value)} hint={tx.batchNoHint} />

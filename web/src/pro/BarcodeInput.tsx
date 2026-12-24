@@ -1,6 +1,7 @@
 import { lazy, Suspense, useId, useState } from 'react'
 import { ScanBarcode, X } from 'lucide-react'
 import { useI18n } from '../i18n/context'
+import { parseScan, type ScanInfo } from '../sell/gs1'
 import { normalizeBarcode, scanFeedback, unlockFeedback } from '../sell/scan'
 
 // The camera library (zxing) loads only when the scanner opens (same scanner as the sale screen).
@@ -19,12 +20,15 @@ export function BarcodeInput({
   hint,
   label,
   autoFocus,
+  onScanned,
 }: {
   value: string
   onChange: (value: string) => void
   hint?: string
   label?: string
   autoFocus?: boolean
+  /** After a camera scan: what the box said (expiry and batch number of a DataMatrix), to prefill the form. */
+  onScanned?: (info: ScanInfo) => void
 }) {
   const { t } = useI18n()
   const id = useId()
@@ -66,6 +70,7 @@ export function BarcodeInput({
             onScan={(text) => {
               scanFeedback()
               onChange(normalizeBarcode(text))
+              onScanned?.(parseScan(text))
               setScanning(false)
             }}
           />

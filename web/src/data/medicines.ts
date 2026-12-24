@@ -21,9 +21,12 @@ export function searchMedicines(query: string, limit = 8): Promise<FoundMedicine
   )
 }
 
-/** The catalog medicine with this (normalized) barcode, or null. */
+/**
+ * The medicine of this barcode, or null. Citizens see only codes that are confirmed by two pharmacies or official
+ * (045: the shared barcode dictionary); a lone suggestion or a disputed code is never shown.
+ */
 export async function findMedicineByBarcode(barcode: string): Promise<Medicine | null> {
-  const { data, error } = await client().from('medicines').select(MEDICINE_COLUMNS).eq('barcode', barcode).maybeSingle()
+  const { data, error } = await client().rpc('find_medicine_by_barcode', { p_code: barcode })
   if (error) fail('findMedicineByBarcode', error)
   return (data as Medicine | null) ?? null
 }

@@ -5,6 +5,8 @@ import { Alert, Button, Form, TextField } from '../components/Form'
 import { BottomSheet } from '../components/ui/BottomSheet'
 import { NotInRegistryBadge } from '../components/ui/NotInRegistryBadge'
 import { BarcodeInput } from './BarcodeInput'
+import { scanNote } from './boxScan'
+import { StockScanButton, StockScanSheet } from './StockScan'
 import { Ltr, Num, Price } from '../components/Numbers'
 import { Plural, Template } from '../components/Template'
 import { useI18n } from '../i18n/context'
@@ -228,6 +230,7 @@ function ChosenMedicineForm({
   const [price, setPrice] = useState(priceText(medicine.official_price))
   const [cost, setCost] = useState('')
   const [barcode, setBarcode] = useState('')
+  const [scanned, setScanned] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -262,8 +265,18 @@ function ChosenMedicineForm({
       <TextField label={t.expiry.batchNo} dir="ltr" maxLength={40} value={batchNo} onChange={(e) => setBatchNo(e.target.value)} hint={t.expiry.batchNoHint} />
       <PriceTrio sale={price} onSale={setPrice} cost={cost} onCost={setCost} official={medicine.official_price} />
       {!medicine.barcode && (
-        <BarcodeInput value={barcode} onChange={setBarcode} hint={t.pro.stock.barcodeHint} />
+        <BarcodeInput
+          value={barcode}
+          onChange={setBarcode}
+          hint={t.pro.stock.barcodeHint}
+          onScanned={(info) => {
+            if (info.expiry) setExpiresOn(info.expiry)
+            if (info.lot) setBatchNo(info.lot)
+            setScanned(scanNote(t, info))
+          }}
+        />
       )}
+      {scanned && <Alert kind="info">{scanned}</Alert>}
       {error && <Alert kind="error">{error}</Alert>}
       <Button
         type="submit"
@@ -597,6 +610,7 @@ function NewMedicineForm({
   const [dci, setDci] = useState('')
   const [form, setForm] = useState('')
   const [barcode, setBarcode] = useState('')
+  const [scanned, setScanned] = useState<string | null>(null)
   const [quantity, setQuantity] = useState('')
   const [price, setPrice] = useState('')
   const [expiresOn, setExpiresOn] = useState('')
@@ -658,7 +672,17 @@ function NewMedicineForm({
       <TextField label={t.pro.stock.medicineName} dir="ltr" required minLength={2} maxLength={200} value={name} onChange={(e) => setName(e.target.value)} hint={t.pro.stock.medicineNameHint} />
       <TextField label={t.pro.stock.dci} dir="ltr" value={dci} onChange={(e) => setDci(e.target.value)} hint={t.pro.stock.dciHint} />
       <TextField label={t.pro.stock.form} dir="ltr" value={form} onChange={(e) => setForm(e.target.value)} hint={t.pro.stock.formHint} />
-      <BarcodeInput value={barcode} onChange={setBarcode} hint={t.pro.stock.barcodeHint} />
+      <BarcodeInput
+        value={barcode}
+        onChange={setBarcode}
+        hint={t.pro.stock.barcodeHint}
+        onScanned={(info) => {
+          if (info.expiry) setExpiresOn(info.expiry)
+          if (info.lot) setBatchNo(info.lot)
+          setScanned(scanNote(t, info))
+        }}
+      />
+      {scanned && <Alert kind="info">{scanned}</Alert>}
       <TextField
         label={t.pro.stock.quantity}
         dir="ltr"
@@ -716,7 +740,8 @@ export function StockPanel({
   const [barcodeItem, setBarcodeItem] = useState<StockItem | null>(null)
   const [priceItem, setPriceItem] = useState<StockItem | null>(null)
   const [summary, setSummary] = useState<Map<string, ExpirySummary>>(new Map())
-  const [batchesItem, setBatchesItem] = useState<{ item: StockItem; adding: boolean } | null>(null)
+  const [batchesItem, setBatchesItem] = useState<{ item: StockItem; adding: boolean; prefill?: { expiry: string | null; lot: string | null } } | null>(null)
+  const [scanOpen, setScanOpen] = useState(false)
 
   useEffect(() => {
     let active = true
@@ -922,10 +947,13 @@ export function StockPanel({
             )}
           </div>
           {canEdit && (
-            <Button type="button" onClick={() => setAdding(true)}>
-              <Plus size={18} aria-hidden="true" />
-              {t.pro.stock.addButton}
-            </Button>
+            <div className="flex flex-wrap gap-2">
+              <StockScanButton onClick={() => setScanOpen(true)} />
+              <Button type="button" onClick={() => setAdding(true)}>
+                <Plus size={18} aria-hidden="true" />
+                {t.pro.stock.addButton}
+              </Button>
+            </div>
           )}
         </div>
 
@@ -1052,12 +1080,30 @@ export function StockPanel({
         />
       )}
       {canEdit && <PriceSheet item={priceItem} onClose={() => setPriceItem(null)} onSave={savePrice} />}
+      {canEdit && (
+        <StockScanSheet
+          pharmacyId={pharmacyId}
+          open={scanOpen}
+          onClose={() => setScanOpen(false)}
+          onFound={(medicine, info) => {
+            setScanOpen(false)
+            const found = items?.find((i) => i.medicine_id === medicine.id)
+            if (found) {
+              setNotice(null)
+              setBatchesItem({ item: found, adding: true, prefill: { expiry: info.expiry, lot: info.lot } })
+            } else {
+              setNotice(t.barcodes.notInStock.replace('{name}', medicine.name))
+            }
+          }}
+        />
+      )}
       <BatchesSheet
-        key={batchesItem ? `${batchesItem.item.medicine_id}-${batchesItem.adding}` : 'closed'}
+        key={batchesItem ? `${batchesItem.item.medicine_id}-${batchesItem.adding}-${batchesItem.prefill?.lot ?? ''}` : 'closed'}
         pharmacyId={pharmacyId}
         item={batchesItem?.item ?? null}
         canEdit={canEdit}
         startAdding={batchesItem?.adding ?? false}
+        prefill={batchesItem?.prefill}
         onClose={() => setBatchesItem(null)}
         onChanged={(message) => {
           setNotice(message)

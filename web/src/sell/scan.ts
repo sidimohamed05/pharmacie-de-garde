@@ -1,16 +1,21 @@
 /**
- * Scanned text → barcode as stored in the catalog.
- * - GS1 DataMatrix on medicine boxes: "01" + GTIN-14 (+ batch, expiry…) → the GTIN.
- * - A GTIN-14 starting with 0 is the EAN-13 printed under the bars.
+ * Scanned text → the code as the dictionary stores it. SAME RULE as private.normalize_barcode (045, SQL):
+ * - GS1 DataMatrix on medicine boxes: "01" + GTIN-14 (+ expiry, batch…) → the GTIN, brackets and separators ignored.
+ * - A GTIN-14 starting with 0 is the EAN-13 printed under the bars (CIP13); a 12-digit UPC-A gets a leading 0.
+ * - Spaces and the symbology prefix ("]d2") are dropped; letters are upper-cased.
+ * Returns '' when nothing usable is left.
  */
 export function normalizeBarcode(raw: string): string {
-  // Remove spaces and GS1 group separators; drop a symbology prefix like "]d2".
-  const GS = String.fromCharCode(29) // GS1 group separator
-  const text = raw.split(GS).join('').replace(/\s/g, '').replace(/^\][A-Za-z]\d/, '')
-  const gs1 = text.match(/^01(\d{14})/)
-  const digits = gs1 ? gs1[1] : text
-  if (/^\d{14}$/.test(digits) && digits.startsWith('0')) return digits.slice(1)
-  return digits
+  const GS = String.fromCharCode(29) // GS1 group separator (FNC1)
+  let v = raw.split(GS).join('').replace(/\s/g, '').replace(/^\][A-Za-z]\d/, '')
+  v = v.replace(/[()]/g, '')
+  if (/^01\d{14}/.test(v)) v = v.slice(2, 16)
+  if (/^\d+$/.test(v)) {
+    if (v.length === 14 && v.startsWith('0')) v = v.slice(1)
+    else if (v.length === 12) v = '0' + v
+  }
+  v = v.toUpperCase()
+  return /^[0-9A-Z-]{4,64}$/.test(v) ? v : ''
 }
 
 /** Same rule as private.valid_barcode (006). */

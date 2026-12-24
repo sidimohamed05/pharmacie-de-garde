@@ -119,6 +119,7 @@ export const router = createBrowserRouter([
           { path: '/admin/accounts/:id', lazy: lazyDefault(() => import('./pages/admin/AccountPage')) },
           { path: '/admin/registry', lazy: lazyDefault(() => import('./pages/admin/RegistryPage')) },
           { path: '/admin/medicines', lazy: lazyDefault(() => import('./pages/admin/MedicinesPage')) },
+          { path: '/admin/barcodes', lazy: lazyDefault(() => import('./pages/admin/BarcodesPage')) },
           { path: '/admin/subscriptions', lazy: lazyDefault(() => import('./pages/admin/SubscriptionsPage')) },
           { path: '/admin/payments', lazy: lazyDefault(() => import('./pages/admin/PaymentsPage')) },
           { path: '/admin/security', lazy: lazyDefault(() => import('./pages/admin/SecurityPage')) },
