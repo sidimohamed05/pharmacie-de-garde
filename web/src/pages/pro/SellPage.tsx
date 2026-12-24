@@ -22,8 +22,7 @@ import { expiryProblem } from '../../lib/expiry'
 import { ExpiryField } from '../../pro/ExpiryField'
 import { proErrorMessage } from '../../pro/errors'
 import { costOk, parseCost, parsePrice, priceText } from '../../pro/price'
-import { CostField } from '../../pro/CostField'
-import { PriceField } from '../../pro/PriceField'
+import { PriceTrio } from '../../pro/PriceTrio'
 import { ProPage } from '../../pro/ProPage'
 import { useMembership, type Membership } from '../../pro/membership'
 import { LOW_STOCK_THRESHOLD } from '../../pro/stockLevels'
@@ -221,8 +220,7 @@ function NotStocked({ pharmacyId, medicine, isOwner, onAdded }: { pharmacyId: st
             onChange={(e) => setQuantity(e.target.value.replace(/\D/g, '').slice(0, 6))}
           />
           <ExpiryField value={expiresOn} onChange={setExpiresOn} />
-          <PriceField value={price} onChange={setPrice} official={medicine.official_price} />
-          <CostField salePrice={price} value={cost} onChange={setCost} />
+          <PriceTrio sale={price} onSale={setPrice} cost={cost} onCost={setCost} official={medicine.official_price} />
           <div>
             <Button
               type="submit"

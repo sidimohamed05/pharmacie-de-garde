@@ -31,8 +31,7 @@ import { settle } from '../lib/settle'
 import { proErrorMessage } from './errors'
 import { LOW_STOCK_THRESHOLD } from './stockLevels'
 import { costOk, parseCost, parsePrice, priceText } from './price'
-import { CostField } from './CostField'
-import { PriceField } from './PriceField'
+import { PriceTrio, priceChangeNotice } from './PriceTrio'
 import { MedicineSuggestBox } from './MedicineSuggestBox'
 import { BatchesSheet } from './BatchesSheet'
 import { ExpiryField } from './ExpiryField'
@@ -261,8 +260,7 @@ function ChosenMedicineForm({
       />
       <ExpiryField value={expiresOn} onChange={setExpiresOn} />
       <TextField label={t.expiry.batchNo} dir="ltr" maxLength={40} value={batchNo} onChange={(e) => setBatchNo(e.target.value)} hint={t.expiry.batchNoHint} />
-      <PriceField value={price} onChange={setPrice} official={medicine.official_price} />
-      <CostField salePrice={price} value={cost} onChange={setCost} />
+      <PriceTrio sale={price} onSale={setPrice} cost={cost} onCost={setCost} official={medicine.official_price} />
       {!medicine.barcode && (
         <BarcodeInput value={barcode} onChange={setBarcode} hint={t.pro.stock.barcodeHint} />
       )}
@@ -371,12 +369,16 @@ function PriceSheet({
 function PriceForm({ item, onSave, onDone }: { item: StockItem; onSave: (medicineId: string, price: number) => Promise<AddResult>; onDone: () => void }) {
   const { t } = useI18n()
   const [price, setPrice] = useState(priceText(item.sale_price ?? item.medicine.official_price))
+  // The purchase price and the percentage here only help work out the sale price: just the sale price is saved.
+  const [cost, setCost] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const submit = async (event: FormEvent) => {
     event.preventDefault()
     const p = parsePrice(price)
-    if (p === null) return
+    if (p === null || !costOk(cost)) return
+    const notice = priceChangeNotice(item.sale_price, p, t.pro.stock.priceChangeConfirm)
+    if (notice && !window.confirm(notice)) return
     setBusy(true)
     const failed = await onSave(item.medicine_id, p)
     setBusy(false)
@@ -385,9 +387,9 @@ function PriceForm({ item, onSave, onDone }: { item: StockItem; onSave: (medicin
   }
   return (
     <Form onSubmit={submit} className="flex flex-col gap-3">
-      <PriceField value={price} onChange={setPrice} official={item.medicine.official_price} autoFocus />
+      <PriceTrio sale={price} onSale={setPrice} cost={cost} onCost={setCost} official={item.medicine.official_price} autoFocusSale />
       {error && <Alert kind="error">{error}</Alert>}
-      <Button type="submit" loading={busy} loadingLabel={t.presence.saving} disabled={parsePrice(price) === null}>
+      <Button type="submit" loading={busy} loadingLabel={t.presence.saving} disabled={parsePrice(price) === null || !costOk(cost)}>
         <TagIcon size={18} aria-hidden="true" />
         {t.pro.stock.priceSave}
       </Button>
@@ -667,8 +669,7 @@ function NewMedicineForm({
       />
       <ExpiryField value={expiresOn} onChange={setExpiresOn} />
       <TextField label={t.expiry.batchNo} dir="ltr" maxLength={40} value={batchNo} onChange={(e) => setBatchNo(e.target.value)} hint={t.expiry.batchNoHint} />
-      <PriceField value={price} onChange={setPrice} />
-      <CostField salePrice={price} value={cost} onChange={setCost} />
+      <PriceTrio sale={price} onSale={setPrice} cost={cost} onCost={setCost} />
       {error && <Alert kind="error">{error}</Alert>}
       <div className="flex flex-wrap gap-2">
         <Button

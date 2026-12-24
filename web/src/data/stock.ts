@@ -307,7 +307,7 @@ export async function getExpiringBatches(pharmacyId: string, months = 3): Promis
 
 /**
  * Any active member (036): receives a batch (adds it to the stock list if needed). `expiresOn`: YYYY-MM-DD,
- * required, not in the past. `cost` = purchase price of one box (optional); a worker cannot set `price` (not_owner).
+ * required, not in the past. `cost` = purchase price of one box (optional); a worker may set `price` too (043); a viewer cannot (not_writer).
  * Errors: expiry_required, expiry_in_past, invalid_expiry, invalid_batch_no, invalid_quantity, invalid_price, invalid_cost.
  * Returns the new total quantity.
  */

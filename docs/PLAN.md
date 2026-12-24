@@ -336,3 +336,9 @@ Aujourd'hui : **aucune sauvegarde automatique** (projet gratuit). Le bouton « �
 - Web: seller filter hidden for a worker + note « مبيعاتك أنت فقط » (ar/fr/en `transactions.ownOnly`).
 - `MedicineSuggestBox` overlapping lines: already fixed in `237b08d` (same box used by « add from reference »).
 - Push order: paste 041 → run its test → THEN push.
+
+### 2026-12-24 — 043 worker enters the sale price on receiving; linked price fields — local, **not pushed** (waiting for 043 to be pasted + tested)
+- **043_worker_sets_sale_price_on_receive** (patches the live `public.add_stock_batch` like 037/038: removes the `not_owner` check on `p_sale_price`; write guard, paid lock, validation unchanged). Test `supabase/tests/043_worker_sets_sale_price_on_receive_test.sql` (not run locally — no PGlite harness this session; expected all rows « نجح »). The server already saved a given sale price as the pharmacy's price (`receive_batch`).
+- Side effect: in `036_purchase_cost_profit_test.sql` the row « worker receives a batch… » expected `not_owner` for a worker's sale price; after 043 it returns `no error / invalid_cost / invalid_cost / not_member` — expected.
+- Web: new `pro/PriceTrio.tsx` replaces `CostField` (purchase price · sale price · profit %, any two work out the third; a worker has no % field, no profit). Used in « add batch » (sale price pre-filled with the current one; confirm « سيتغير سعر البيع من X إلى Y » when it changes, also in edit-price), « add from catalog », « new medicine », sell-page add form, and the edit-price / « أكمل الأسعار » sheet (purchase price and % there are a calculator only: just the sale price is saved). The batch form is hidden from a viewer. Note « سعر البيع يظهر للمواطنين ».
+- Push order: paste 043 → run its test → THEN push.
