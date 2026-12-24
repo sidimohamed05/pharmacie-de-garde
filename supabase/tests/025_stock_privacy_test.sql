@@ -126,7 +126,7 @@ begin
       and not exists (select 1 from pg_depend d where d.objid = p.oid and d.deptype = 'e')
       and p.prosrc not like '%private.assert_not_anonymous%';
     names := array_append(names, 'anon can call exactly these functions'::text);
-    oks := array_append(oks, got = 'get_medicine_availability, get_medicine_stock_levels, get_pharmacy_hours, get_pharmacy_medicine_level, get_pharmacy_services, offline_catalog, offline_pharmacy_hours, search_medicines');
+    oks := array_append(oks, got = 'find_medicine_by_barcode, get_medicine_availability, get_medicine_stock_levels, get_pharmacy_hours, get_pharmacy_medicine_level, get_pharmacy_services, offline_catalog, offline_pharmacy_hours, search_medicines');
     details := array_append(details, coalesce(got, 'none'));
 
     select string_agg(p.oid::regprocedure::text, ', ') into got
@@ -134,7 +134,7 @@ begin
     where s.nspname = 'public'
       and has_function_privilege('authenticated', p.oid, 'execute')
       and p.proname not in ('create_reservation', 'cancel_reservation', 'get_medicine_availability', 'search_medicines', 'get_pharmacy_services',
-                            'get_pharmacy_medicine_level', 'get_medicine_stock_levels', 'get_pharmacy_hours',
+                            'get_pharmacy_medicine_level', 'get_medicine_stock_levels', 'get_pharmacy_hours', 'find_medicine_by_barcode',
                             'register_push_token', 'unregister_push_token', -- 032: anonymous citizens too
                             'offline_catalog', 'offline_pharmacy_hours')
       and not exists (select 1 from pg_depend d where d.objid = p.oid and d.deptype = 'e')
