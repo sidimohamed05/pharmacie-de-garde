@@ -1,3 +1,4 @@
+import { Link } from 'react-router'
 import { useAuth } from '../../auth/context'
 import { PharmacistLink } from '../../components/PharmacistLink'
 import { BottomSheet } from '../../components/ui/BottomSheet'
@@ -20,6 +21,9 @@ export function SettingsSheet({ open, onClose }: { open: boolean; onClose: () =>
           {t.guide.about}
         </h3>
         <p className="mt-1 text-sm text-slate">{t.guide.credits}</p>
+        <Link to="/privacy" onClick={onClose} className="mt-2 inline-block text-sm font-semibold text-teal-dark underline">
+          {t.privacy.link}
+        </Link>
       </section>
     </BottomSheet>
   )

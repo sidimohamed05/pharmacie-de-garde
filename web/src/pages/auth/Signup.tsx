@@ -90,12 +90,19 @@ export function Signup() {
       title={viewer ? t.viewer.auth.signupTitle : t.auth.signupTitle}
       space={viewer ? t.viewer.auth.space : undefined}
       footer={
-        <p>
-          {t.auth.haveAccount}{' '}
-          <Link to="/login" className={linkClass}>
-            {t.auth.login}
-          </Link>
-        </p>
+        <>
+          <p>
+            {t.auth.haveAccount}{' '}
+            <Link to="/login" className={linkClass}>
+              {t.auth.login}
+            </Link>
+          </p>
+          <p>
+            <Link to="/privacy" className={linkClass}>
+              {t.privacy.title}
+            </Link>
+          </p>
+        </>
       }
     >
       <Form onSubmit={submit} className="flex flex-col gap-3.5">

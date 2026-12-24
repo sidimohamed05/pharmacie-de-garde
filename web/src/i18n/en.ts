@@ -1270,6 +1270,19 @@ const en: Messages = {
     headers: ['Date', 'Time', 'Medicine', 'Form', 'Quantity', 'Sale price', 'Amount', 'Type', 'Staff member'],
     headersMoney: ['Purchase price', 'Cost', 'Profit'],
   },
+  privacy: {
+    link: 'Privacy',
+    title: 'Privacy policy',
+    intro: 'Dawaï shows citizens which pharmacies are really open and which medicines are available. This page explains simply what we collect and why.',
+    updated: 'Last updated: December 2026',
+    sections: [
+      { h: 'What we collect', p: ['Pharmacist accounts: name, email and phone number.', 'Stock and prices: the pharmacy’s items, quantities, purchase and sale prices and sales.', 'Face data for attendance: a digital template derived from the employee’s face, used to prove they are present. No face photo is stored.', 'The pharmacy’s location (to show it on the map) and the employee’s position at clock-in, only to compute the distance.'] },
+      { h: 'Why', p: ['To show citizens the pharmacies that are really open and the medicines available, and to manage pharmacists’ accounts and subscriptions.'] },
+      { h: 'Who sees it', p: ['A citizen only sees the pharmacy’s name, address and phone, whether it is open and has the medicine (available / limited / unavailable) and its price there, never a quantity.', 'Purchase prices, profit and statistics are seen only by the pharmacy’s owner, co-owner and linked viewer; an employee sees their own sales.', 'Nobody can read a face template through the app; it is compared inside the server only.'] },
+      { h: 'We do not sell your data', p: ['We do not sell, rent or share your data with advertisers.'] },
+      { h: 'Deletion request', p: ['To delete your account and data (face data included), write to {mail} and we will delete them.'] },
+    ],
+  },
   adminPh: {
     title: 'Pharmacies',
     all: 'All',

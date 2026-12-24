@@ -158,6 +158,11 @@ export function AccountSection() {
         <span className="flex-1 font-semibold">{t.proSettings.citizenView}</span>
         <Chevron size={18} aria-hidden="true" className="text-slate" />
       </Link>
+      <Link to="/privacy" className={row}>
+        <ShieldCheck size={20} aria-hidden="true" className="text-teal-dark" />
+        <span className="flex-1 font-semibold">{t.privacy.title}</span>
+        <Chevron size={18} aria-hidden="true" className="text-slate" />
+      </Link>
       <Button
         variant="danger"
         icon={LogOut}

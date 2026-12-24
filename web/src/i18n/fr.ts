@@ -1270,6 +1270,19 @@ const fr: Messages = {
     headers: ['Date', 'Heure', 'Médicament', 'Forme', 'Quantité', 'Prix de vente', 'Montant', 'Type', 'Employé'],
     headersMoney: ["Prix d'achat", 'Coût', 'Bénéfice'],
   },
+  privacy: {
+    link: 'Confidentialité',
+    title: 'Politique de confidentialité',
+    intro: 'Dawaï montre aux citoyens les pharmacies réellement ouvertes et les médicaments disponibles. Cette page explique simplement ce que nous collectons et pourquoi.',
+    updated: 'Dernière mise à jour : décembre 2026',
+    sections: [
+      { h: 'Ce que nous collectons', p: ['Comptes de pharmaciens : nom, e-mail et téléphone.', 'Stock et prix : articles de la pharmacie, quantités, prix d’achat et de vente, ventes.', 'Données du visage pour la présence : une empreinte numérique dérivée du visage de l’employé, pour prouver sa présence. Aucune photo de visage n’est conservée.', 'L’emplacement de la pharmacie (pour la carte) et la position de l’employé au pointage, seulement pour calculer la distance.'] },
+      { h: 'Pourquoi', p: ['Pour montrer aux citoyens les pharmacies réellement ouvertes et les médicaments disponibles, et gérer les comptes et abonnements des pharmaciens.'] },
+      { h: 'Qui les voit', p: ['Un citoyen voit seulement le nom, l’adresse et le téléphone de la pharmacie, si elle est ouverte et a le médicament (disponible / limité / indisponible) et son prix, jamais une quantité.', 'Les prix d’achat, le bénéfice et les statistiques ne sont vus que par le propriétaire, le copropriétaire et l’observateur lié ; un employé voit ses propres ventes.', 'Personne ne peut lire une empreinte de visage depuis l’application ; elle est comparée dans le serveur uniquement.'] },
+      { h: 'Nous ne vendons pas vos données', p: ['Nous ne vendons, ne louons ni ne partageons vos données avec des annonceurs.'] },
+      { h: 'Demande de suppression', p: ['Pour supprimer votre compte et vos données (visage compris), écrivez à {mail} et nous les supprimerons.'] },
+    ],
+  },
   adminPh: {
     title: 'Pharmacies',
     all: 'Toutes',
