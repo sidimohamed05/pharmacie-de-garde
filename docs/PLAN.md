@@ -382,3 +382,7 @@ Tout est collé dans Supabase, testé (toutes les lignes « نجح »), le code 
 - الهجرة `047_visible_products_exclusions.sql` + اختبار (**32 صفاً**) + `/admin/pharmacies/:id/items` وتبويب «مستبعدة». التقرير: `docs/REPORT-047-visible-exclusions.md`.
 - 046 كانت ملصقة ومدفوعة (الكود). قرار 047: لا مراجعة قبل الظهور؛ `unregistered` ← `excluded` مع «إلغاء الاستبعاد»؛ استبعاد صنف في صيدلية واحدة يزيل صف التوفر العام عندها فقط.
 - ترتيب الدفع: لصق 047 ← اختباره (32) ← إعادة 046 (89) و015 (**162**) ← push.
+
+## 048 — `where true` لتحديثات الصف الواحد (safeupdate) ⏳ بانتظار اللصق والاختبار
+- في الإنتاج عُدّلت يدوياً `public.admin_set_payment_settings` (خطأ 21000: UPDATE requires a WHERE clause). الهجرة `048_safeupdate_where.sql` تطابقها وتصلح `private.admin_set_pricing` (046) — الدالة الوحيدة الأخرى. الفحص على 001–047: بقية الأوامر بلا WHERE هي خطوات هجرة علوية منفَّذة (020، 035، 038) وليست دوال؛ لا DELETE بلا WHERE.
+- الاختبار: `supabase/tests/048_safeupdate_where_test.sql` (7 صفوف متوقعة «نجح»). commit محلي فقط، لا push قبل لصقه واختباره.
