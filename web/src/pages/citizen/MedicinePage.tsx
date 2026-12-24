@@ -8,7 +8,7 @@ import { FEATURE_AI } from '../../lib/features'
 import { LocationNote } from '../../citizen/home/LocationNote'
 import { ReserveButton } from '../../citizen/reserve/ReserveButton'
 import { ReserveSheet, type ReserveTarget } from '../../citizen/reserve/ReserveSheet'
-import { Ago, Distance, MonthText, Num, Price, TimeOfDay } from '../../components/Numbers'
+import { Ago, Distance, Num, Price, TimeOfDay } from '../../components/Numbers'
 import { Plural, Template } from '../../components/Template'
 import { ButtonLink } from '../../components/ui/Button'
 import { Card } from '../../components/ui/Card'
@@ -260,21 +260,11 @@ export function MedicinePage() {
           </Card>
         )}
 
-        {med && med.source !== 'pharmacy' && med.official_price !== null && (
+        {/* The registry price is not shown to citizens (046): the price is the pharmacy's own, given with each pharmacy. */}
+        {med && med.source !== 'pharmacy' && med.registry_status === 'out' && (
           <Card className="mx-4 mt-2.5 flex items-center gap-3">
             <BadgeCheck size={22} aria-hidden="true" className="shrink-0 text-teal-dark" />
-            <div className="min-w-0">
-              <p className="text-[15px]">
-                {t.medicine.officialPrice}{' '}
-                <strong className="font-bold">
-                  <Price value={med.official_price} />
-                </strong>
-              </p>
-              <p className="mt-0.5 text-xs text-slate">
-                {med.price_date ? <Template text={t.medicine.registryOf} values={{ date: <MonthText day={med.price_date} /> }} /> : t.medicine.registry}
-                {med.registry_status === 'out' && ` · ${t.medicine.registryOut}`}
-              </p>
-            </div>
+            <p className="min-w-0 text-sm">{t.medicine.registryOut}</p>
           </Card>
         )}
 

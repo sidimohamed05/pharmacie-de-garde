@@ -1,8 +1,8 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Alert, Button, Form, TextField } from '../../components/Form'
-import { Num } from '../../components/Numbers'
+import { Num, Price } from '../../components/Numbers'
 import { Template } from '../../components/Template'
-import { adminSetPricing, getPricingRules, setPharmacyPricing, type PricingRulesData } from '../../data'
+import { adminSetPricing, getPricingRules, recomputePrices, setPharmacyPricing, type PricingRulesData, type RecomputeResult } from '../../data'
 import { useI18n } from '../../i18n/context'
 import { proErrorMessage } from '../errors'
 import { resetPricingRules } from '../pricingRules'
@@ -19,6 +19,93 @@ const toRate = (text: string): number | null => {
  * rate »). `null` = the general rule (supervisor): threshold, both rates and the rounding step.
  */
 export function PricingPanel({ pharmacyId }: { pharmacyId: string | null }) {
+  return (
+    <div className="flex flex-col gap-4">
+      <RuleForm pharmacyId={pharmacyId} />
+      {pharmacyId && <RecomputeBox pharmacyId={pharmacyId} />}
+    </div>
+  )
+}
+
+/**
+ * Optional: the rule applied to the current prices of the items whose purchase price is known. A preview first (counts and
+ * examples), then « recompute ». Changing the rule alone never changes a current price.
+ */
+function RecomputeBox({ pharmacyId }: { pharmacyId: string }) {
+  const { t } = useI18n()
+  const tp = t.bgte.pricing
+  const [result, setResult] = useState<RecomputeResult | null>(null)
+  const [done, setDone] = useState<number | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  async function run(preview: boolean) {
+    setBusy(true)
+    setError(null)
+    setDone(null)
+    try {
+      const r = await recomputePrices(pharmacyId, preview)
+      if (preview) setResult(r)
+      else {
+        setResult(null)
+        setDone(r.changed)
+      }
+    } catch (e) {
+      setError(proErrorMessage(e, t))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <section className="flex flex-col gap-3 rounded-card border border-edge bg-white p-4">
+      <div>
+        <h2 className="font-semibold">{tp.recomputeTitle}</h2>
+        <p className="text-sm text-slate">{tp.recomputeHint}</p>
+      </div>
+      {error && <Alert kind="error">{error}</Alert>}
+      {done !== null && <Alert kind="success"><Template text={tp.recomputeDone} values={{ n: <Num value={done} /> }} /></Alert>}
+      {result && (
+        <div className="flex flex-col gap-2 text-sm">
+          <p>
+            <Template
+              text={tp.recomputeResult}
+              values={{ n: <Num value={result.changed} />, same: <Num value={result.unchanged} />, none: <Num value={result.no_cost} /> }}
+            />
+          </p>
+          {result.sample.length > 0 && (
+            <details>
+              <summary className="cursor-pointer font-medium">{tp.recomputeExamples}</summary>
+              <ul className="mt-2 flex flex-col gap-1">
+                {result.sample.map((r) => (
+                  <li key={r.medicine_id} className="flex flex-wrap justify-between gap-2">
+                    <bdi>{r.name}</bdi>
+                    <span className="tabular-nums">
+                      {r.old === null ? '—' : <Price value={r.old} />} → <Price value={r.new} />
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
+        </div>
+      )}
+      <div className="flex flex-wrap gap-2">
+        <Button type="button" variant="secondary" loading={busy && !result} disabled={busy} onClick={() => void run(true)}>
+          {tp.recomputePreview}
+        </Button>
+        {result && result.changed > 0 && (
+          <Button type="button" loading={busy} onClick={() => void run(false)}>
+            {tp.recomputeApply}
+          </Button>
+        )}
+        {result && result.changed === 0 && <p className="self-center text-sm text-slate">{tp.recomputeNothing}</p>}
+      </div>
+    </section>
+  )
+}
+
+function RuleForm({ pharmacyId }: { pharmacyId: string | null }) {
   const { t } = useI18n()
   const tp = t.bgte.pricing
   const [rules, setRules] = useState<PricingRulesData | null>(null)

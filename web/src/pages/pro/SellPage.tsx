@@ -25,7 +25,7 @@ import {
 import { expiryProblem } from '../../lib/expiry'
 import { ExpiryField } from '../../pro/ExpiryField'
 import { proErrorMessage } from '../../pro/errors'
-import { costOk, parseCost, parsePrice, priceText } from '../../pro/price'
+import { costOk, parseCost, parsePrice } from '../../pro/price'
 import { PriceTrio } from '../../pro/PriceTrio'
 import { ProPage } from '../../pro/ProPage'
 import { useMembership, type Membership } from '../../pro/membership'
@@ -188,7 +188,7 @@ function NotStocked({ pharmacyId, medicine, isOwner, onAdded }: { pharmacyId: st
   const { t } = useI18n()
   const [quantity, setQuantity] = useState('')
   const [expiresOn, setExpiresOn] = useState('')
-  const [price, setPrice] = useState(priceText(medicine.official_price))
+  const [price, setPrice] = useState('')
   const [cost, setCost] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)

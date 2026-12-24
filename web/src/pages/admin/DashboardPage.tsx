@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { Alert } from '../../components/Form'
 import { DayText, Num, Phone, Price } from '../../components/Numbers'
-import { getAdminDashboard, type AdminDashboard } from '../../data'
+import { getAdminDashboard, getUnregisteredCounts, type AdminDashboard } from '../../data'
 import { useI18n } from '../../i18n/context'
 import { whatsappUrl } from '../../lib/links'
 import { proErrorMessage } from '../../pro/errors'
@@ -35,12 +35,17 @@ export default function DashboardPage() {
   const ta = t.adminPh
   const [data, setData] = useState<AdminDashboard | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [toReview, setToReview] = useState<number | null>(null)
 
   useEffect(() => {
     let active = true
     getAdminDashboard()
       .then((d) => active && setData(d))
       .catch((e) => active && setError(proErrorMessage(e, t)))
+    // Pharmacy products waiting for the supervisor's decision (046): a failure here never hides the dashboard.
+    getUnregisteredCounts()
+      .then((c) => active && setToReview(c.pending_groups))
+      .catch(() => undefined)
     return () => {
       active = false
     }
@@ -67,6 +72,7 @@ export default function DashboardPage() {
               <Tile label={ta.newMonth} value={data.new_this_month} />
               <Tile label={ta.incompleteCount} value={data.incomplete_signups} to="/admin/pharmacies" />
               <Tile label={ta.pendingPayments} value={data.pending_payments} to="/admin/payments" />
+              {toReview !== null && <Tile label={t.unreg.dash} value={toReview} to="/admin/unregistered" />}
             </section>
             <PricingPanel pharmacyId={null} />
             <h2 className="text-lg">{ta.endingSoon}</h2>

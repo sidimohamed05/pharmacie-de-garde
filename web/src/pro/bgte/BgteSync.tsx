@@ -1,4 +1,4 @@
-import { CircleCheck, FileUp, Search, TriangleAlert } from 'lucide-react'
+import { FileUp, TriangleAlert } from 'lucide-react'
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ChangeEvent } from 'react'
 import { Alert, Button } from '../../components/Form'
 import { DateText, Num } from '../../components/Numbers'
@@ -13,15 +13,11 @@ import {
   getBgteLog,
   getBgteSummary,
   saveBgteLayout,
-  searchMedicines,
-  type BgteChange,
   type BgteLogEntry,
   type BgteMatch,
   type BgteSummary,
   type BgteSyncRow,
-  type FoundMedicine,
 } from '../../data'
-import { useDebounced } from '../../hooks/useDebounced'
 import { useI18n } from '../../i18n/context'
 import { proErrorMessage } from '../errors'
 import { extractTables } from '../import/extract'
@@ -30,11 +26,9 @@ import { parseBgteTable } from './parse'
 import { REQUIRED_ROLES, type BgteColumns, type BgteRole, type BgteRow, type ParsedFile } from './types'
 
 const MAX_BGTE_ROWS = 20000
-const SHOWN = 40
 const ROLE_LABEL: BgteRole[] = ['name', 'stock', 'code', 'pump', 'price', 'ref', 'family']
 
-type Decision = { kind: 'link'; medicineId: string; label: string; confirmed: boolean } | { kind: 'ignore' }
-type Item = { row: BgteRow; match: BgteMatch; decision?: Decision }
+type Item = { row: BgteRow; match: BgteMatch }
 
 type Totals = {
   created: number
@@ -45,6 +39,8 @@ type Totals = {
   off_rule: number
   above_rule: number
   rule_priced: number
+  linked: number
+  private: number
 }
 const ZERO: Totals = {
   created: 0,
@@ -55,19 +51,36 @@ const ZERO: Totals = {
   off_rule: 0,
   above_rule: 0,
   rule_priced: 0,
+  linked: 0,
+  private: 0,
 }
 
 type Step =
   | { kind: 'file' }
   | { kind: 'columns'; table: Table; fileName: string }
   | { kind: 'matching'; done: number; total: number }
-  | { kind: 'review' }
   | { kind: 'preview'; done: number; total: number }
   | { kind: 'summary' }
   | { kind: 'apply'; done: number; total: number }
   | { kind: 'done'; totals: Totals; zeroed: number }
 
+/** Matched with confidence: the saved link, the barcode, the CIP7, the automatic name. Everything else becomes a pharmacy product. */
 const isAuto = (m: BgteMatch) => m.status === 'linked' || m.status === 'barcode' || m.status === 'cip' || m.status === 'name'
+
+/** The rows sent to the server: matched ones with their medicine, the others WITHOUT (a pharmacy product). Nobody is asked. */
+function buildRows(items: Item[], onlyInStock: boolean): BgteSyncRow[] {
+  const out: BgteSyncRow[] = []
+  for (const { row, match } of items) {
+    if (match.status === 'ignored' || row.stock === null) continue
+    const common = { key: row.key, label: row.name.slice(0, 200), stock: row.stock, pump: row.pump, price: row.price }
+    if (isAuto(match) && match.medicine_id) {
+      out.push({ ...common, medicine_id: match.medicine_id })
+    } else if (!(onlyInStock && row.stock === 0)) {
+      out.push({ ...common, name: row.name.slice(0, 200), barcode: row.barcode || null })
+    }
+  }
+  return out
+}
 
 function Bar({ done, total }: { done: number; total: number }) {
   const percent = total > 0 ? Math.min(100, Math.round((done / total) * 100)) : 0
@@ -92,150 +105,6 @@ function Count({ label, value, tone = 'bg-mist' }: { label: string; value: numbe
         <Num value={value} />
       </dd>
     </div>
-  )
-}
-
-/** Searches the national registry (any pharmacy, any role) and gives back the chosen medicine. */
-function ReferencePicker({ onPick, onCancel }: { onPick: (m: FoundMedicine) => void; onCancel: () => void }) {
-  const { t } = useI18n()
-  const tb = t.bgte
-  const [query, setQuery] = useState('')
-  const [found, setFound] = useState<FoundMedicine[]>([])
-  const [busy, setBusy] = useState(false)
-  const debounced = useDebounced(query, 250)
-  useEffect(() => {
-    if (debounced.trim().length < 2) {
-      setFound([])
-      return
-    }
-    let live = true
-    setBusy(true)
-    searchMedicines(debounced.trim(), 8)
-      .then((r) => live && setFound(r))
-      .catch(() => live && setFound([]))
-      .finally(() => live && setBusy(false))
-    return () => {
-      live = false
-    }
-  }, [debounced])
-  return (
-    <div className="mt-2 flex flex-col gap-2 rounded-control border border-edge bg-white p-2">
-      <div className="flex items-center gap-2">
-        <Search size={18} aria-hidden className="text-slate" />
-        <input
-          autoFocus
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder={tb.searchPlaceholder}
-          aria-label={tb.searchPlaceholder}
-          className="h-10 min-w-0 flex-1 rounded-control border border-edge px-3"
-        />
-        <button type="button" onClick={onCancel} className="h-10 rounded-control px-3 text-sm text-slate hover:bg-mist">
-          {tb.cancel}
-        </button>
-      </div>
-      {busy && <p className="text-sm text-slate">{tb.searching}</p>}
-      <ul className="flex flex-col">
-        {found.map((m) => (
-          <li key={m.id}>
-            <button
-              type="button"
-              onClick={() => onPick(m)}
-              className="flex w-full flex-col items-start rounded-control px-3 py-2 text-start hover:bg-mist"
-            >
-              <bdi className="font-medium">{m.name}</bdi>
-              <bdi className="text-sm text-slate">{[m.form, m.dci].filter(Boolean).join(' · ')}</bdi>
-            </button>
-          </li>
-        ))}
-      </ul>
-    </div>
-  )
-}
-
-/** One item the user has to decide on. */
-function ReviewCard({ item, onDecide }: { item: Item; onDecide: (d: Decision | undefined) => void }) {
-  const { t } = useI18n()
-  const tb = t.bgte
-  const [picking, setPicking] = useState(false)
-  const top = item.match.candidates[0]
-  const d = item.decision
-  return (
-    <li className="rounded-control border border-edge bg-white p-3">
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div className="min-w-0">
-          <bdi className="block font-medium">{item.row.name}</bdi>
-          <p className="text-sm text-slate">
-            <bdi dir="ltr">{item.row.code || '—'}</bdi> · {tb.stock} <Num value={item.row.stock ?? 0} />
-            {item.row.price != null && (
-              <>
-                {' '}
-                · {tb.price} <Num value={item.row.price} />
-              </>
-            )}
-          </p>
-        </div>
-        {d && (
-          <button type="button" onClick={() => onDecide(undefined)} className="text-sm text-teal-dark underline">
-            {tb.undo}
-          </button>
-        )}
-      </div>
-      {d?.kind === 'link' && (
-        <p className="mt-2 flex items-center gap-1 text-sm font-medium text-teal-dark">
-          <CircleCheck size={16} aria-hidden /> <bdi>{d.label}</bdi>
-        </p>
-      )}
-      {d?.kind === 'ignore' && <p className="mt-2 text-sm text-slate">{tb.willIgnore}</p>}
-      {!d && (
-        <>
-          {top && (
-            <p className="mt-2 text-sm">
-              {tb.suggested}: <bdi className="font-medium">{top.name}</bdi>{' '}
-              <bdi className="text-slate">{[top.form, top.dci].filter(Boolean).join(' · ')}</bdi>
-            </p>
-          )}
-          <div className="mt-2 flex flex-wrap gap-2">
-            {top && (
-              <Button
-                type="button"
-                className="!h-9"
-                onClick={() =>
-                  onDecide({
-                    kind: 'link',
-                    medicineId: top.id,
-                    label: top.name,
-                    confirmed: true,
-                  })
-                }
-              >
-                {tb.accept}
-              </Button>
-            )}
-            <Button type="button" variant="secondary" className="!h-9" onClick={() => setPicking(true)}>
-              {tb.choose}
-            </Button>
-            <Button type="button" variant="secondary" className="!h-9" onClick={() => onDecide({ kind: 'ignore' })}>
-              {tb.ignore}
-            </Button>
-          </div>
-          {picking && (
-            <ReferencePicker
-              onCancel={() => setPicking(false)}
-              onPick={(m) => {
-                setPicking(false)
-                onDecide({
-                  kind: 'link',
-                  medicineId: m.id,
-                  label: m.name,
-                  confirmed: true,
-                })
-              }}
-            />
-          )}
-        </>
-      )}
-    </li>
   )
 }
 
@@ -303,8 +172,10 @@ function ColumnsPicker({ table, onDone, onBack }: { table: Table; onDone: (colum
 }
 
 /**
- * BGTE stock synchronisation (046): file → rows → matching (saved links, barcode dictionary, CIP7, name) → the few
- * the user decides → preview → apply. The file itself never leaves the browser; only resolved lines are sent, in chunks.
+ * BGTE stock synchronisation (046): file → rows → matching (saved links, barcode dictionary, CIP7, name) → preview (counts only)
+ * → apply. Nobody is ever asked about an item: what is matched with confidence is tied to the registry, everything else becomes a
+ * pharmacy product (with its name, code, prices and quantity; hidden from citizens until the supervisor reviews it).
+ * The file itself never leaves the browser; only the lines are sent, in chunks.
  */
 export function BgteSync({ pharmacyId, pharmacyName, onBehalf = false }: { pharmacyId: string; pharmacyName: string; onBehalf?: boolean }) {
   const { t } = useI18n()
@@ -318,9 +189,7 @@ export function BgteSync({ pharmacyId, pharmacyName, onBehalf = false }: { pharm
   const [fileName, setFileName] = useState('')
   const [parsed, setParsed] = useState<ParsedFile | null>(null)
   const [items, setItems] = useState<Item[]>([])
-  const [shown, setShown] = useState(SHOWN)
   const [totals, setTotals] = useState<Totals>(ZERO)
-  const [changes, setChanges] = useState<BgteChange[]>([])
   const [finish, setFinish] = useState<{
     missing: number
     linked: number
@@ -344,12 +213,10 @@ export function BgteSync({ pharmacyId, pharmacyName, onBehalf = false }: { pharm
 
   const fail = (e: unknown) => {
     setError(proErrorMessage(e, t))
-    setStep((s) =>
-      s.kind === 'matching' || s.kind === 'preview' || s.kind === 'apply' ? { kind: s.kind === 'matching' ? 'file' : 'review' } : s,
-    )
+    setStep({ kind: 'file' })
   }
 
-  /** Rows → matching → review. */
+  /** Rows → matching → preview (automatic: counts only). */
   const run = useCallback(
     async (file: ParsedFile, name: string) => {
       setParsed(file)
@@ -371,19 +238,12 @@ export function BgteSync({ pharmacyId, pharmacyName, onBehalf = false }: { pharm
           (done) => setStep({ kind: 'matching', done, total: rows.length }),
         )
         const byIndex = new Map(matches.map((m) => [m.i, m]))
-        setItems(
-          rows.map((row, i) => ({
-            row,
-            match: byIndex.get(i + 1) ?? {
-              i: i + 1,
-              status: 'none',
-              medicine_id: null,
-              candidates: [],
-            },
-          })),
-        )
-        setShown(SHOWN)
-        setStep({ kind: 'review' })
+        const matched: Item[] = rows.map((row, i) => ({
+          row,
+          match: byIndex.get(i + 1) ?? { i: i + 1, status: 'none', medicine_id: null, candidates: [] },
+        }))
+        setItems(matched)
+        await preview(matched, name)
       } catch (e) {
         fail(e)
       }
@@ -437,138 +297,45 @@ export function BgteSync({ pharmacyId, pharmacyName, onBehalf = false }: { pharm
     await run(file, name)
   }
 
-  // ------------------------------------------------------------ what is asked, what is sent
-  const view = useMemo(() => {
-    const ask: number[] = []
-    let auto = 0
-    let remembered = 0
-    let outOfScope = 0
-    let invalid = 0
-    items.forEach((it, i) => {
-      if (it.match.status === 'ignored') remembered++
-      else if (it.row.stock === null) invalid++
-      else if (isAuto(it.match)) auto++
-      else if (onlyInStock && it.row.stock === 0) outOfScope++
-      else ask.push(i)
-    })
-    const decided = ask.filter((i) => items[i].decision).length
-    return { ask, auto, remembered, outOfScope, invalid, decided }
-  }, [items, onlyInStock])
-
-  const toSyncRows = useCallback((): BgteSyncRow[] => {
-    const out: BgteSyncRow[] = []
-    for (const it of items) {
-      const { row, match, decision } = it
-      if (match.status === 'ignored' || row.stock === null) continue
-      const common = { key: row.key, label: row.name.slice(0, 200) }
-      if (isAuto(match) && match.medicine_id) {
-        out.push({
-          ...common,
-          medicine_id: match.medicine_id,
-          stock: row.stock,
-          pump: row.pump,
-          price: row.price,
-          barcode: row.barcode || null,
-        })
-      } else if (decision?.kind === 'link') {
-        out.push({
-          ...common,
-          medicine_id: decision.medicineId,
-          stock: row.stock,
-          pump: row.pump,
-          price: row.price,
-          barcode: row.barcode || null,
-          user_confirmed: decision.confirmed,
-        })
-      } else if (decision?.kind === 'ignore') {
-        out.push({ ...common, ignore: true })
-      }
-    }
-    return out
-  }, [items])
-
-  const setDecision = (index: number, decision: Decision | undefined) =>
-    setItems((prev) => prev.map((it, i) => (i === index ? { ...it, decision } : it)))
-
-  const acceptStrong = () =>
-    setItems((prev) =>
-      prev.map((it) => {
-        const top = it.match.candidates[0]
-        if (it.decision || isAuto(it.match) || it.match.status === 'ignored' || !top?.strong || top.score < 0.7) return it
-        if (onlyInStock && it.row.stock === 0) return it
-        return {
-          ...it,
-          decision: {
-            kind: 'link',
-            medicineId: top.id,
-            label: top.name,
-            confirmed: true,
-          },
-        }
-      }),
-    )
-  const ignoreRest = () =>
-    setItems((prev) =>
-      prev.map((it) =>
-        it.decision || isAuto(it.match) || it.match.status === 'ignored' || it.row.stock === null || (onlyInStock && it.row.stock === 0)
-          ? it
-          : { ...it, decision: { kind: 'ignore' } },
-      ),
-    )
+  const invalid = useMemo(() => items.filter((it) => it.row.stock === null).length, [items])
 
   // ------------------------------------------------------------ preview / apply
-  async function send(preview: boolean, onProgress: (done: number, total: number) => void) {
-    const rows = toSyncRows()
-    const start = await bgteStartSync(pharmacyId, fileName, onlyInStock, preview)
+  async function send(list: Item[], name: string, dry: boolean, onProgress: (done: number, total: number) => void) {
+    const rows = buildRows(list, onlyInStock)
+    const start = await bgteStartSync(pharmacyId, name, onlyInStock, dry)
     const sum = { ...ZERO }
-    const all: BgteChange[] = []
     onProgress(0, rows.length)
     for (let i = 0; i < rows.length; i += BGTE_CHUNK) {
-      const part = rows.slice(i, i + BGTE_CHUNK)
-      const r = await bgteSyncChunk(start.sync_id, part)
+      const r = await bgteSyncChunk(start.sync_id, rows.slice(i, i + BGTE_CHUNK))
       for (const k of Object.keys(ZERO) as (keyof Totals)[]) sum[k] += r[k]
-      if (all.length < 300) all.push(...r.changes)
       onProgress(Math.min(i + BGTE_CHUNK, rows.length), rows.length)
     }
-    return { start, sum, all }
+    return { start, sum }
   }
 
-  async function startPreview() {
-    setError(null)
+  async function preview(list: Item[], name: string) {
     setConfirmMany(false)
     setStep({ kind: 'preview', done: 0, total: 1 })
-    try {
-      const { start, sum, all } = await send(true, (done, total) => setStep({ kind: 'preview', done, total }))
-      const end = await bgteFinishSync(start.sync_id)
-      setTotals(sum)
-      setChanges(all)
-      setFinish({
-        missing: end.missing ?? 0,
-        linked: end.linked_in_stock ?? 0,
-        tooMany: Boolean(end.too_many),
-      })
-      setStep({ kind: 'summary' })
-    } catch (e) {
-      fail(e)
-    }
+    const { start, sum } = await send(list, name, true, (done, total) => setStep({ kind: 'preview', done, total }))
+    const end = await bgteFinishSync(start.sync_id)
+    setTotals(sum)
+    setFinish({ missing: end.missing ?? 0, linked: end.linked_in_stock ?? 0, tooMany: Boolean(end.too_many) })
+    setStep({ kind: 'summary' })
   }
 
   async function startApply() {
     setError(null)
     setStep({ kind: 'apply', done: 0, total: 1 })
     try {
-      const { start, sum } = await send(false, (done, total) => setStep({ kind: 'apply', done, total }))
+      const { start, sum } = await send(items, fileName, false, (done, total) => setStep({ kind: 'apply', done, total }))
       const end = await bgteFinishSync(start.sync_id, confirmMany)
       setStep({ kind: 'done', totals: sum, zeroed: end.zeroed ?? 0 })
       void reload()
     } catch (e) {
-      fail(e)
+      setError(proErrorMessage(e, t))
       setStep({ kind: 'summary' })
     }
   }
-
-  const nameByKey = useMemo(() => new Map(items.map((it) => [it.row.key, it.row.name])), [items])
-  const unmatchedCount = view.ask.filter((i) => items[i].decision?.kind !== 'link').length
 
   // ------------------------------------------------------------ screens
   if (step.kind === 'matching' || step.kind === 'preview' || step.kind === 'apply') {
@@ -603,89 +370,38 @@ export function BgteSync({ pharmacyId, pharmacyName, onBehalf = false }: { pharm
     )
   }
 
-  if (step.kind === 'review' && parsed) {
-    const visible = view.ask.slice(0, shown)
-    return (
-      <div className="flex flex-col gap-4">
-        {error && <Alert kind="error">{error}</Alert>}
-        <p className="text-sm text-slate">
-          <Template
-            text={tb.readSummary}
-            values={{
-              rows: <Num value={parsed.rows.length} />,
-              ignored: <Num value={parsed.ignored} />,
-              dups: <Num value={parsed.duplicates} />,
-            }}
-          />
-        </p>
-        <dl className="flex flex-wrap gap-2">
-          <Count label={tb.cAuto} value={view.auto} tone="bg-teal-soft" />
-          <Count label={tb.cRemembered} value={view.remembered} />
-          <Count label={tb.cAsk} value={view.ask.length} tone="bg-warn-soft" />
-          {view.outOfScope > 0 && <Count label={tb.cOutOfScope} value={view.outOfScope} />}
-        </dl>
-        {view.invalid > 0 && (
-          <Alert kind="info">
-            <Template text={tb.invalidRows} values={{ n: <Num value={view.invalid} /> }} />
-          </Alert>
-        )}
-        {view.ask.length > 0 && (
-          <>
-            <div>
-              <h2 className="text-lg font-bold">{tb.reviewTitle}</h2>
-              <p className="text-sm text-slate">{tb.reviewHint}</p>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              <Button type="button" variant="secondary" onClick={acceptStrong}>
-                {tb.acceptStrong}
-              </Button>
-              <Button type="button" variant="secondary" onClick={ignoreRest}>
-                {tb.ignoreRest}
-              </Button>
-            </div>
-            <ul className="flex flex-col gap-2">
-              {visible.map((i) => (
-                <ReviewCard key={items[i].row.key} item={items[i]} onDecide={(d) => setDecision(i, d)} />
-              ))}
-            </ul>
-            {view.ask.length > shown && (
-              <Button type="button" variant="secondary" onClick={() => setShown((n) => n + SHOWN)}>
-                {tb.showMore} (<Num value={view.ask.length - shown} />)
-              </Button>
-            )}
-            {view.ask.length - view.decided > 0 && (
-              <p className="text-sm text-slate">
-                <Template text={tb.undecided} values={{ n: <Num value={view.ask.length - view.decided} /> }} />
-              </p>
-            )}
-          </>
-        )}
-        <div className="flex flex-wrap gap-2">
-          <Button type="button" onClick={() => void startPreview()}>
-            {tb.toPreview}
-          </Button>
-          <Button type="button" variant="secondary" onClick={() => setStep({ kind: 'file' })}>
-            {tb.back}
-          </Button>
-        </div>
-      </div>
-    )
-  }
-
   if (step.kind === 'summary') {
     const blocked = finish.tooMany && !confirmMany
     return (
       <div className="flex flex-col gap-4">
         {error && <Alert kind="error">{error}</Alert>}
         <h2 className="text-lg font-bold">{tb.previewTitle}</h2>
+        {parsed && (
+          <p className="text-sm text-slate">
+            <Template
+              text={tb.readSummary}
+              values={{
+                rows: <Num value={parsed.rows.length} />,
+                ignored: <Num value={parsed.ignored} />,
+                dups: <Num value={parsed.duplicates} />,
+              }}
+            />
+          </p>
+        )}
         <dl className="flex flex-wrap gap-2">
-          <Count label={tb.cNew} value={totals.created} tone="bg-teal-soft" />
-          <Count label={tb.cChanged} value={totals.changed} tone="bg-warn-soft" />
+          <Count label={tb.cLinked} value={totals.linked} tone="bg-teal-soft" />
+          <Count label={tb.cPrivate} value={totals.private} />
+          <Count label={tb.cChanged} value={totals.created + totals.changed} tone="bg-warn-soft" />
           <Count label={tb.cUnchanged} value={totals.unchanged} />
-          <Count label={tb.cUnmatched} value={unmatchedCount} />
           <Count label={tb.cZero} value={finish.missing} tone={finish.tooMany ? 'bg-warn-soft' : 'bg-mist'} />
         </dl>
         <ul className="list-disc ps-5 text-sm text-slate">
+          <li>{tb.privateNote}</li>
+          {invalid > 0 && (
+            <li>
+              <Template text={tb.invalidRows} values={{ n: <Num value={invalid} /> }} />
+            </li>
+          )}
           {totals.skipped > 0 && (
             <li>
               <Template text={tb.skippedNote} values={{ n: <Num value={totals.skipped} /> }} />
@@ -730,26 +446,11 @@ export function BgteSync({ pharmacyId, pharmacyName, onBehalf = false }: { pharm
             </label>
           </Alert>
         )}
-        {changes.length > 0 && (
-          <details className="rounded-control border border-edge p-3">
-            <summary className="cursor-pointer font-medium">{tb.changesTitle}</summary>
-            <ul className="mt-2 flex flex-col gap-1 text-sm">
-              {changes.slice(0, 30).map((c) => (
-                <li key={c.key} className="flex flex-wrap justify-between gap-2">
-                  <bdi>{nameByKey.get(c.key) ?? c.key}</bdi>
-                  <span className="tabular-nums">
-                    <Num value={c.prev_quantity ?? 0} /> → <Num value={c.new_quantity} />
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </details>
-        )}
         <div className="flex flex-wrap gap-2">
           <Button type="button" disabled={blocked} onClick={() => void startApply()}>
             {tb.apply}
           </Button>
-          <Button type="button" variant="secondary" onClick={() => setStep({ kind: 'review' })}>
+          <Button type="button" variant="secondary" onClick={() => setStep({ kind: 'file' })}>
             {tb.back}
           </Button>
         </div>
@@ -764,12 +465,13 @@ export function BgteSync({ pharmacyId, pharmacyName, onBehalf = false }: { pharm
           <Template
             text={tb.done}
             values={{
-              created: <Num value={step.totals.created} />,
-              changed: <Num value={step.totals.changed} />,
+              linked: <Num value={step.totals.linked} />,
+              private: <Num value={step.totals.private} />,
               zeroed: <Num value={step.zeroed} />,
             }}
           />
         </Alert>
+        <p className="text-sm text-slate">{tb.privateNote}</p>
         <p className="text-sm text-slate">{tb.noDate}</p>
         <div>
           <Button type="button" variant="secondary" onClick={() => setStep({ kind: 'file' })}>
@@ -840,8 +542,8 @@ export function BgteSync({ pharmacyId, pharmacyName, onBehalf = false }: { pharm
                 <Template
                   text={tb.logLine}
                   values={{
-                    created: <Num value={l.created} />,
-                    changed: <Num value={l.changed} />,
+                    linked: <Num value={l.linked} />,
+                    private: <Num value={l.private} />,
                     zeroed: <Num value={l.zeroed} />,
                   }}
                 />

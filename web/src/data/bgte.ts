@@ -3,7 +3,8 @@ import { client, failServer } from './client'
 /*
  * BGTE stock synchronisation (046) and the margin rule.
  * Refusals (DataError 'rejected', server key as message): not_owner, subscription_inactive, invalid_quantity,
- * medicine_not_found, import_too_many_rows, sync_not_found, sync_closed, too_many_missing, invalid_rate, not_admin.
+ * medicine_not_found, import_too_many_rows, sync_not_found, sync_closed, too_many_missing, invalid_rate, not_admin,
+ * too_many_private_products (a pharmacy cannot hold more than 20000 pharmacy products).
  * « row N » is in DataError.details for a bad row of a chunk.
  */
 
@@ -115,17 +116,20 @@ export async function bgteStartSync(pharmacyId: string, fileName: string, onlyIn
   return data as BgteSyncStart
 }
 
-/** One resolved item. `ignore` = « never ask again about this item ». `user_confirmed` feeds the shared barcode dictionary. */
+/**
+ * One item. With `medicine_id` it is tied to that medicine; WITHOUT it, it becomes a pharmacy product (named `name`, with its real
+ * barcode if any): nobody is ever asked about an item. `ignore` = a link saved long ago as « ignored ».
+ */
 export type BgteSyncRow = {
   key: string
   medicine_id?: string
   ignore?: boolean
+  name?: string
   stock?: number
   pump?: number | null
   price?: number | null
   label?: string
   barcode?: string | null
-  user_confirmed?: boolean
 }
 
 export type BgteChange = {
@@ -148,6 +152,9 @@ export type BgteChunkResult = {
   off_rule: number
   above_rule: number
   rule_priced: number
+  /** Rows tied to a registry medicine / rows that are pharmacy products. */
+  linked: number
+  private: number
   changes: BgteChange[]
 }
 
@@ -167,6 +174,8 @@ export type BgteFinishResult = {
   linked_in_stock?: number
   too_many?: boolean
   zeroed?: number
+  linked?: number
+  private?: number
 }
 
 /** Closes the upload: what disappeared from the file goes to 0. `confirmMany` = « yes, most of the pharmacy is meant to go to 0 ». */
@@ -193,6 +202,8 @@ export type BgteLogEntry = {
   skipped: number
   ignored: number
   off_rule: number
+  linked: number
+  private: number
 }
 
 export async function getBgteLog(pharmacyId: string, limit = 10): Promise<BgteLogEntry[]> {
@@ -235,4 +246,23 @@ export async function saveBgteLayout(pharmacyId: string, columns: Record<string,
     p_columns: columns,
   })
   if (error) failServer('saveBgteLayout', error)
+}
+
+export type RecomputeResult = {
+  applied: boolean
+  changed: number
+  unchanged: number
+  /** Items without a known purchase price: never touched. */
+  no_cost: number
+  sample: { medicine_id: string; name: string; old: number | null; new: number }[]
+}
+
+/** Owner / co-owner: the margin rule applied to the current prices. Preview first (`preview = true`: nothing changes). */
+export async function recomputePrices(pharmacyId: string, preview: boolean): Promise<RecomputeResult> {
+  const { data, error } = await client().rpc('recompute_prices', {
+    p_pharmacy_id: pharmacyId,
+    p_preview: preview,
+  })
+  if (error) failServer('recomputePrices', error)
+  return data as RecomputeResult
 }

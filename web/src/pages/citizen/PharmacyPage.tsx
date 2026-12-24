@@ -106,11 +106,6 @@ function MedicineLookup({
                 <strong className="font-bold">
                   <Price value={answer.sale_price} />
                 </strong>
-                {wanted.official_price != null && wanted.source !== 'pharmacy' && (
-                  <span className="ms-2 text-xs text-slate">
-                    {t.medicine.officialPrice} <Price value={wanted.official_price} />
-                  </span>
-                )}
               </span>
             )}
           </div>

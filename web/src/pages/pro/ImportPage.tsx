@@ -125,7 +125,8 @@ function Wizard({ pharmacyId }: { pharmacyId: string }) {
         stock: new Map(stock.map((s) => [s.medicine_id, s.quantity])),
         stockIds: new Set(stock.map((s) => s.medicine_id)),
         stockPrices: new Map(stock.map((s) => [s.medicine_id, s.sale_price])),
-        official: new Map(catalog.map((m) => [m.id, m.official_price ?? null])),
+        // The registry price is never a sale price (046): the pharmacy's own price only.
+        official: new Map<string, number | null>(),
       })
       setStep({ kind: 'review' })
     } catch (e) {

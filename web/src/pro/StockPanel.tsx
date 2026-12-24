@@ -226,8 +226,8 @@ function ChosenMedicineForm({
   const [quantity, setQuantity] = useState('')
   const [expiresOn, setExpiresOn] = useState('')
   const [batchNo, setBatchNo] = useState('')
-  // Pre-filled with the official price of the national registry; the pharmacy may change it.
-  const [price, setPrice] = useState(priceText(medicine.official_price))
+  // The sale price is the pharmacy's own: never pre-filled with the registry price (shown under the field as a comparison).
+  const [price, setPrice] = useState('')
   const [cost, setCost] = useState('')
   const [barcode, setBarcode] = useState('')
   const [scanned, setScanned] = useState<string | null>(null)
@@ -381,7 +381,7 @@ function PriceSheet({
 
 function PriceForm({ item, onSave, onDone }: { item: StockItem; onSave: (medicineId: string, price: number) => Promise<AddResult>; onDone: () => void }) {
   const { t } = useI18n()
-  const [price, setPrice] = useState(priceText(item.sale_price ?? item.medicine.official_price))
+  const [price, setPrice] = useState(priceText(item.sale_price))
   // The purchase price and the percentage here only help work out the sale price: just the sale price is saved.
   const [cost, setCost] = useState('')
   const [busy, setBusy] = useState(false)
