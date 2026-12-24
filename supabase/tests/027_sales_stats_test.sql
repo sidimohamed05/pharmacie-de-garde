@@ -248,8 +248,8 @@ begin
     select string_agg(m.name || '=' || coalesce(i.sale_price::text, 'null'), ', ' order by m.name) into got
     from public.inventory i join public.medicines m on m.id = i.medicine_id
     where i.pharmacy_id = ph and m.id in (mreg, mreg2, mhand) or (i.pharmacy_id = ph and m.name = 'Test027 Nouveau');
-    names := array_append(names, 'import: file price / official / kept / none'::text);
-    oks := array_append(oks, got = 'Test027 Amoxor=95.00, Test027 Doliprol=210.25, Test027 Faitmain=80.00, Test027 Nouveau=null'); details := array_append(details, coalesce(got, 'null'));
+    names := array_append(names, 'import: file price / kept / none (the registry price is never a sale price since 046)'::text);
+    oks := array_append(oks, got = 'Test027 Amoxor=null, Test027 Doliprol=210.25, Test027 Faitmain=80.00, Test027 Nouveau=null'); details := array_append(details, coalesce(got, 'null'));
 
     -- The medicine created by this import is sold, then the import is undone: the undo works and
     -- the medicine stays (it has a sale).

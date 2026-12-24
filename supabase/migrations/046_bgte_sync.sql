@@ -20,6 +20,17 @@
 --        bgte_finish_sync items that disappeared from the file go to 0 (never deleted); closes the upload
 --        bgte_sync_log, bgte_summary, bgte_get_layout, bgte_save_layout
 --        get_pricing_rules, set_pharmacy_pricing, admin_set_pricing
+--   4. Pharmacy products (nobody is ever asked about an item): what is not matched with confidence (saved link, barcode,
+--      CIP7, automatic name) is created as a « pharmacy product » (hidden from citizens until the supervisor reviews it):
+--      private.private_products, admin_unregistered_* (grouped by code, then by cleaned name), admin_review_unregistered
+--      (link to the registry / preparation or supply / not registered), journaled. merge_medicine (036) now also moves the
+--      purchase prices and the BGTE links. Citizens never see a pharmacy product before the review.
+--   5. Prices: the sale price is always the pharmacy's own (its file, what it typed, or its own margin rule applied to its own
+--      purchase price). The registry price is never used as a sale price: private.official_sale_price now returns null
+--      (027's import and « add medicine » no longer fall back to it); it stays a comparison for the owner.
+--   6. Profit: take_stock (036) uses the file's purchase price (Pump, private.inventory_costs) for the boxes without a dated batch.
+--   7. Margin rule: changing it never changes current prices; recompute_prices (preview, then apply) is optional; every change
+--      (global, pharmacy, recompute) is in private.pricing_log.
 --   Who uploads: the owner and the co-owner; the supervisor on behalf of any pharmacy. Workers, viewers, citizens: no.
 --   The subscription lock applies to everyone (subscription_inactive).
 -- The boxes of a sync have no expiry date: the quantity set is the total of the pharmacy; what is not in a dated
@@ -54,6 +65,21 @@ create table private.pharmacy_pricing (
 alter table private.pharmacy_pricing enable row level security;
 revoke all on private.pharmacy_pricing from public, anon, authenticated;
 create index pharmacy_pricing_updated_by_idx on private.pharmacy_pricing (updated_by) where updated_by is not null;
+
+-- Every change of the rule: global (pharmacy_id null), a pharmacy's own rates, or an « apply to current prices ».
+create table private.pricing_log (
+  id bigint generated always as identity primary key,
+  at timestamptz not null default now(),
+  scope text not null check (scope in ('global', 'pharmacy', 'recompute')),
+  pharmacy_id uuid references public.pharmacies (id) on delete cascade,
+  user_id uuid references auth.users (id) on delete set null,
+  before jsonb,
+  after jsonb
+);
+alter table private.pricing_log enable row level security;
+revoke all on private.pricing_log from public, anon, authenticated;
+create index pricing_log_pharmacy_idx on private.pricing_log (pharmacy_id, at desc) where pharmacy_id is not null;
+create index pricing_log_user_idx on private.pricing_log (user_id) where user_id is not null;
 
 -- The rules in force for a pharmacy (null = the global ones).
 create function private.pricing_rules(p_pharmacy_id uuid)
@@ -113,8 +139,11 @@ create function private.set_pharmacy_pricing(p_pharmacy_id uuid, p_low_rate nume
 returns jsonb
 language plpgsql security definer set search_path = ''
 as $$
+declare
+  v_before jsonb;
 begin
   perform private.assert_paid_owner(p_pharmacy_id);
+  v_before := private.pricing_rules(p_pharmacy_id);
   if (p_low_rate is not null and (p_low_rate < 0 or p_low_rate > 500 or p_low_rate <> round(p_low_rate, 2)))
      or (p_high_rate is not null and (p_high_rate < 0 or p_high_rate > 500 or p_high_rate <> round(p_high_rate, 2))) then
     raise exception 'invalid_rate';
@@ -127,6 +156,8 @@ begin
     on conflict (pharmacy_id) do update
       set low_rate = excluded.low_rate, high_rate = excluded.high_rate, updated_at = now(), updated_by = excluded.updated_by;
   end if;
+  insert into private.pricing_log (scope, pharmacy_id, user_id, before, after)
+  values ('pharmacy', p_pharmacy_id, (select auth.uid()), v_before, private.pricing_rules(p_pharmacy_id));
   return private.pricing_rules(p_pharmacy_id);
 end;
 $$;
@@ -151,7 +182,66 @@ begin
       updated_at = now(), updated_by = (select auth.uid());
   perform private.log_admin('pricing_defaults', null, 'global',
     jsonb_build_object('before', v_before, 'after', private.pricing_rules(null)));
+  insert into private.pricing_log (scope, user_id, before, after)
+  values ('global', (select auth.uid()), v_before, private.pricing_rules(null));
   return private.pricing_rules(null);
+end;
+$$;
+
+-- The purchase price known for an item: the file's (Pump), else the average of its dated batches that have one.
+create function private.unit_cost_of(p_pharmacy_id uuid, p_medicine_id uuid)
+returns numeric
+language plpgsql stable security definer set search_path = ''
+as $$
+begin
+  return coalesce(
+    (select c.unit_cost from private.inventory_costs c where c.pharmacy_id = p_pharmacy_id and c.medicine_id = p_medicine_id),
+    (select round(sum(b.quantity * b.unit_cost) / nullif(sum(b.quantity), 0), 2)
+     from private.stock_batches b
+     where b.pharmacy_id = p_pharmacy_id and b.medicine_id = p_medicine_id and b.unit_cost is not null and b.quantity > 0));
+end;
+$$;
+
+-- Optional « recompute »: the rule applied to the items that have a purchase price. Preview first (counts + 30 examples);
+-- applying changes only the sale price of those items, and is journaled. Owner / co-owner.
+create function private.recompute_prices(p_pharmacy_id uuid, p_preview boolean default true)
+returns jsonb
+language plpgsql security definer set search_path = ''
+as $$
+declare
+  v_changed integer;
+  v_same integer;
+  v_nocost integer;
+  v_sample jsonb;
+begin
+  perform private.assert_paid_owner(p_pharmacy_id);
+  with calc as materialized (
+    select i.medicine_id, i.sale_price as old_price,
+           private.suggest_sale_price(p_pharmacy_id, private.unit_cost_of(p_pharmacy_id, i.medicine_id)) as new_price
+    from public.inventory i where i.pharmacy_id = p_pharmacy_id
+  )
+  select count(*) filter (where c.new_price is not null and c.old_price is distinct from c.new_price),
+         count(*) filter (where c.new_price is not null and c.old_price is not distinct from c.new_price),
+         count(*) filter (where c.new_price is null),
+         coalesce((select jsonb_agg(jsonb_build_object('medicine_id', x.medicine_id, 'name', x.name, 'old', x.old_price, 'new', x.new_price) order by x.name, x.medicine_id)
+                   from (select c2.*, m.name from calc c2 join public.medicines m on m.id = c2.medicine_id
+                         where c2.new_price is not null and c2.old_price is distinct from c2.new_price
+                         order by m.name, c2.medicine_id limit 30) x), '[]')
+  into v_changed, v_same, v_nocost, v_sample
+  from calc c;
+  if not coalesce(p_preview, true) then
+    update public.inventory i set sale_price = c.new_price
+    from (select i2.medicine_id, i2.sale_price as old_price,
+                 private.suggest_sale_price(p_pharmacy_id, private.unit_cost_of(p_pharmacy_id, i2.medicine_id)) as new_price
+          from public.inventory i2 where i2.pharmacy_id = p_pharmacy_id) c
+    where i.pharmacy_id = p_pharmacy_id and i.medicine_id = c.medicine_id
+      and c.new_price is not null and c.old_price is distinct from c.new_price;
+    insert into private.pricing_log (scope, pharmacy_id, user_id, before, after)
+    values ('recompute', p_pharmacy_id, (select auth.uid()), private.pricing_rules(p_pharmacy_id),
+            jsonb_build_object('changed', v_changed, 'unchanged', v_same, 'no_cost', v_nocost));
+  end if;
+  return jsonb_build_object('applied', not coalesce(p_preview, true), 'changed', v_changed, 'unchanged', v_same,
+                            'no_cost', v_nocost, 'sample', v_sample);
 end;
 $$;
 
@@ -198,7 +288,9 @@ create table private.bgte_syncs (
   skipped_n integer not null default 0,
   ignored_n integer not null default 0,
   duplicate_n integer not null default 0,
-  off_rule_n integer not null default 0
+  off_rule_n integer not null default 0,
+  linked_n integer not null default 0,     -- rows tied to a registry medicine
+  private_n integer not null default 0     -- rows that are pharmacy products
 );
 alter table private.bgte_syncs enable row level security;
 revoke all on private.bgte_syncs from public, anon, authenticated;
@@ -242,6 +334,34 @@ create table private.inventory_costs (
 );
 alter table private.inventory_costs enable row level security;
 revoke all on private.inventory_costs from public, anon, authenticated;
+
+-- A pharmacy product: an item of a BGTE file that is not (with confidence) a registry medicine. It is a row of
+-- public.medicines (verified = false, hidden_at set: no citizen sees it, 026) so that stock, sales and statistics work as usual.
+-- Two pharmacies with the same product name share the row (a medicine name + form + manufacturer is unique, 021).
+create table private.private_products (
+  medicine_id uuid primary key references public.medicines (id) on delete cascade,
+  pharmacy_id uuid references public.pharmacies (id) on delete set null,   -- the pharmacy that created it
+  code text check (code is null or code ~ '^[0-9A-Z-]{4,64}$'),            -- a real barcode only, never a BGTE internal code
+  bgte_key text check (bgte_key is null or char_length(bgte_key) <= 200),
+  name_key text not null,                                                   -- cleaned name (private.med_key): the grouping key
+  state text not null default 'pending' check (state in ('pending', 'preparation', 'unregistered')),
+  decided_by uuid references auth.users (id) on delete set null,
+  decided_at timestamptz,
+  created_at timestamptz not null default now()
+);
+alter table private.private_products enable row level security;
+revoke all on private.private_products from public, anon, authenticated;
+create index private_products_pharmacy_idx on private.private_products (pharmacy_id) where pharmacy_id is not null;
+create index private_products_code_idx on private.private_products (code) where code is not null;
+create index private_products_name_key_idx on private.private_products (name_key);
+create index private_products_state_idx on private.private_products (state, created_at);
+create index private_products_decided_by_idx on private.private_products (decided_by) where decided_by is not null;
+
+-- Grouping key of the supervisor's list: the code when there is one, else the cleaned name.
+create function private.private_group_key(p_code text, p_name_key text)
+returns text
+language sql immutable set search_path = ''
+as $$ select case when p_code is not null then 'c:' || p_code else 'n:' || p_name_key end $$;
 
 -- -----------------------------------------------------------------------------
 -- 3. Who may upload
@@ -378,7 +498,8 @@ begin
     select * into v_link from private.bgte_links where pharmacy_id = p_pharmacy_id and bgte_key = left(coalesce(v_row ->> 'key', ''), 200);
     if found and v_link.medicine_id is null then
       v_status := 'ignored';
-    elsif found and exists (select 1 from public.medicines where id = v_link.medicine_id and hidden_at is null) then
+    elsif found and exists (select 1 from public.medicines m where m.id = v_link.medicine_id
+                            and (m.hidden_at is null or exists (select 1 from private.private_products x where x.medicine_id = m.id))) then
       v_status := 'linked';
       v_med := v_link.medicine_id;
     end if;
@@ -452,7 +573,69 @@ begin
 end;
 $$;
 
--- rows: [{ key, medicine_id | null, ignore, stock, pump, price, label, barcode, user_confirmed }] (≤ 500)
+-- The pharmacy product of an item that is not a registry medicine. Created hidden (no citizen sees it); a decision already
+-- taken by the supervisor for the same code (or, without a code, the same cleaned name) applies at once: « preparation » shares
+-- the visible row, « not registered » stays hidden. p_distinct: the name is already used in this upload by another item.
+create function private.bgte_private_product(p_pharmacy_id uuid, p_key text, p_name text, p_barcode text, p_distinct boolean default false)
+returns uuid
+language plpgsql security definer set search_path = ''
+as $$
+declare
+  v_base text := left(trim(coalesce(p_name, '')), 200);
+  v_name text;
+  v_code text := private.normalize_barcode(p_barcode);
+  v_nkey text;
+  v_prev record;
+  v_same uuid;
+  v_id uuid;
+  v_state text := 'pending';
+  v_try integer := 0;
+begin
+  if char_length(v_base) < 2 then
+    v_base := left('Produit ' || coalesce(nullif(trim(p_key), ''), '?'), 200);
+  end if;
+  v_name := v_base;
+  v_nkey := coalesce(private.med_key(v_base), lower(regexp_replace(v_base, '\s+', ' ', 'g')));
+  if (select count(*) from private.private_products pp where pp.pharmacy_id = p_pharmacy_id) >= 20000 then
+    raise exception 'too_many_private_products';
+  end if;
+
+  select pp.medicine_id, pp.state into v_prev from private.private_products pp
+  where pp.state in ('preparation', 'unregistered')
+    and ((v_code is not null and pp.code = v_code) or (v_code is null and pp.code is null and pp.name_key = v_nkey))
+  order by (pp.state = 'preparation') desc, pp.decided_at desc nulls last, pp.medicine_id limit 1;
+  if found then
+    if v_prev.state = 'preparation' and not p_distinct then
+      return v_prev.medicine_id;
+    end if;
+    v_state := case when v_prev.state = 'unregistered' then 'unregistered' else 'pending' end;
+  end if;
+
+  loop
+    select m.id into v_same from public.medicines m
+    where lower(m.name) = lower(v_name) and lower(coalesce(m.form, '')) = '' and m.holder_key = private.holder_key(null);
+    exit when not found;
+    if not p_distinct and v_try = 0 and exists (select 1 from private.private_products x where x.medicine_id = v_same) then
+      return v_same;   -- the same product of another pharmacy: one row (stock is per pharmacy)
+    end if;
+    v_try := v_try + 1;
+    if v_try > 4 then
+      raise exception 'private_product_name_clash';
+    end if;
+    v_name := left(v_base, 180) || ' · ' || case when v_try = 1 then left(coalesce(p_key, ''), 12) else substr(md5(random()::text), 1, 6) end;
+  end loop;
+
+  insert into public.medicines (name, verified, proposed_by, hidden_at)
+  values (v_name, false, p_pharmacy_id, now())
+  returning id into v_id;
+  insert into private.private_products (medicine_id, pharmacy_id, code, bgte_key, name_key, state, decided_at)
+  values (v_id, p_pharmacy_id, v_code, left(p_key, 200), v_nkey, v_state, case when v_state <> 'pending' then now() end);
+  return v_id;
+end;
+$$;
+
+-- rows: [{ key, medicine_id | null, ignore, name, barcode, stock, pump, price, label }] (≤ 500)
+-- A row WITHOUT medicine_id is a pharmacy product (created if it does not exist yet): nobody is asked about an item.
 -- Same code for the preview and for the apply: the only difference is that the preview writes nothing but the keys seen.
 create function private.bgte_sync_chunk(p_sync_id uuid, p_rows jsonb)
 returns jsonb
@@ -465,6 +648,9 @@ declare
   v_i bigint;
   v_key text;
   v_med uuid;
+  v_med_text text;
+  v_name text;
+  v_new_private boolean;
   v_stock integer;
   v_pump numeric;
   v_price numeric;
@@ -484,7 +670,8 @@ declare
   v_off integer := 0;
   v_above integer := 0;
   v_ruled integer := 0;
-  v_code text;
+  v_linked integer := 0;
+  v_private integer := 0;
 begin
   select * into v_sync from private.bgte_syncs where id = p_sync_id for update;
   if not found then
@@ -528,15 +715,22 @@ begin
       continue;
     end if;
 
-    begin
-      v_med := (v_row ->> 'medicine_id')::uuid;
-    exception when invalid_text_representation then
-      v_med := null;
-    end;
-    if v_med is null or not exists (
-         select 1 from public.medicines m
-         where m.id = v_med and m.hidden_at is null and (m.verified or private.medicine_visible(m, v_sync.pharmacy_id))) then
-      raise exception 'medicine_not_found' using detail = 'row ' || v_i;
+    v_med_text := nullif(trim(coalesce(v_row ->> 'medicine_id', '')), '');
+    v_new_private := v_med_text is null;
+    v_name := left(coalesce(nullif(trim(v_row ->> 'name'), ''), nullif(trim(v_row ->> 'label'), ''), v_key), 200);
+    if not v_new_private then
+      begin
+        v_med := v_med_text::uuid;
+      exception when invalid_text_representation then
+        v_med := null;
+      end;
+      if v_med is null or not exists (
+           select 1 from public.medicines m
+           where m.id = v_med
+             and ((m.hidden_at is null and (m.verified or private.medicine_visible(m, v_sync.pharmacy_id)))
+                  or (private.medicine_visible(m, v_sync.pharmacy_id) and exists (select 1 from private.private_products x where x.medicine_id = m.id)))) then
+        raise exception 'medicine_not_found' using detail = 'row ' || v_i;
+      end if;
     end if;
 
     if coalesce(v_row ->> 'stock', '') !~ '^[0-9]{1,6}$' or (v_row ->> 'stock')::integer > 100000 then
@@ -544,16 +738,38 @@ begin
     end if;
     v_stock := (v_row ->> 'stock')::integer;
 
-    -- Two BGTE items of the same upload on the same medicine: the first one counts, the second is reported.
-    if exists (select 1 from private.bgte_sync_seen s where s.sync_id = p_sync_id and s.medicine_id = v_med and s.bgte_key <> v_key) then
-      insert into private.bgte_sync_seen (sync_id, bgte_key, medicine_id) values (p_sync_id, v_key, null) on conflict do nothing;
+    -- Two BGTE items of the same upload on the same registry medicine: the first one is linked, the next ones are kept
+    -- as pharmacy products of their own (nothing of the file is lost; the supervisor can merge them later).
+    if not v_new_private and exists (select 1 from private.bgte_sync_seen s where s.sync_id = p_sync_id and s.medicine_id = v_med and s.bgte_key <> v_key) then
       v_duplicate := v_duplicate + 1;
+      v_new_private := true;
+      v_med := null;
+    end if;
+
+    -- Not stocked here and nothing in the file: nothing is created (neither a product nor a link).
+    if v_new_private and v_stock = 0 and v_sync.only_in_stock then
+      insert into private.bgte_sync_seen (sync_id, bgte_key) values (p_sync_id, v_key) on conflict do nothing;
+      v_skipped := v_skipped + 1;
       continue;
+    end if;
+
+    if v_new_private and not v_dry then
+      v_med := private.bgte_private_product(v_sync.pharmacy_id, v_key, v_name, v_row ->> 'barcode');
+      -- the shared row of a same-name product may already be taken by another item of this upload
+      if exists (select 1 from private.bgte_sync_seen s where s.sync_id = p_sync_id and s.medicine_id = v_med and s.bgte_key <> v_key) then
+        v_med := private.bgte_private_product(v_sync.pharmacy_id, v_key, v_name, v_row ->> 'barcode', true);
+      end if;
     end if;
     insert into private.bgte_sync_seen (sync_id, bgte_key, medicine_id) values (p_sync_id, v_key, v_med)
     on conflict (sync_id, bgte_key) do update set medicine_id = excluded.medicine_id;
 
-    -- Prices (MRU): what is not a valid price is ignored, never an error.
+    if v_new_private or exists (select 1 from private.private_products x where x.medicine_id = v_med) then
+      v_private := v_private + 1;
+    else
+      v_linked := v_linked + 1;
+    end if;
+
+    -- Prices (MRU): what is not a valid price is ignored, never an error. The registry price is never used.
     begin
       v_pump := round((v_row ->> 'pump')::numeric, 2);
     exception when others then
@@ -572,10 +788,14 @@ begin
       if v_price > v_rule then v_above := v_above + 1; end if;
     end if;
 
-    select * into v_inv from public.inventory where pharmacy_id = v_sync.pharmacy_id and medicine_id = v_med;
-    select unit_cost into v_old_cost from private.inventory_costs where pharmacy_id = v_sync.pharmacy_id and medicine_id = v_med;
+    v_inv := null;
+    v_old_cost := null;
+    if v_med is not null then
+      select * into v_inv from public.inventory where pharmacy_id = v_sync.pharmacy_id and medicine_id = v_med;
+      select unit_cost into v_old_cost from private.inventory_costs where pharmacy_id = v_sync.pharmacy_id and medicine_id = v_med;
+    end if;
 
-    -- The price the item will have: the file's; else the rule's when it has none; else what it has.
+    -- The price the item will have: the file's; else the pharmacy's own rule when it has none; else what it has.
     v_target := coalesce(v_price, case when v_inv.medicine_id is null or v_inv.sale_price is null then v_rule end, v_inv.sale_price);
     if v_price is null and v_rule is not null and v_target = v_rule and (v_inv.medicine_id is null or v_inv.sale_price is null) then
       v_ruled := v_ruled + 1;
@@ -615,17 +835,6 @@ begin
       values (v_sync.pharmacy_id, v_key, v_med, left(nullif(trim(v_row ->> 'label'), ''), 200), p_sync_id)
       on conflict (pharmacy_id, bgte_key) do update
         set medicine_id = excluded.medicine_id, label = excluded.label, last_sync_id = p_sync_id, updated_at = now();
-      -- A barcode the user confirmed by hand goes into the shared dictionary as a proposal (045).
-      if coalesce((v_row ->> 'user_confirmed')::boolean, false) and not v_sync.on_behalf then
-        v_code := private.normalize_barcode(v_row ->> 'barcode');
-        if v_code is not null then
-          begin
-            perform private.set_barcode_link(v_sync.pharmacy_id, v_code, v_med);
-          exception when others then
-            null;   -- daily limit, a locked code…: the stock sync does not depend on it
-          end;
-        end if;
-      end if;
     end if;
 
     if v_kind in ('new', 'changed') then
@@ -638,12 +847,12 @@ begin
   update private.bgte_syncs
   set created_n = created_n + v_created, changed_n = changed_n + v_changed, unchanged_n = unchanged_n + v_unchanged,
       skipped_n = skipped_n + v_skipped, ignored_n = ignored_n + v_ignored, duplicate_n = duplicate_n + v_duplicate,
-      off_rule_n = off_rule_n + v_off
+      off_rule_n = off_rule_n + v_off, linked_n = linked_n + v_linked, private_n = private_n + v_private
   where id = p_sync_id;
 
   return jsonb_build_object('created', v_created, 'changed', v_changed, 'unchanged', v_unchanged, 'skipped', v_skipped,
     'ignored', v_ignored, 'duplicate', v_duplicate, 'off_rule', v_off, 'above_rule', v_above, 'rule_priced', v_ruled,
-    'changes', v_detail);
+    'linked', v_linked, 'private', v_private, 'changes', v_detail);
 end;
 $$;
 
@@ -710,7 +919,7 @@ begin
   set status = 'done', finished_at = clock_timestamp(), zeroed_n = v_missing
   where id = p_sync_id;
   return jsonb_build_object('zeroed', v_missing, 'created', v_sync.created_n, 'changed', v_sync.changed_n,
-    'unchanged', v_sync.unchanged_n, 'skipped', v_sync.skipped_n);
+    'unchanged', v_sync.unchanged_n, 'skipped', v_sync.skipped_n, 'linked', v_sync.linked_n, 'private', v_sync.private_n);
 end;
 $$;
 
@@ -730,7 +939,7 @@ begin
       'id', s.id, 'at', s.finished_at, 'by', coalesce(nullif(p.full_name, ''), p.email), 'on_behalf', s.on_behalf,
       'file_name', s.file_name, 'first_sync', s.first_sync, 'created', s.created_n, 'changed', s.changed_n,
       'unchanged', s.unchanged_n, 'zeroed', s.zeroed_n, 'skipped', s.skipped_n, 'ignored', s.ignored_n,
-      'off_rule', s.off_rule_n) order by s.finished_at desc)
+      'off_rule', s.off_rule_n, 'linked', s.linked_n, 'private', s.private_n) order by s.finished_at desc)
     from (select * from private.bgte_syncs x where x.pharmacy_id = p_pharmacy_id and x.status = 'done'
           order by x.finished_at desc limit least(greatest(coalesce(p_limit, 10), 1), 50)) s
     left join public.profiles p on p.id = s.user_id), '[]');
@@ -781,6 +990,332 @@ end;
 $$;
 
 -- -----------------------------------------------------------------------------
+-- 6b. Pharmacy products, prices and profit
+-- -----------------------------------------------------------------------------
+-- The registry price is never a sale price (027's import and « add medicine » used it when the pharmacy had none): the
+-- sale price is the pharmacy's own. The official price stays visible to the owner as a comparison only.
+create or replace function private.official_sale_price(p_medicine_id uuid)
+returns numeric
+language sql stable set search_path = ''
+as $$ select null::numeric $$;
+
+-- take_stock (036): the boxes without a dated batch (imported from BGTE) cost the file's purchase price (Pump), so the
+-- profit of their sales is known.
+create or replace function private.take_stock(p_pharmacy_id uuid, p_medicine_id uuid, p_quantity integer)
+returns table (quantity_left integer, unit_price numeric, unit_cost numeric)
+language plpgsql security definer set search_path = ''
+as $$
+declare
+  v_quantity integer;
+  v_price numeric;
+  v_expired integer;
+  v_need integer := p_quantity;
+  v_take integer;
+  v_row record;
+  v_cost_sum numeric := 0;
+  v_unknown boolean := false;   -- some boxes taken have no purchase price
+  v_pump numeric;
+begin
+  -- The row is locked: two phones selling the last box at the same time cannot both succeed.
+  select i.quantity, i.sale_price into v_quantity, v_price from public.inventory i
+  where i.pharmacy_id = p_pharmacy_id and i.medicine_id = p_medicine_id for update;
+  if not found then
+    raise exception 'not_in_stock_list';
+  end if;
+  v_expired := private.expired_quantity(p_pharmacy_id, p_medicine_id);
+  if v_quantity - v_expired < p_quantity then
+    raise exception 'insufficient_stock';
+  end if;
+  select c.unit_cost into v_pump from private.inventory_costs c where c.pharmacy_id = p_pharmacy_id and c.medicine_id = p_medicine_id;
+
+  for v_row in
+    select b.id, b.quantity, b.unit_cost from private.stock_batches b
+    where b.pharmacy_id = p_pharmacy_id and b.medicine_id = p_medicine_id and b.expires_on >= private.today_nkc()
+    order by b.expires_on, b.id
+    for update
+  loop
+    exit when v_need <= 0;
+    v_take := least(v_need, v_row.quantity);
+    if v_row.unit_cost is null then
+      v_unknown := true;
+    else
+      v_cost_sum := v_cost_sum + v_take * v_row.unit_cost;
+    end if;
+    if v_take = v_row.quantity then
+      delete from private.stock_batches where id = v_row.id;
+    else
+      update private.stock_batches set quantity = quantity - v_take where id = v_row.id;
+    end if;
+    v_need := v_need - v_take;
+  end loop;
+
+  if v_need > 0 then
+    -- undated boxes: the purchase price of the file when there is one
+    if v_pump is null then
+      v_unknown := true;
+    else
+      v_cost_sum := v_cost_sum + v_need * v_pump;
+    end if;
+  end if;
+
+  update public.inventory set quantity = quantity - p_quantity
+  where pharmacy_id = p_pharmacy_id and medicine_id = p_medicine_id;
+  return query select v_quantity - v_expired - p_quantity, v_price,
+                       case when v_unknown then null else round(v_cost_sum / p_quantity, 4) end;
+end;
+$$;
+
+-- A scan finds the pharmacy's own product (a pharmacy product keeps its code for the pharmacy that has it).
+create or replace function private.barcode_medicine(p_pharmacy_id uuid, p_code text)
+returns uuid
+language sql stable security definer set search_path = ''
+as $$
+  select coalesce(
+    (select case when c.status in ('official', 'confirmed') then c.medicine_id
+                 else (select v.medicine_id from private.barcode_votes v where v.code = c.code and v.pharmacy_id = p_pharmacy_id) end
+     from private.barcode_codes c
+     where c.code = private.normalize_barcode(p_code)),
+    (select pp.medicine_id from private.private_products pp
+     join public.inventory i on i.medicine_id = pp.medicine_id and i.pharmacy_id = p_pharmacy_id
+     where pp.code = private.normalize_barcode(p_code)
+     order by pp.created_at, pp.medicine_id limit 1));
+$$;
+
+-- merge_medicine (036) split in two: the core merges `from` into `into` (no check), the public function keeps the checks.
+-- New: the file's purchase prices (Pump) and the BGTE links and adjustment lines follow the medicine; each pharmacy keeps
+-- its own sale price (the price of the pharmacy's row of the target wins; else the copy's).
+create function private.merge_medicine_core(p_medicine_id uuid, p_into_id uuid)
+returns jsonb
+language plpgsql security definer set search_path = ''
+as $$
+declare
+  v_from public.medicines;
+  v_into public.medicines;
+  v_stock integer;
+  v_barcodes integer;
+  v_reservations integer;
+  v_sales integer;
+begin
+  select * into v_from from public.medicines where id = p_medicine_id for update;
+  select * into v_into from public.medicines where id = p_into_id for update;
+
+  insert into public.inventory as inv (pharmacy_id, medicine_id, quantity, sale_price)
+  select i.pharmacy_id, p_into_id, i.quantity, i.sale_price from public.inventory i where i.medicine_id = p_medicine_id
+  on conflict (pharmacy_id, medicine_id)
+  do update set quantity = inv.quantity + excluded.quantity, sale_price = coalesce(inv.sale_price, excluded.sale_price), updated_at = now();
+  get diagnostics v_stock = row_count;
+  insert into private.inventory_costs (pharmacy_id, medicine_id, unit_cost, updated_at)
+  select c.pharmacy_id, p_into_id, c.unit_cost, c.updated_at from private.inventory_costs c where c.medicine_id = p_medicine_id
+  on conflict (pharmacy_id, medicine_id) do nothing;
+  insert into private.stock_batches as b (pharmacy_id, medicine_id, quantity, expires_on, batch_no, unit_cost)
+  select s.pharmacy_id, p_into_id, s.quantity, s.expires_on, s.batch_no, s.unit_cost from private.stock_batches s where s.medicine_id = p_medicine_id
+  on conflict (pharmacy_id, medicine_id, expires_on, (coalesce(batch_no, '')))
+  do update set quantity = b.quantity + excluded.quantity,
+    unit_cost = private.merge_cost(b.quantity, b.unit_cost, excluded.quantity, excluded.unit_cost);
+  delete from public.inventory where medicine_id = p_medicine_id;
+
+  -- The barcode dictionary follows (045).
+  update private.barcode_votes v set medicine_id = p_into_id where v.medicine_id = p_medicine_id
+    and not exists (select 1 from private.barcode_votes x where x.code = v.code and x.pharmacy_id = v.pharmacy_id and x.medicine_id = p_into_id);
+  delete from private.barcode_votes where medicine_id = p_medicine_id;
+  update private.barcode_codes set medicine_id = p_into_id where medicine_id = p_medicine_id;
+  perform private.barcode_recompute(c.code) from private.barcode_codes c where c.medicine_id = p_into_id and c.status <> 'official';
+  update public.pharmacy_barcodes set medicine_id = p_into_id where medicine_id = p_medicine_id;
+  get diagnostics v_barcodes = row_count;
+  update public.reservations set medicine_id = p_into_id where medicine_id = p_medicine_id;
+  get diagnostics v_reservations = row_count;
+  update private.sales set medicine_id = p_into_id where medicine_id = p_medicine_id;
+  get diagnostics v_sales = row_count;
+  update private.bgte_links set medicine_id = p_into_id where medicine_id = p_medicine_id;
+  update private.bgte_sync_items set medicine_id = p_into_id where medicine_id = p_medicine_id;
+
+  delete from public.medicines where id = p_medicine_id;
+
+  perform private.log_admin('medicine_merged', v_from.proposed_by, concat_ws(' ', v_from.name, v_from.form),
+    jsonb_build_object('into_id', p_into_id, 'into', concat_ws(' ', v_into.name, v_into.form),
+                       'pharmacies', v_stock, 'barcodes', v_barcodes, 'reservations', v_reservations, 'sales', v_sales));
+  return jsonb_build_object('pharmacies', v_stock, 'barcodes', v_barcodes, 'reservations', v_reservations, 'sales', v_sales);
+end;
+$$;
+
+create or replace function public.merge_medicine(p_medicine_id uuid, p_into_id uuid)
+returns jsonb
+language plpgsql security definer set search_path = ''
+as $$
+declare
+  v_from public.medicines;
+  v_into public.medicines;
+begin
+  perform private.assert_not_anonymous();
+  perform private.assert_admin();
+  if p_medicine_id is not distinct from p_into_id then
+    raise exception 'same_medicine';
+  end if;
+  select * into v_from from public.medicines where id = p_medicine_id for update;
+  if not found then
+    raise exception 'medicine_not_found';
+  end if;
+  if v_from.verified then
+    raise exception 'not_pharmacy_medicine';
+  end if;
+  select * into v_into from public.medicines where id = p_into_id for update;
+  if not found then
+    raise exception 'medicine_not_found';
+  end if;
+  if not v_into.verified then
+    raise exception 'not_registry_medicine';
+  end if;
+  return private.merge_medicine_core(p_medicine_id, p_into_id);
+end;
+$$;
+
+-- ---- The supervisor's review of pharmacy products -----------------------------------------------------------------
+-- Groups: by code, then (no code) by cleaned name; the most pharmacies first; search on name or code.
+create function private.admin_unregistered_groups(p_search text default null, p_state text default 'pending',
+                                                  p_limit integer default 30, p_offset integer default 0)
+returns jsonb
+language plpgsql stable security definer set search_path = ''
+as $$
+declare
+  v_q text := nullif(lower(trim(coalesce(p_search, ''))), '');
+  v_state text := coalesce(p_state, 'pending');
+  v_limit integer := least(greatest(coalesce(p_limit, 30), 1), 100);
+  v_offset integer := greatest(coalesce(p_offset, 0), 0);
+  v_total integer;
+  v_rows jsonb;
+begin
+  perform private.assert_admin();
+  if v_state not in ('pending', 'preparation', 'unregistered', 'all') then
+    raise exception 'invalid_state';
+  end if;
+  with pp as (
+    select p.medicine_id, p.code, p.state, m.name, p.created_at, private.private_group_key(p.code, p.name_key) as gkey
+    from private.private_products p join public.medicines m on m.id = p.medicine_id
+    where v_state = 'all' or p.state = v_state
+  ), g as (
+    select pp.gkey, min(pp.code) as code, (array_agg(pp.name order by pp.created_at, pp.medicine_id))[1] as label,
+           min(pp.state) as state, count(*)::integer as products, array_agg(pp.medicine_id) as ids,
+           (array_agg(distinct pp.name))[1:5] as names
+    from pp group by pp.gkey
+  ), f as (
+    select g.gkey, g.code, g.label, g.state, g.products,
+           (select count(distinct i.pharmacy_id) from public.inventory i where i.medicine_id = any (g.ids))::integer as pharmacies,
+           g.names,
+           (select coalesce(array_agg(x.name), '{}') from (
+              select distinct ph.name from public.inventory i join public.pharmacies ph on ph.id = i.pharmacy_id
+              where i.medicine_id = any (g.ids) order by ph.name limit 5) x) as pharmacy_names
+    from g
+    where v_q is null or strpos(lower(g.label), v_q) > 0 or strpos(lower(coalesce(g.code, '')), v_q) > 0
+          or exists (select 1 from unnest(g.names) n where strpos(lower(n), v_q) > 0)
+  )
+  select (select count(*) from f),
+         coalesce((select jsonb_agg(jsonb_build_object('key', x.gkey, 'code', x.code, 'label', x.label, 'state', x.state,
+                     'products', x.products, 'pharmacies', x.pharmacies, 'names', x.names, 'pharmacy_names', x.pharmacy_names)
+                   order by x.pharmacies desc, x.products desc, x.label, x.gkey)
+                   from (select * from f order by f.pharmacies desc, f.products desc, f.label, f.gkey limit v_limit offset v_offset) x), '[]')
+  into v_total, v_rows;
+  return jsonb_build_object('total', v_total, 'groups', v_rows);
+end;
+$$;
+
+create function private.admin_unregistered_counts()
+returns jsonb
+language plpgsql stable security definer set search_path = ''
+as $$
+begin
+  perform private.assert_admin();
+  return jsonb_build_object(
+    'pending_products', (select count(*) from private.private_products where state = 'pending'),
+    'pending_groups', (select count(distinct private.private_group_key(code, name_key)) from private.private_products where state = 'pending'),
+    'preparation_products', (select count(*) from private.private_products where state = 'preparation'),
+    'unregistered_products', (select count(*) from private.private_products where state = 'unregistered'));
+end;
+$$;
+
+-- decision: link (p_target = a registry medicine) | preparation | unregistered. Applies to the pending products of the group.
+create function private.admin_review_unregistered(p_group_key text, p_decision text, p_target_id uuid default null)
+returns jsonb
+language plpgsql security definer set search_path = ''
+as $$
+declare
+  v_ids uuid[];
+  v_id uuid;
+  v_canon uuid;
+  v_label text;
+  v_code text;
+  v_target public.medicines;
+  v_pharmacies integer;
+  v_code_added boolean := false;
+  v_n integer;
+begin
+  perform private.assert_admin();
+  if p_decision not in ('link', 'preparation', 'unregistered') then
+    raise exception 'invalid_decision';
+  end if;
+  if p_group_key is null or p_group_key !~ '^[cn]:.+' then
+    raise exception 'group_not_found';
+  end if;
+  select array_agg(p.medicine_id order by p.created_at, p.medicine_id), (array_agg(m.name order by p.created_at, p.medicine_id))[1],
+         min(p.code)
+  into v_ids, v_label, v_code
+  from private.private_products p join public.medicines m on m.id = p.medicine_id
+  where p.state = 'pending' and private.private_group_key(p.code, p.name_key) = p_group_key;
+  if v_ids is null then
+    raise exception 'group_not_found';
+  end if;
+  select count(distinct i.pharmacy_id) into v_pharmacies from public.inventory i where i.medicine_id = any (v_ids);
+  v_n := cardinality(v_ids);
+
+  if p_decision = 'link' then
+    select * into v_target from public.medicines where id = p_target_id;
+    if not found or not v_target.verified or v_target.hidden_at is not null then
+      raise exception 'not_registry_medicine';
+    end if;
+    foreach v_id in array v_ids loop
+      perform private.merge_medicine_core(v_id, p_target_id);
+    end loop;
+    if v_code is not null then
+      with up as (
+        insert into private.barcode_codes as c (code, medicine_id, status, source, decided_by, decided_at, confirmed_at, note)
+        values (v_code, p_target_id, 'confirmed', 'admin', (select auth.uid()), now(), now(), 'pharmacy products linked by the supervisor')
+        on conflict (code) do update
+          set medicine_id = excluded.medicine_id, status = 'confirmed', source = 'admin', decided_by = excluded.decided_by,
+              decided_at = excluded.decided_at, confirmed_at = excluded.confirmed_at, updated_at = now()
+          where c.status in ('suggested', 'disputed') or c.medicine_id = excluded.medicine_id
+        returning 1)
+      select exists (select 1 from up) into v_code_added;
+      if v_code_added then
+        perform private.barcode_log_add(v_code, 'admin_set', null, p_target_id, jsonb_build_object('from', 'pharmacy products'));
+      end if;
+    end if;
+  elsif p_decision = 'preparation' then
+    select p.medicine_id into v_canon from private.private_products p
+    where p.state = 'preparation' and private.private_group_key(p.code, p.name_key) = p_group_key
+    order by p.created_at, p.medicine_id limit 1;
+    if v_canon is null then
+      v_canon := v_ids[1];
+    end if;
+    foreach v_id in array v_ids loop
+      if v_id <> v_canon then
+        perform private.merge_medicine_core(v_id, v_canon);
+      end if;
+    end loop;
+    update private.private_products set state = 'preparation', decided_by = (select auth.uid()), decided_at = now()
+    where medicine_id = v_canon;
+    update public.medicines set hidden_at = null, hidden_by = null where id = v_canon;
+  else
+    update private.private_products set state = 'unregistered', decided_by = (select auth.uid()), decided_at = now()
+    where medicine_id = any (v_ids);
+  end if;
+
+  perform private.log_admin('private_product_' || p_decision, null, v_label,
+    jsonb_build_object('group', p_group_key, 'products', v_n, 'pharmacies', v_pharmacies, 'target', p_target_id,
+                       'code_added', v_code_added));
+  return jsonb_build_object('products', v_n, 'pharmacies', v_pharmacies, 'code_added', v_code_added);
+end;
+$$;
+
+-- -----------------------------------------------------------------------------
 -- 7. Public wrappers
 -- -----------------------------------------------------------------------------
 create function public.get_pricing_rules(p_pharmacy_id uuid default null)
@@ -797,6 +1332,27 @@ create function public.admin_set_pricing(p_threshold numeric, p_low_rate numeric
 returns jsonb
 language plpgsql security definer set search_path = ''
 as $$ begin perform private.assert_not_anonymous(); return private.admin_set_pricing(p_threshold, p_low_rate, p_high_rate, p_rounding); end; $$;
+
+create function public.recompute_prices(p_pharmacy_id uuid, p_preview boolean default true)
+returns jsonb
+language plpgsql security definer set search_path = ''
+as $$ begin perform private.assert_not_anonymous(); return private.recompute_prices(p_pharmacy_id, p_preview); end; $$;
+
+create function public.admin_unregistered_groups(p_search text default null, p_state text default 'pending',
+                                                 p_limit integer default 30, p_offset integer default 0)
+returns jsonb
+language plpgsql stable security definer set search_path = ''
+as $$ begin perform private.assert_not_anonymous(); return private.admin_unregistered_groups(p_search, p_state, p_limit, p_offset); end; $$;
+
+create function public.admin_unregistered_counts()
+returns jsonb
+language plpgsql stable security definer set search_path = ''
+as $$ begin perform private.assert_not_anonymous(); return private.admin_unregistered_counts(); end; $$;
+
+create function public.admin_review_unregistered(p_group_key text, p_decision text, p_target_id uuid default null)
+returns jsonb
+language plpgsql security definer set search_path = ''
+as $$ begin perform private.assert_not_anonymous(); return private.admin_review_unregistered(p_group_key, p_decision, p_target_id); end; $$;
 
 create function public.bgte_match(p_pharmacy_id uuid, p_rows jsonb)
 returns jsonb
@@ -845,17 +1401,25 @@ revoke all on function private.pricing_rules(uuid), private.suggest_sale_price(u
   private.set_pharmacy_pricing(uuid, numeric, numeric), private.admin_set_pricing(numeric, numeric, numeric, numeric),
   private.assert_bgte_uploader(uuid), private.bgte_name_match(uuid, jsonb), private.bgte_match(uuid, jsonb),
   private.bgte_start_sync(uuid, text, boolean, boolean), private.bgte_sync_chunk(uuid, jsonb), private.bgte_finish_sync(uuid, boolean),
-  private.bgte_missing_items(uuid), private.bgte_sync_log(uuid, integer), private.bgte_summary(uuid), private.bgte_get_layout(uuid), private.bgte_save_layout(uuid, jsonb)
+  private.bgte_missing_items(uuid), private.bgte_sync_log(uuid, integer), private.bgte_summary(uuid), private.bgte_get_layout(uuid), private.bgte_save_layout(uuid, jsonb),
+  private.unit_cost_of(uuid, uuid), private.recompute_prices(uuid, boolean), private.private_group_key(text, text),
+  private.bgte_private_product(uuid, text, text, text, boolean), private.merge_medicine_core(uuid, uuid),
+  private.admin_unregistered_groups(text, text, integer, integer), private.admin_unregistered_counts(),
+  private.admin_review_unregistered(text, text, uuid)
   from public, anon, authenticated;
 revoke all on function public.get_pricing_rules(uuid), public.set_pharmacy_pricing(uuid, numeric, numeric),
   public.admin_set_pricing(numeric, numeric, numeric, numeric), public.bgte_match(uuid, jsonb),
   public.bgte_start_sync(uuid, text, boolean, boolean), public.bgte_sync_chunk(uuid, jsonb), public.bgte_finish_sync(uuid, boolean),
-  public.bgte_sync_log(uuid, integer), public.bgte_summary(uuid), public.bgte_get_layout(uuid), public.bgte_save_layout(uuid, jsonb)
+  public.bgte_sync_log(uuid, integer), public.bgte_summary(uuid), public.bgte_get_layout(uuid), public.bgte_save_layout(uuid, jsonb),
+  public.recompute_prices(uuid, boolean), public.admin_unregistered_groups(text, text, integer, integer),
+  public.admin_unregistered_counts(), public.admin_review_unregistered(text, text, uuid)
   from public, anon;
 grant execute on function public.get_pricing_rules(uuid), public.set_pharmacy_pricing(uuid, numeric, numeric),
   public.admin_set_pricing(numeric, numeric, numeric, numeric), public.bgte_match(uuid, jsonb),
   public.bgte_start_sync(uuid, text, boolean, boolean), public.bgte_sync_chunk(uuid, jsonb), public.bgte_finish_sync(uuid, boolean),
-  public.bgte_sync_log(uuid, integer), public.bgte_summary(uuid), public.bgte_get_layout(uuid), public.bgte_save_layout(uuid, jsonb)
+  public.bgte_sync_log(uuid, integer), public.bgte_summary(uuid), public.bgte_get_layout(uuid), public.bgte_save_layout(uuid, jsonb),
+  public.recompute_prices(uuid, boolean), public.admin_unregistered_groups(text, text, integer, integer),
+  public.admin_unregistered_counts(), public.admin_review_unregistered(text, text, uuid)
   to authenticated;
 
 notify pgrst, 'reload schema';

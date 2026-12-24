@@ -21,7 +21,9 @@ declare
   as_adm text; as_o text; as_k text; as_w text; as_v text; as_x text; as_c text; as_o2 text; as_o3 text;
   a uuid; b uuid; cc uuid;
   m1 uuid; m2 uuid; m3 uuid; m4 uuid; mh uuid; mbulk uuid;
-  s1 uuid; s2 uuid; s3 uuid; s4 uuid; s5 uuid;
+  mreg uuid; mreg2 uuid; mp1 uuid; mp2 uuid; mp3 uuid; mp4 uuid; mp5 uuid; mcanon uuid;
+  g1 text; g2 text; g3 text; price0 numeric;
+  s1 uuid; s2 uuid; s3 uuid; s4 uuid; s5 uuid; s6 uuid;
   j jsonb; j2 jsonb;
   n int; n2 int;
   got text;
@@ -350,8 +352,282 @@ begin
     names := array_append(names, 'the hand-made column mapping is saved for the pharmacy'::text);
     oks := array_append(oks, (j ->> 'name')::int = 7); details := array_append(details, j::text);
     j := public.bgte_summary(a);
-    names := array_append(names, 'summary: links counted'::text);
-    oks := array_append(oks, (j ->> 'links')::int = 4 and (j ->> 'ignored')::int = 1); details := array_append(details, j::text);
+    names := array_append(names, 'summary: links counted (the second item on the same medicine kept as a pharmacy product, nothing lost)'::text);
+    oks := array_append(oks, (j ->> 'links')::int = 5 and (j ->> 'ignored')::int = 1); details := array_append(details, j::text);
+
+
+    -- ------------------------------------------------------------------ I. nobody is asked: the rest becomes pharmacy products
+    perform set_config('role', 'postgres', true);
+    insert into public.medicines (name, form, official_price, dci, verified) values ('Test046 Referencia Doli', 'Cp 1000mg B/8', 120, 'paracetamol', true) returning id into mreg;
+    insert into public.medicines (name, form, official_price, dci, verified) values ('Test046 Referencia Creme', 'Tube 30g', 999, 'solaire', true) returning id into mreg2;
+    names := array_append(names, 'the registry price is never a sale price (private.official_sale_price = null even with an official price of 120)'::text);
+    oks := array_append(oks, private.official_sale_price(mreg) is null); details := array_append(details, coalesce(private.official_sale_price(mreg)::text, 'null'));
+    perform set_config('role', 'authenticated', true);
+    perform set_config('request.jwt.claims', as_o, true);
+    j := public.bgte_start_sync(a, 'priv.xlsx', true, true);
+    s1 := (j ->> 'sync_id')::uuid;
+    j2 := public.bgte_sync_chunk(s1, jsonb_build_array(
+      jsonb_build_object('key', 'x1', 'name', 'CREME SOLAIRE TEST046', 'barcode', '6111000046999', 'stock', 6, 'pump', 400, 'price', 600),
+      jsonb_build_object('key', 'x2', 'name', 'MASQUE TEST046 CHIRURGICAL', 'stock', 20, 'pump', 50),
+      jsonb_build_object('key', 'x3', 'name', 'GAZE TEST046', 'stock', 0),
+      jsonb_build_object('key', 'x4', 'name', 'x', 'medicine_id', mreg, 'stock', 3, 'pump', 80, 'price', 100)));
+    j := public.bgte_finish_sync(s1);
+    perform set_config('role', 'postgres', true);
+    names := array_append(names, 'preview = counts only: 1 linked to the registry, 2 pharmacy products, 3 to create, 1 skipped (Stock 0)'::text);
+    oks := array_append(oks, (j2 ->> 'linked')::int = 1 and (j2 ->> 'private')::int = 2 and (j2 ->> 'created')::int = 3 and (j2 ->> 'skipped')::int = 1
+                        and (j2 ->> 'changed')::int = 0 and (j2 ->> 'unchanged')::int = 0); details := array_append(details, (j2 - 'changes')::text);
+    names := array_append(names, 'preview creates no product and no link'::text);
+    oks := array_append(oks, not exists (select 1 from private.private_products where bgte_key in ('x1', 'x2', 'x3'))
+                        and not exists (select 1 from private.bgte_links where pharmacy_id = a and bgte_key in ('x1', 'x2', 'x3', 'x4'))); details := array_append(details, 'none');
+
+    perform set_config('role', 'authenticated', true);
+    perform set_config('request.jwt.claims', as_o, true);
+    j := public.bgte_start_sync(a, 'priv.xlsx', true, false);
+    s6 := (j ->> 'sync_id')::uuid;
+    j2 := public.bgte_sync_chunk(s6, jsonb_build_array(
+      jsonb_build_object('key', 'x1', 'name', 'CREME SOLAIRE TEST046', 'barcode', '6111000046999', 'stock', 6, 'pump', 400, 'price', 600),
+      jsonb_build_object('key', 'x2', 'name', 'MASQUE TEST046 CHIRURGICAL', 'stock', 20, 'pump', 50),
+      jsonb_build_object('key', 'x3', 'name', 'GAZE TEST046', 'stock', 0),
+      jsonb_build_object('key', 'x4', 'name', 'x', 'medicine_id', mreg, 'stock', 3, 'pump', 80, 'price', 100)));
+    j := public.bgte_finish_sync(s6);
+    perform set_config('role', 'postgres', true);
+    select medicine_id into mp1 from private.bgte_links where pharmacy_id = a and bgte_key = 'x1';
+    select medicine_id into mp2 from private.bgte_links where pharmacy_id = a and bgte_key = 'x2';
+    names := array_append(names, 'apply: everything enters with no question; the unmatched items are pharmacy products (hidden, unreviewed, with their code)'::text);
+    oks := array_append(oks, mp1 is not null and mp2 is not null
+                        and (select not verified and hidden_at is not null and name = 'CREME SOLAIRE TEST046' from public.medicines where id = mp1)
+                        and (select state = 'pending' and code = '6111000046999' and pharmacy_id = a from private.private_products where medicine_id = mp1)
+                        and (select state = 'pending' and code is null from private.private_products where medicine_id = mp2)
+                        and not exists (select 1 from private.bgte_links where pharmacy_id = a and bgte_key = 'x3')); details := array_append(details, coalesce(mp1::text, 'null'));
+    names := array_append(names, 'the pharmacy product has its name, quantity, and the pharmacy''s own prices (file price 600; none -> its own rule on its own cost: 50 -> 65)'::text);
+    oks := array_append(oks, (select quantity = 6 and sale_price = 600 from public.inventory where pharmacy_id = a and medicine_id = mp1)
+                        and (select quantity = 20 and sale_price = 65 from public.inventory where pharmacy_id = a and medicine_id = mp2)
+                        and (select unit_cost = 400 from private.inventory_costs where pharmacy_id = a and medicine_id = mp1)); details := array_append(details, 'prices');
+    names := array_append(names, 'the registry medicine keeps the pharmacy''s file price (100), never the official one (120)'::text);
+    oks := array_append(oks, (select quantity = 3 and sale_price = 100 from public.inventory where pharmacy_id = a and medicine_id = mreg)); details := array_append(details, 'registry price not used');
+
+    -- citizens never see it
+    perform set_config('role', 'anon', true);
+    perform set_config('request.jwt.claims', '', true);
+    select count(*) into n from public.medicines where id = mp1;
+    select count(*) into n2 from public.search_medicines('CREME SOLAIRE TEST046', 20) sm where sm.id = mp1;
+    j := public.get_pharmacy_medicine_level(a, mp1);
+    names := array_append(names, 'a citizen cannot read, search or see the level of an unreviewed pharmacy product'::text);
+    oks := array_append(oks, n = 0 and n2 = 0 and j ->> 'level' = 'out'); details := array_append(details, concat_ws(' / ', n, n2, j ->> 'level'));
+    perform set_config('role', 'authenticated', true);
+    perform set_config('request.jwt.claims', as_o, true);
+    select count(*) into n from public.medicines where id = mp1;
+    perform set_config('request.jwt.claims', as_o3, true);
+    select count(*) into n2 from public.medicines where id = mp1;
+    names := array_append(names, 'the pharmacy that has it reads it; another pharmacy does not'::text);
+    oks := array_append(oks, n = 1 and n2 = 0); details := array_append(details, concat_ws(' / ', n, n2));
+
+    -- the sale: price of the pharmacy, purchase price of the file (Pump) for the undated boxes
+    perform set_config('request.jwt.claims', as_o, true);
+    perform public.sell_medicine(a, null, 2, mp1);
+    j := public.sell_medicine(a, '6111000046999', 1);
+    perform set_config('role', 'postgres', true);
+    names := array_append(names, 'a pharmacy product sells (by choice and by its scanned code); the sale keeps the pharmacy price 600 and the Pump cost 400 (profit known)'::text);
+    oks := array_append(oks, (select count(*) = 2 and bool_and(unit_price = 600 and unit_cost = 400) from private.sales where pharmacy_id = a and medicine_id = mp1)
+                        and (j ->> 'quantity')::int = 3); details := array_append(details, j::text);
+
+    -- the same product in another pharmacy: one row, stock per pharmacy
+    perform set_config('role', 'authenticated', true);
+    perform set_config('request.jwt.claims', as_o3, true);
+    j := public.bgte_start_sync(cc, 'other.xlsx', true, false);
+    s1 := (j ->> 'sync_id')::uuid;
+    perform public.bgte_sync_chunk(s1, jsonb_build_array(
+      jsonb_build_object('key', 'y1', 'name', 'CREME SOLAIRE TEST046', 'barcode', '6111000046999', 'stock', 4, 'price', 700),
+      jsonb_build_object('key', 'y2', 'name', 'MASQUE TEST046 CHIRURGICAL', 'stock', 9, 'price', 80),
+      jsonb_build_object('key', 'y3', 'name', 'LOTION TEST046 B', 'barcode', '6111000046555', 'stock', 2, 'price', 150)));
+    perform public.bgte_finish_sync(s1, true);
+    perform set_config('request.jwt.claims', as_o, true);
+    j := public.bgte_start_sync(a, 'lotion.xlsx', true, false);
+    s1 := (j ->> 'sync_id')::uuid;
+    perform public.bgte_sync_chunk(s1, jsonb_build_array(
+      jsonb_build_object('key', 'x1', 'name', 'CREME SOLAIRE TEST046', 'barcode', '6111000046999', 'stock', 3, 'pump', 400, 'price', 600),
+      jsonb_build_object('key', 'x2', 'name', 'MASQUE TEST046 CHIRURGICAL', 'stock', 20, 'pump', 50),
+      jsonb_build_object('key', 'x5', 'name', 'LOTION TEST046 A', 'barcode', '6111000046555', 'stock', 5, 'price', 140),
+      jsonb_build_object('key', 'x6', 'name', 'PANSEMENT TEST046', 'stock', 8, 'price', 40)));
+    perform public.bgte_finish_sync(s1, true);
+    perform set_config('role', 'postgres', true);
+    select medicine_id into mp3 from private.bgte_links where pharmacy_id = a and bgte_key = 'x5';
+    select medicine_id into mp4 from private.bgte_links where pharmacy_id = a and bgte_key = 'x6';
+    names := array_append(names, 'the same name in two pharmacies = one product row (stock and price per pharmacy); same code, other name = two rows'::text);
+    oks := array_append(oks, (select medicine_id from private.bgte_links where pharmacy_id = cc and bgte_key = 'y1') = mp1
+                        and (select medicine_id from private.bgte_links where pharmacy_id = cc and bgte_key = 'y2') = mp2
+                        and (select sale_price from public.inventory where pharmacy_id = cc and medicine_id = mp1) = 700
+                        and (select sale_price from public.inventory where pharmacy_id = a and medicine_id = mp1) = 600
+                        and (select count(*) from private.private_products where code = '6111000046555') = 2); details := array_append(details, 'shared');
+    perform set_config('role', 'authenticated', true);
+    perform set_config('request.jwt.claims', as_o, true);
+    j := public.bgte_match(a, jsonb_build_array(jsonb_build_object('i', 1, 'key', 'x1', 'barcode', null, 'cip13', '[]'::jsonb, 'name', 'whatever')));
+    j2 := public.bgte_start_sync(a, 'again.xlsx', true, true);
+    s1 := (j2 ->> 'sync_id')::uuid;
+    j2 := public.bgte_sync_chunk(s1, jsonb_build_array(jsonb_build_object('key', 'x1', 'name', 'CREME SOLAIRE TEST046', 'medicine_id', mp1, 'stock', 6, 'price', 600)));
+    perform public.bgte_finish_sync(s1);
+    names := array_append(names, 'the next upload finds the pharmacy product by its saved link and keeps it a pharmacy product'::text);
+    oks := array_append(oks, j -> 0 ->> 'status' = 'linked' and (j -> 0 ->> 'medicine_id')::uuid = mp1 and (j2 ->> 'private')::int = 1 and (j2 ->> 'linked')::int = 0); details := array_append(details, j2::text);
+
+    -- ------------------------------------------------------------------ J. the supervisor's list
+    perform set_config('request.jwt.claims', as_adm, true);
+    j := public.admin_unregistered_groups(null, 'pending', 30, 0);
+    j2 := public.admin_unregistered_counts();
+    perform set_config('role', 'postgres', true);
+    names := array_append(names, 'supervisor list: grouped by code then by cleaned name, the most pharmacies first'::text);
+    oks := array_append(oks, (j ->> 'total')::int >= 5
+                        and (j -> 'groups' -> 0 ->> 'pharmacies')::int = 2
+                        and (select (g ->> 'pharmacies')::int = 2 and g ->> 'code' = '6111000046999' from jsonb_array_elements(j -> 'groups') g where g ->> 'key' = 'c:6111000046999')
+                        and (select (g ->> 'pharmacies')::int = 2 and g ->> 'code' is null from jsonb_array_elements(j -> 'groups') g where g ->> 'label' = 'MASQUE TEST046 CHIRURGICAL')
+                        and (select (g ->> 'products')::int = 2 and (g ->> 'pharmacies')::int = 2 from jsonb_array_elements(j -> 'groups') g where g ->> 'key' = 'c:6111000046555')
+                        and (select bool_and((g ->> 'pharmacies')::int <= lag_p or lag_p is null)
+                            from (select g, (lag((g ->> 'pharmacies')::int) over (order by ord)) as lag_p from jsonb_array_elements(j -> 'groups') with ordinality as t(g, ord)) q)); details := array_append(details, (j ->> 'total'));
+    names := array_append(names, 'supervisor counts: pending products and groups'::text);
+    oks := array_append(oks, (j2 ->> 'pending_products')::int = (select count(*) from private.private_products where state = 'pending')
+                        and (j2 ->> 'pending_groups')::int = (j ->> 'total')::int); details := array_append(details, j2::text);
+    perform set_config('role', 'authenticated', true);
+    j := public.admin_unregistered_groups('solaire', 'pending', 30, 0);
+    j2 := public.admin_unregistered_groups('6111000046555', 'pending', 30, 0);
+    n := (public.admin_unregistered_groups('zzzzqq', 'pending', 30, 0) ->> 'total')::int;
+    names := array_append(names, 'search by name, by code; nothing for an unknown text'::text);
+    oks := array_append(oks, (j ->> 'total')::int = 1 and (j2 ->> 'total')::int = 1 and n = 0); details := array_append(details, concat_ws(' / ', j ->> 'total', j2 ->> 'total', n));
+    perform set_config('request.jwt.claims', as_o, true);
+    begin perform public.admin_unregistered_groups(null, 'pending', 30, 0); got := 'ok'; exception when others then got := sqlerrm; end;
+    names := array_append(names, 'an owner cannot read the supervisor list'::text);
+    oks := array_append(oks, got = 'not_admin'); details := array_append(details, got);
+    begin perform public.admin_review_unregistered('c:6111000046999', 'unregistered', null); got := 'ok'; exception when others then got := sqlerrm; end;
+    names := array_append(names, 'an owner cannot review'::text);
+    oks := array_append(oks, got = 'not_admin'); details := array_append(details, got);
+    perform set_config('request.jwt.claims', as_c, true);
+    begin perform public.admin_unregistered_counts(); got := 'ok'; exception when others then got := sqlerrm; end;
+    names := array_append(names, 'an anonymous session cannot reach it'::text);
+    oks := array_append(oks, got <> 'ok'); details := array_append(details, got);
+
+    -- ------------------------------------------------------------------ K. decisions
+    perform set_config('request.jwt.claims', as_adm, true);
+    begin perform public.admin_review_unregistered('c:6111000046999', 'link', mp2); got := 'ok'; exception when others then got := sqlerrm; end;
+    names := array_append(names, 'link: the target must be a registry medicine'::text);
+    perform set_config('role', 'postgres', true);
+    oks := array_append(oks, got = 'not_registry_medicine'); details := array_append(details, got);
+    perform set_config('role', 'authenticated', true);
+    begin perform public.admin_review_unregistered('c:nope', 'link', mreg2); got := 'ok'; exception when others then got := sqlerrm; end;
+    names := array_append(names, 'unknown group / unknown decision are refused'::text);
+    begin perform public.admin_review_unregistered('c:6111000046999', 'maybe', mreg2); got := got || '/' || 'ok'; exception when others then got := got || '/' || sqlerrm; end;
+    oks := array_append(oks, got = 'group_not_found/invalid_decision'); details := array_append(details, got);
+
+    j := public.admin_review_unregistered('c:6111000046999', 'link', mreg2);
+    perform set_config('role', 'postgres', true);
+    names := array_append(names, 'link to the registry: the product moves in every pharmacy, each keeps its own price, quantity and purchase price'::text);
+    oks := array_append(oks, not exists (select 1 from public.medicines where id = mp1)
+                        and (select quantity = 3 and sale_price = 600 from public.inventory where pharmacy_id = a and medicine_id = mreg2)
+                        and (select quantity = 4 and sale_price = 700 from public.inventory where pharmacy_id = cc and medicine_id = mreg2)
+                        and (select unit_cost = 400 from private.inventory_costs where pharmacy_id = a and medicine_id = mreg2)
+                        and (select count(*) from private.bgte_links where medicine_id = mreg2) = 2
+                        and (select count(*) from private.sales where pharmacy_id = a and medicine_id = mreg2) = 2
+                        and (j ->> 'products')::int = 1 and (j ->> 'pharmacies')::int = 2); details := array_append(details, j::text);
+    names := array_append(names, 'link: the code enters the dictionary as confirmed, and the next file matches it by barcode'::text);
+    oks := array_append(oks, (select status = 'confirmed' and medicine_id = mreg2 from private.barcode_codes where code = '6111000046999')); details := array_append(details, 'dictionary');
+    perform set_config('role', 'authenticated', true);
+    perform set_config('request.jwt.claims', as_o, true);
+    j := public.bgte_match(a, jsonb_build_array(jsonb_build_object('i', 1, 'key', 'new-key', 'barcode', '6111000046999', 'cip13', '[]'::jsonb, 'name', 'qqq')));
+    names := array_append(names, 'a new BGTE item with that code is now tied to the registry medicine'::text);
+    oks := array_append(oks, j -> 0 ->> 'status' = 'barcode' and (j -> 0 ->> 'medicine_id')::uuid = mreg2); details := array_append(details, (j -> 0)::text);
+    perform set_config('role', 'anon', true);
+    perform set_config('request.jwt.claims', '', true);
+    j := public.get_pharmacy_medicine_level(a, mreg2);
+    names := array_append(names, 'after the link the citizen sees the level and the PHARMACY price (600), not the official one (999)'::text);
+    oks := array_append(oks, j ->> 'level' = 'low' and (j ->> 'sale_price')::numeric = 600); details := array_append(details, j::text);
+
+    perform set_config('role', 'authenticated', true);
+    perform set_config('request.jwt.claims', as_adm, true);
+    j := public.admin_review_unregistered('c:6111000046555', 'preparation', null);
+    perform set_config('role', 'postgres', true);
+    select medicine_id into mcanon from private.private_products where code = '6111000046555';
+    names := array_append(names, 'preparation / supply: the two rows of the code become one visible product; stocks are added, prices kept'::text);
+    oks := array_append(oks, (select count(*) from private.private_products where code = '6111000046555') = 1
+                        and (select state = 'preparation' from private.private_products where medicine_id = mcanon)
+                        and (select hidden_at is null and not verified from public.medicines where id = mcanon)
+                        and (select quantity = 5 and sale_price = 140 from public.inventory where pharmacy_id = a and medicine_id = mcanon)
+                        and (select quantity = 2 and sale_price = 150 from public.inventory where pharmacy_id = cc and medicine_id = mcanon)
+                        and (select count(*) from private.bgte_links where medicine_id = mcanon) = 2); details := array_append(details, j::text);
+    perform set_config('role', 'anon', true);
+    perform set_config('request.jwt.claims', '', true);
+    select count(*) into n from public.search_medicines('LOTION TEST046', 20) sm where sm.id = mcanon;
+    j := public.get_pharmacy_medicine_level(a, mcanon);
+    names := array_append(names, 'a preparation is visible to citizens (search and level)'::text);
+    oks := array_append(oks, n = 1 and j ->> 'level' = 'available'); details := array_append(details, concat_ws(' / ', n, j ->> 'level'));
+    perform set_config('role', 'authenticated', true);
+    perform set_config('request.jwt.claims', as_o3, true);
+    j := public.bgte_start_sync(cc, 'later.xlsx', true, false);
+    s1 := (j ->> 'sync_id')::uuid;
+    perform public.bgte_sync_chunk(s1, jsonb_build_array(jsonb_build_object('key', 'y9', 'name', 'LOTION TEST046 C', 'barcode', '6111000046555', 'stock', 1, 'price', 160)));
+    perform public.bgte_finish_sync(s1, true);
+    perform set_config('role', 'postgres', true);
+    names := array_append(names, 'the decision sticks: a later upload with the same code goes to the same visible product, not to the pending list'::text);
+    oks := array_append(oks, (select medicine_id from private.bgte_links where pharmacy_id = cc and bgte_key = 'y9') = mcanon
+                        and (select count(*) from private.private_products where code = '6111000046555') = 1); details := array_append(details, 'sticky');
+
+    perform set_config('role', 'authenticated', true);
+    perform set_config('request.jwt.claims', as_adm, true);
+    g1 := (select g ->> 'key' from jsonb_array_elements(public.admin_unregistered_groups('PANSEMENT', 'pending', 30, 0) -> 'groups') g limit 1);
+    j := public.admin_review_unregistered(g1, 'unregistered', null);
+    perform set_config('role', 'postgres', true);
+    names := array_append(names, 'not registered: stays with the pharmacy, hidden from citizens for good, leaves the pending list'::text);
+    oks := array_append(oks, (select state = 'unregistered' and decided_by = adm from private.private_products where medicine_id = mp4)
+                        and (select hidden_at is not null from public.medicines where id = mp4)
+                        and (select quantity = 8 and sale_price = 40 from public.inventory where pharmacy_id = a and medicine_id = mp4)
+                        and (public.admin_unregistered_groups('PANSEMENT', 'pending', 30, 0) ->> 'total')::int = 0
+                        and (public.admin_unregistered_groups('PANSEMENT', 'unregistered', 30, 0) ->> 'total')::int = 1); details := array_append(details, j::text);
+    names := array_append(names, 'every decision is in the journal'::text);
+    oks := array_append(oks, (select count(*) from private.admin_log where action in ('private_product_link', 'private_product_preparation', 'private_product_unregistered')) = 3); details := array_append(details, 'journal');
+    perform set_config('role', 'authenticated', true);
+    perform set_config('request.jwt.claims', as_adm, true);
+    j := public.admin_unregistered_counts();
+    names := array_append(names, 'the dashboard count of products to review went down (left: the duplicate test''s item and the mask)'::text);
+    oks := array_append(oks, (j ->> 'pending_products')::int = 2 and (j ->> 'pending_groups')::int = 2 and (j ->> 'preparation_products')::int = 1 and (j ->> 'unregistered_products')::int = 1); details := array_append(details, j::text);
+
+    -- ------------------------------------------------------------------ L. the margin rule never touches current prices; optional recompute
+    perform set_config('role', 'postgres', true);
+    select sale_price into price0 from public.inventory where pharmacy_id = a and medicine_id = mp2;
+    perform set_config('role', 'authenticated', true);
+    perform set_config('request.jwt.claims', as_adm, true);
+    perform public.admin_set_pricing(2000, 40, 15, 5);
+    perform set_config('request.jwt.claims', as_k, true);
+    j := public.set_pharmacy_pricing(a, 40, 20);
+    perform set_config('role', 'postgres', true);
+    names := array_append(names, 'changing the rule (global, and by the co-owner for the pharmacy) changes no current price'::text);
+    oks := array_append(oks, (select sale_price from public.inventory where pharmacy_id = a and medicine_id = mp2) = price0 and price0 = 65
+                        and (j ->> 'custom')::boolean); details := array_append(details, concat_ws(' / ', price0, j::text));
+    perform set_config('role', 'authenticated', true);
+    perform set_config('request.jwt.claims', as_w, true);
+    begin perform public.recompute_prices(a, true); got := 'ok'; exception when others then got := sqlerrm; end;
+    names := array_append(names, 'a worker cannot recompute'::text);
+    oks := array_append(oks, got = 'not_owner'); details := array_append(details, got);
+    perform set_config('request.jwt.claims', as_o, true);
+    j := public.recompute_prices(a, true);
+    perform set_config('role', 'postgres', true);
+    names := array_append(names, 'recompute preview: counts + examples, nothing changed'::text);
+    oks := array_append(oks, not (j ->> 'applied')::boolean and (j ->> 'changed')::int >= 2 and jsonb_array_length(j -> 'sample') >= 2
+                        and (select sale_price from public.inventory where pharmacy_id = a and medicine_id = mp2) = 65
+                        and not exists (select 1 from private.pricing_log where scope = 'recompute')); details := array_append(details, (j - 'sample')::text);
+    perform set_config('role', 'authenticated', true);
+    perform set_config('request.jwt.claims', as_o, true);
+    j := public.recompute_prices(a, false);
+    perform set_config('role', 'postgres', true);
+    names := array_append(names, 'recompute apply: the item with a purchase price of 50 now has 50 x 1.40 = 70; journaled'::text);
+    oks := array_append(oks, (j ->> 'applied')::boolean and (select sale_price from public.inventory where pharmacy_id = a and medicine_id = mp2) = 70
+                        and exists (select 1 from private.pricing_log where scope = 'recompute' and pharmacy_id = a and user_id = o)); details := array_append(details, (j - 'sample')::text);
+    perform set_config('role', 'authenticated', true);
+    perform set_config('request.jwt.claims', as_k, true);
+    perform public.set_pharmacy_pricing(a, null, null);
+    perform set_config('request.jwt.claims', as_adm, true);
+    perform public.admin_set_pricing(2000, 25, 15, 5);
+    perform set_config('role', 'postgres', true);
+    names := array_append(names, 'back to the global rule changes no price either; every change is in the pricing log (global, pharmacy, recompute)'::text);
+    oks := array_append(oks, (select sale_price from public.inventory where pharmacy_id = a and medicine_id = mp2) = 70
+                        and (select count(*) from private.pricing_log where scope = 'global') >= 3
+                        and (select count(*) from private.pricing_log where scope = 'pharmacy' and pharmacy_id = a) >= 3
+                        and exists (select 1 from private.pricing_log where scope = 'pharmacy' and user_id = k)); details := array_append(details, 'log');
 
     -- ------------------------------------------------------------------ H. closed doors
     perform set_config('role', 'postgres', true);
@@ -362,11 +638,16 @@ begin
                         and has_function_privilege('authenticated', 'public.bgte_start_sync(uuid,text,boolean,boolean)', 'execute')
                         and not has_table_privilege('authenticated', 'private.bgte_links', 'select')
                         and not has_table_privilege('authenticated', 'private.inventory_costs', 'select')
+                        and not has_table_privilege('authenticated', 'private.private_products', 'select')
+                        and not has_table_privilege('anon', 'private.pricing_log', 'select')
+                        and not has_function_privilege('anon', 'public.admin_review_unregistered(text,text,uuid)', 'execute')
+                        and not has_function_privilege('anon', 'public.recompute_prices(uuid,boolean)', 'execute')
                         and not has_table_privilege('anon', 'private.pricing_settings', 'select')); details := array_append(details, 'privileges');
-    names := array_append(names, 'RLS is on for the 8 new tables'::text);
+    names := array_append(names, 'RLS is on for the 10 new tables'::text);
     oks := array_append(oks, (select count(*) from pg_class where relrowsecurity and oid in (
       'private.pricing_settings'::regclass, 'private.pharmacy_pricing'::regclass, 'private.bgte_links'::regclass, 'private.bgte_layouts'::regclass,
-      'private.bgte_syncs'::regclass, 'private.bgte_sync_seen'::regclass, 'private.bgte_sync_items'::regclass, 'private.inventory_costs'::regclass)) = 8); details := array_append(details, 'rls');
+      'private.bgte_syncs'::regclass, 'private.bgte_sync_seen'::regclass, 'private.bgte_sync_items'::regclass, 'private.inventory_costs'::regclass,
+      'private.private_products'::regclass, 'private.pricing_log'::regclass)) = 10); details := array_append(details, 'rls');
 
     raise exception 'test_rollback';
   exception when others then
