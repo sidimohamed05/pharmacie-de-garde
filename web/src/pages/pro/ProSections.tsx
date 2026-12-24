@@ -6,12 +6,13 @@ import { CalendarCheck, CreditCard, ChevronLeft, ChevronRight, ClipboardList, Lo
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router'
 import { LanguageSwitcher } from '../../components/LanguageSwitcher'
 import { Button } from '../../components/ui/Button'
-import { getJoinCode, signOut } from '../../data'
+import { getJoinCode, signOut, isManagerRole } from '../../data'
 import { useIsAdmin } from '../../pro/adminFlag'
 import { useI18n } from '../../i18n/context'
 import { AttendancePanel } from '../../pro/AttendancePanel'
 import { JoinCodeCard } from '../../pro/JoinCodeCard'
 import { LeavePharmacy } from '../../pro/LeavePharmacy'
+import { OwnershipPanel } from '../../pro/OwnershipPanel'
 import { MembersPanel } from '../../pro/MembersPanel'
 import { useMembership, type Membership } from '../../pro/membership'
 import { PharmacyDetailsPanel } from '../../pro/PharmacyDetailsPanel'
@@ -63,7 +64,7 @@ export function StockPage() {
         <ProPage title={t.pro.tabs.stock} subtitle={<bdi>{m.pharmacy.name}</bdi>} icon={Package}>
           <StockPanel
             pharmacyId={m.pharmacy_id}
-            canEdit={m.role === 'owner'}
+            canEdit={isManagerRole(m.role)}
             filter={filter}
             onFilterChange={(next) => setParams(next === 'all' ? {} : { filter: next }, { replace: true })}
           />
@@ -91,9 +92,10 @@ export function TeamPage() {
       {(m) => (
         <ProPage title={t.pro.tabs.team} subtitle={<bdi>{m.pharmacy.name}</bdi>} icon={Users}>
           <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] lg:items-start">
-            {m.role === 'owner' && <JoinCode membership={m} />}
-            <MembersPanel pharmacyId={m.pharmacy_id} pharmacyName={m.pharmacy.name} readOnly={m.role !== 'owner'} />
-            {m.role === 'owner' && <ViewerLinksPanel pharmacyId={m.pharmacy_id} />}
+            {isManagerRole(m.role) && <JoinCode membership={m} />}
+            <MembersPanel pharmacyId={m.pharmacy_id} pharmacyName={m.pharmacy.name} readOnly={!isManagerRole(m.role)} isPrimary={m.role === 'owner'} />
+            {isManagerRole(m.role) && <OwnershipPanel pharmacyId={m.pharmacy_id} />}
+            {isManagerRole(m.role) && <ViewerLinksPanel pharmacyId={m.pharmacy_id} />}
           </div>
         </ProPage>
       )}
@@ -183,7 +185,7 @@ export function SettingsPage() {
 function PharmacistSettingsPage() {
   const { t } = useI18n()
   const { membership, refresh } = useMembership()
-  const owner = membership?.status === 'active' && membership.role === 'owner'
+  const owner = membership?.status === 'active' && isManagerRole(membership.role)
   return (
     <ProPage title={t.pro.tabs.settings} subtitle={membership ? <bdi>{membership.pharmacy.name}</bdi> : undefined} icon={Settings}>
       <div className="grid gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:items-start">
@@ -194,7 +196,7 @@ function PharmacistSettingsPage() {
             <BackupPanel membership={membership} />
           </div>
         ) : null}
-        {membership?.status === 'active' && membership.role === 'worker' ? (
+        {membership?.status === 'active' && (membership.role === 'worker' || membership.role === 'co_owner') ? (
           <div className="flex min-w-0 flex-col gap-4">
             <LeavePharmacy membership={membership} />
           </div>

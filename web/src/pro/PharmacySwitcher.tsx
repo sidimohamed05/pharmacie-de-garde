@@ -6,7 +6,7 @@ import { useMembership, type Membership } from './membership'
 /** Role of a membership in words (owner / worker / viewer). */
 export function useRoleLabel() {
   const { t } = useI18n()
-  return (role: Membership['role']) => (role === 'owner' ? t.multi.roleOwner : role === 'viewer' ? t.multi.roleViewer : t.multi.roleWorker)
+  return (role: Membership['role']) => (role === 'owner' ? t.multi.roleOwner : role === 'co_owner' ? t.multi.roleCoOwner : role === 'viewer' ? t.multi.roleViewer : t.multi.roleWorker)
 }
 
 /**

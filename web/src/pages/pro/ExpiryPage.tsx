@@ -3,7 +3,7 @@ import { CircleX, TriangleAlert, Trash2, CalendarClock } from 'lucide-react'
 import { Navigate } from 'react-router'
 import { Alert, Button } from '../../components/Form'
 import { Num } from '../../components/Numbers'
-import { discardBatch, getExpiringBatches, subscribeStock, type ExpiringBatch } from '../../data'
+import { discardBatch, getExpiringBatches, subscribeStock, type ExpiringBatch, isManagerRole } from '../../data'
 import { useLiveQuery } from '../../hooks/useLiveQuery'
 import { useI18n } from '../../i18n/context'
 import { proErrorMessage } from '../../pro/errors'
@@ -59,7 +59,7 @@ export default function ExpiryPage() {
   const [notice, setNotice] = useState<{ kind: 'error' | 'success'; text: string } | null>(null)
   if (loading) return null
   if (!membership || membership.status !== 'active') return <Navigate to="/pro" replace />
-  const owner = membership.role === 'owner'
+  const owner = isManagerRole(membership.role)
 
   const discard = async (b: ExpiringBatch) => {
     if (!window.confirm(t.expiry.discardConfirm.replace('{boxes}', String(b.quantity)))) return

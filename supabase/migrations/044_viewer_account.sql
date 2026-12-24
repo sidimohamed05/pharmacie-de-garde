@@ -19,7 +19,12 @@
 --   5. Existing « viewer » memberships become links (see the report printed at the end).
 --   6. Supervisor: admin_accounts (kind column + filter), admin_account, admin_link_viewer,
 --      admin_unlink_viewer, admin_set_account_kind, viewers count in admin_dashboard.
---   7. Viewer notifications: new link request / invitation, medicine expiry, suspended pharmacy,
+--   7. CO-OWNER (مالك مشارك): the team has 3 roles — owner (one, the original), co_owner (any number), worker.
+--      Only pharmacist accounts. private.is_pharmacy_manager() = owner or co-owner and replaces every « owner only »
+--      check (private.is_owner is kept as an alias for the old function bodies and policies); private.is_primary_owner()
+--      is the original owner only and guards the reserved operations: delete the pharmacy, transfer ownership
+--      (both sides confirm, journal), invite / promote / demote / remove a co-owner.
+--   8. Viewer notifications: new link request / invitation, medicine expiry, suspended pharmacy,
 --      optional daily summary (private.queue_viewer_daily, scheduled by hand — see the end of this file).
 --
 -- Run once, as a whole, after 043. Then supabase/tests/044_viewer_account_test.sql.
@@ -178,7 +183,7 @@ $migrate$;
 
 alter table public.pharmacy_members drop constraint pharmacy_members_role_check;
 alter table public.pharmacy_members
-  add constraint pharmacy_members_role_check check (role in ('owner', 'worker'));
+  add constraint pharmacy_members_role_check check (role in ('owner', 'co_owner', 'worker'));
 -- 037 named the check inline; find it by definition instead of by name.
 do $c$
 declare
@@ -191,7 +196,7 @@ begin
   end if;
 end
 $c$;
-alter table private.phone_invites add constraint phone_invites_role_check check (role = 'worker');
+alter table private.phone_invites add constraint phone_invites_role_check check (role in ('worker', 'co_owner'));
 
 -- -----------------------------------------------------------------------------
 -- 4. The separation, enforced by triggers (every path, RPC or not)
@@ -487,6 +492,355 @@ $patch$;
 -- Roles of the team do not change any more (owner and worker only).
 drop function public.set_member_role(uuid, uuid, text);
 drop function private.set_member_role(uuid, uuid, text);
+
+-- -----------------------------------------------------------------------------
+-- 7b. Co-owner (مالك مشارك): owner = original (one), co_owner = any number, worker
+--     The manager (owner or co-owner) has every power of the owner. The original owner alone: deletes the pharmacy,
+--     transfers it, invites / promotes / demotes / removes a co-owner. Nobody removes the original owner.
+-- -----------------------------------------------------------------------------
+-- The original owner only (the old private.is_owner).
+create function private.is_primary_owner(p_pharmacy_id uuid)
+returns boolean
+language sql stable security definer set search_path = ''
+as $$
+  select exists (
+    select 1 from public.pharmacies p
+    where p.id = p_pharmacy_id and p.owner_id = (select auth.uid()));
+$$;
+
+-- Owner or active co-owner: THE check of every function and policy that used to say « owner only ».
+create function private.is_pharmacy_manager(p_pharmacy_id uuid)
+returns boolean
+language sql stable security definer set search_path = ''
+as $$
+  select private.is_primary_owner(p_pharmacy_id)
+      or exists (
+        select 1 from public.pharmacy_members m
+        where m.pharmacy_id = p_pharmacy_id and m.user_id = (select auth.uid())
+          and m.role = 'co_owner' and m.status = 'active');
+$$;
+
+-- Kept under its old name so that the 100+ places written before this file (functions, policies, storage rules,
+-- can_see_owner_data, can_see_profit, assert_paid_owner …) now mean « manager ». Reserved operations call
+-- is_primary_owner explicitly.
+create or replace function private.is_owner(p_pharmacy_id uuid)
+returns boolean
+language sql stable security definer set search_path = ''
+as $$ select private.is_pharmacy_manager(p_pharmacy_id) $$;
+
+-- Everyone who manages the pharmacy (notifications: subscription ending, viewer requests).
+create function private.pharmacy_managers(p_pharmacy_id uuid)
+returns table (user_id uuid)
+language sql stable security definer set search_path = ''
+as $$
+  select p.owner_id from public.pharmacies p where p.id = p_pharmacy_id and p.owner_id is not null
+  union
+  select m.user_id from public.pharmacy_members m
+  where m.pharmacy_id = p_pharmacy_id and m.role = 'co_owner' and m.status = 'active';
+$$;
+
+revoke all on function private.is_primary_owner(uuid), private.is_pharmacy_manager(uuid), private.pharmacy_managers(uuid)
+  from public, anon;
+grant execute on function private.is_primary_owner(uuid), private.is_pharmacy_manager(uuid) to authenticated;
+
+-- Deleting the pharmacy: the original owner only (a co-owner may update, not delete).
+drop policy "pharmacies: owner delete" on public.pharmacies;
+create policy "pharmacies: owner delete" on public.pharmacies for delete to authenticated
+  using (private.is_primary_owner(id));
+
+-- Journal of the reserved operations (closed to clients; read through ownership_state()).
+create table private.ownership_log (
+  id bigint generated always as identity primary key,
+  pharmacy_id uuid not null references public.pharmacies (id) on delete cascade,
+  at timestamptz not null default now(),
+  action text not null,                       -- co_owner_added | promote | demote | co_owner_removed | transfer_request | transfer_accept | transfer_decline | transfer_cancel
+  actor_id uuid,
+  target_id uuid,
+  details jsonb not null default '{}'
+);
+create index ownership_log_pharmacy_idx on private.ownership_log (pharmacy_id, at desc);
+alter table private.ownership_log enable row level security;
+revoke all on private.ownership_log from public, anon, authenticated;
+
+create function private.ownership_log_add(p_pharmacy_id uuid, p_action text, p_target uuid, p_details jsonb default '{}')
+returns void
+language sql security definer set search_path = ''
+as $$
+  insert into private.ownership_log (pharmacy_id, action, actor_id, target_id, details)
+  values (p_pharmacy_id, p_action, (select auth.uid()), p_target, coalesce(p_details, '{}'));
+$$;
+revoke all on function private.ownership_log_add(uuid, text, uuid, jsonb) from public, anon, authenticated;
+
+-- Transfer of the ownership: the original owner proposes to a co-owner, the co-owner accepts.
+create table private.ownership_transfers (
+  id uuid primary key default gen_random_uuid(),
+  pharmacy_id uuid not null references public.pharmacies (id) on delete cascade,
+  from_user uuid not null,
+  to_user uuid not null,
+  status text not null default 'pending' check (status in ('pending', 'accepted', 'declined', 'cancelled')),
+  created_at timestamptz not null default now(),
+  decided_at timestamptz
+);
+create unique index ownership_transfers_one_pending on private.ownership_transfers (pharmacy_id) where status = 'pending';
+alter table private.ownership_transfers enable row level security;
+revoke all on private.ownership_transfers from public, anon, authenticated;
+
+-- Patches on the live text (nothing else in these functions changes).
+do $patch$
+declare
+  v_def text;
+  v_new text;
+  v_name text;
+begin
+  -- Co-owners write, sell, clock in … like the owner: roles of the team that can act.
+  foreach v_name in array array['private.can_write(uuid)', 'private.my_active_pharmacy()', 'private.push_on_reservation()'] loop
+    v_def := pg_get_functiondef(v_name::regprocedure);
+    v_new := replace(v_def, '''owner'', ''worker''', '''owner'', ''co_owner'', ''worker''');
+    if v_new = v_def then raise exception 'patch 044: % (roles) not changed', v_name; end if;
+    execute v_new;
+  end loop;
+
+  -- A manager sees the profiles of the people who ask to join.
+  v_def := pg_get_functiondef('private.can_see_profile(uuid)'::regprocedure);
+  v_new := replace(v_def, 'p.owner_id = (select auth.uid())', 'private.is_pharmacy_manager(p.id)');
+  if v_new = v_def then raise exception 'patch 044: can_see_profile not changed'; end if;
+  execute v_new;
+
+  -- A co-owner may add to the shared catalog like an owner.
+  v_def := pg_get_functiondef('private.owns_any_pharmacy()'::regprocedure);
+  v_new := replace(v_def, 'select exists (select 1 from public.pharmacies p where p.owner_id = (select auth.uid()));',
+    'select exists (select 1 from public.pharmacies p where p.owner_id = (select auth.uid()))
+      or exists (select 1 from public.pharmacy_members m
+                 where m.user_id = (select auth.uid()) and m.role = ''co_owner'' and m.status = ''active'');');
+  if v_new = v_def then raise exception 'patch 044: owns_any_pharmacy not changed'; end if;
+  execute v_new;
+
+  -- Subscription ending: every manager is told (they see the amount and pay).
+  v_def := pg_get_functiondef('private.queue_subscription_reminders()'::regprocedure);
+  v_new := replace(v_def, 'perform private.queue_push(v_row.owner_id, ''subscription_ending'',', 'perform private.queue_push(mg.user_id, ''subscription_ending'',');
+  if v_new = v_def then raise exception 'patch 044: queue_subscription_reminders (target) not changed'; end if;
+  v_def := v_new;
+  v_new := replace(v_def, '''ends_at'', v_row.ends_at));', '''ends_at'', v_row.ends_at))
+      from private.pharmacy_managers(v_row.pharmacy_id) mg;');
+  if v_new = v_def then raise exception 'patch 044: queue_subscription_reminders (managers) not changed'; end if;
+  execute v_new;
+
+  -- Removing a co-owner: the original owner only (a co-owner may leave by himself). The removal is journaled.
+  v_def := pg_get_functiondef('private.end_membership(uuid,uuid,text)'::regprocedure);
+  v_new := replace(v_def, 'select coalesce(nullif(full_name, ''''), email) into v_name from public.profiles where id = p_user_id;',
+    'if v_member.role = ''co_owner'' and p_reason <> ''left'' and not private.is_primary_owner(p_pharmacy_id) then
+    raise exception ''primary_owner_only'';
+  end if;
+  if v_member.role = ''co_owner'' then
+    perform private.ownership_log_add(p_pharmacy_id, ''co_owner_removed'', p_user_id, jsonb_build_object(''reason'', p_reason));
+  end if;
+  select coalesce(nullif(full_name, ''''), email) into v_name from public.profiles where id = p_user_id;');
+  if v_new = v_def then raise exception 'patch 044: end_membership not changed'; end if;
+  execute v_new;
+
+  -- Invite by phone / by e-mail: the role « co_owner » joins « worker », and only the original owner may give it.
+  foreach v_name in array array['private.invite_by_phone(uuid,text,text)', 'private.add_worker_by_email(uuid,text,text)'] loop
+    v_def := pg_get_functiondef(v_name::regprocedure);
+    v_new := replace(v_def, 'p_role <> ''worker''', 'p_role not in (''worker'', ''co_owner'')');
+    if v_new = v_def then raise exception 'patch 044: % (role) not changed', v_name; end if;
+    v_def := v_new;
+    v_new := replace(v_def, 'raise exception ''invalid_role'';
+  end if;', 'raise exception ''invalid_role'';
+  end if;
+  if p_role = ''co_owner'' and not private.is_primary_owner(p_pharmacy_id) then
+    raise exception ''primary_owner_only'';
+  end if;');
+    if v_new = v_def then raise exception 'patch 044: % (primary only) not changed', v_name; end if;
+    execute v_new;
+  end loop;
+end
+$patch$;
+
+-- A co-owner added by e-mail is journaled (the function above already inserted the row).
+create function private.log_co_owner_added()
+returns trigger
+language plpgsql security definer set search_path = ''
+as $$
+begin
+  if new.role = 'co_owner' and new.status = 'active' and (tg_op = 'INSERT' or old.role is distinct from 'co_owner' or old.status <> 'active') then
+    perform private.ownership_log_add(new.pharmacy_id, 'co_owner_added', new.user_id);
+  end if;
+  return new;
+end;
+$$;
+create trigger pharmacy_members_log_co_owner
+  after insert or update of role, status on public.pharmacy_members
+  for each row execute function private.log_co_owner_added();
+
+-- Promote a worker to co-owner / demote a co-owner to worker: the original owner only.
+create function private.set_member_role(p_pharmacy_id uuid, p_user_id uuid, p_role text)
+returns void
+language plpgsql security definer set search_path = ''
+as $$
+declare
+  v_member public.pharmacy_members;
+begin
+  if not private.is_primary_owner(p_pharmacy_id) then
+    raise exception 'primary_owner_only';
+  end if;
+  if p_role is null or p_role not in ('worker', 'co_owner') then
+    raise exception 'invalid_role';
+  end if;
+  select * into v_member from public.pharmacy_members
+  where pharmacy_id = p_pharmacy_id and user_id = p_user_id and status = 'active' for update;
+  if not found or v_member.role = 'owner' then
+    raise exception 'member_not_found';
+  end if;
+  if v_member.role = p_role then
+    return;
+  end if;
+  update public.pharmacy_members set role = p_role where pharmacy_id = p_pharmacy_id and user_id = p_user_id;
+  perform private.ownership_log_add(p_pharmacy_id, case when p_role = 'co_owner' then 'promote' else 'demote' end, p_user_id);
+end;
+$$;
+
+-- Transfer: the original owner proposes to one of his co-owners; the co-owner accepts or declines; the owner may cancel.
+create function private.request_ownership_transfer(p_pharmacy_id uuid, p_to_user uuid)
+returns uuid
+language plpgsql security definer set search_path = ''
+as $$
+declare
+  v_id uuid;
+begin
+  if not private.is_primary_owner(p_pharmacy_id) then
+    raise exception 'primary_owner_only';
+  end if;
+  if not exists (select 1 from public.pharmacy_members
+                 where pharmacy_id = p_pharmacy_id and user_id = p_to_user and role = 'co_owner' and status = 'active') then
+    raise exception 'not_co_owner';
+  end if;
+  update private.ownership_transfers set status = 'cancelled', decided_at = now()
+  where pharmacy_id = p_pharmacy_id and status = 'pending';
+  insert into private.ownership_transfers (pharmacy_id, from_user, to_user)
+  values (p_pharmacy_id, (select auth.uid()), p_to_user) returning id into v_id;
+  perform private.ownership_log_add(p_pharmacy_id, 'transfer_request', p_to_user);
+  return v_id;
+end;
+$$;
+
+create function private.cancel_ownership_transfer(p_pharmacy_id uuid)
+returns void
+language plpgsql security definer set search_path = ''
+as $$
+declare
+  v_to uuid;
+begin
+  if not private.is_primary_owner(p_pharmacy_id) then
+    raise exception 'primary_owner_only';
+  end if;
+  update private.ownership_transfers set status = 'cancelled', decided_at = now()
+  where pharmacy_id = p_pharmacy_id and status = 'pending' returning to_user into v_to;
+  if not found then
+    raise exception 'transfer_not_found';
+  end if;
+  perform private.ownership_log_add(p_pharmacy_id, 'transfer_cancel', v_to);
+end;
+$$;
+
+create function private.answer_ownership_transfer(p_transfer_id uuid, p_accept boolean)
+returns void
+language plpgsql security definer set search_path = ''
+as $$
+declare
+  v_uid uuid := (select auth.uid());
+  v_t private.ownership_transfers;
+begin
+  select * into v_t from private.ownership_transfers where id = p_transfer_id for update;
+  if not found or v_t.status <> 'pending' or v_t.to_user is distinct from v_uid then
+    raise exception 'transfer_not_found';
+  end if;
+  if not p_accept then
+    update private.ownership_transfers set status = 'declined', decided_at = now() where id = v_t.id;
+    perform private.ownership_log_add(v_t.pharmacy_id, 'transfer_decline', v_t.from_user);
+    return;
+  end if;
+  -- Still valid: the proposer is still the original owner and the target is still an active co-owner.
+  if not exists (select 1 from public.pharmacies where id = v_t.pharmacy_id and owner_id = v_t.from_user)
+     or not exists (select 1 from public.pharmacy_members
+                    where pharmacy_id = v_t.pharmacy_id and user_id = v_uid and role = 'co_owner' and status = 'active') then
+    update private.ownership_transfers set status = 'cancelled', decided_at = now() where id = v_t.id;
+    raise exception 'transfer_not_found';
+  end if;
+  update public.pharmacy_members set role = 'co_owner' where pharmacy_id = v_t.pharmacy_id and user_id = v_t.from_user;
+  update public.pharmacy_members set role = 'owner' where pharmacy_id = v_t.pharmacy_id and user_id = v_uid;
+  update public.pharmacies set owner_id = v_uid where id = v_t.pharmacy_id;
+  update private.ownership_transfers set status = 'accepted', decided_at = now() where id = v_t.id;
+  perform private.ownership_log_add(v_t.pharmacy_id, 'transfer_accept', v_t.from_user,
+    jsonb_build_object('new_owner', v_uid, 'previous_owner', v_t.from_user));
+end;
+$$;
+
+-- What the team page shows: who is the original owner, who may be promoted, the pending transfer, the journal.
+create function private.ownership_state(p_pharmacy_id uuid)
+returns jsonb
+language plpgsql stable security definer set search_path = ''
+as $$
+declare
+  v_uid uuid := (select auth.uid());
+begin
+  if not private.is_pharmacy_manager(p_pharmacy_id) then
+    raise exception 'not_owner';
+  end if;
+  return jsonb_build_object(
+    'primary_owner_id', (select owner_id from public.pharmacies where id = p_pharmacy_id),
+    'i_am_primary', private.is_primary_owner(p_pharmacy_id),
+    'pending', (select jsonb_build_object('id', t.id, 'to_user', t.to_user, 'to_name', coalesce(nullif(pr.full_name, ''), pr.email),
+                                         'created_at', t.created_at, 'i_am_target', t.to_user = v_uid)
+                from private.ownership_transfers t join public.profiles pr on pr.id = t.to_user
+                where t.pharmacy_id = p_pharmacy_id and t.status = 'pending'),
+    'log', coalesce((select jsonb_agg(jsonb_build_object('at', x.at, 'action', x.action, 'actor', x.actor, 'target', x.target) order by x.at desc)
+                     from (select l.at, l.action,
+                                  (select coalesce(nullif(full_name, ''), email) from public.profiles where id = l.actor_id) as actor,
+                                  (select coalesce(nullif(full_name, ''), email) from public.profiles where id = l.target_id) as target
+                           from private.ownership_log l where l.pharmacy_id = p_pharmacy_id order by l.at desc limit 50) x), '[]'::jsonb));
+end;
+$$;
+
+-- Transfers waiting for MY answer (shown on the home page of the co-owner), across his pharmacies.
+create function private.my_ownership_offers()
+returns table (transfer_id uuid, pharmacy_id uuid, pharmacy_name text, from_name text, created_at timestamptz)
+language sql stable security definer set search_path = ''
+as $$
+  select t.id, t.pharmacy_id, p.name, (select coalesce(nullif(full_name, ''), email) from public.profiles where id = t.from_user), t.created_at
+  from private.ownership_transfers t join public.pharmacies p on p.id = t.pharmacy_id
+  where t.to_user = (select auth.uid()) and t.status = 'pending'
+  order by t.created_at;
+$$;
+
+create function public.set_member_role(p_pharmacy_id uuid, p_user_id uuid, p_role text)
+returns void language plpgsql security definer set search_path = ''
+as $$ begin perform private.assert_not_anonymous(); perform private.set_member_role(p_pharmacy_id, p_user_id, p_role); end; $$;
+create function public.request_ownership_transfer(p_pharmacy_id uuid, p_to_user uuid)
+returns uuid language plpgsql security definer set search_path = ''
+as $$ begin perform private.assert_not_anonymous(); return private.request_ownership_transfer(p_pharmacy_id, p_to_user); end; $$;
+create function public.cancel_ownership_transfer(p_pharmacy_id uuid)
+returns void language plpgsql security definer set search_path = ''
+as $$ begin perform private.assert_not_anonymous(); perform private.cancel_ownership_transfer(p_pharmacy_id); end; $$;
+create function public.answer_ownership_transfer(p_transfer_id uuid, p_accept boolean)
+returns void language plpgsql security definer set search_path = ''
+as $$ begin perform private.assert_not_anonymous(); perform private.answer_ownership_transfer(p_transfer_id, p_accept); end; $$;
+create function public.ownership_state(p_pharmacy_id uuid)
+returns jsonb language plpgsql stable security definer set search_path = ''
+as $$ begin perform private.assert_not_anonymous(); return private.ownership_state(p_pharmacy_id); end; $$;
+create function public.my_ownership_offers()
+returns table (transfer_id uuid, pharmacy_id uuid, pharmacy_name text, from_name text, created_at timestamptz)
+language plpgsql stable security definer set search_path = ''
+as $$ begin perform private.assert_not_anonymous(); return query select * from private.my_ownership_offers(); end; $$;
+
+revoke all on function private.set_member_role(uuid, uuid, text), private.request_ownership_transfer(uuid, uuid),
+  private.cancel_ownership_transfer(uuid), private.answer_ownership_transfer(uuid, boolean),
+  private.ownership_state(uuid), private.my_ownership_offers() from public, anon, authenticated;
+revoke all on function public.set_member_role(uuid, uuid, text), public.request_ownership_transfer(uuid, uuid),
+  public.cancel_ownership_transfer(uuid), public.answer_ownership_transfer(uuid, boolean),
+  public.ownership_state(uuid), public.my_ownership_offers() from public, anon;
+grant execute on function public.set_member_role(uuid, uuid, text), public.request_ownership_transfer(uuid, uuid),
+  public.cancel_ownership_transfer(uuid), public.answer_ownership_transfer(uuid, boolean),
+  public.ownership_state(uuid), public.my_ownership_offers() to authenticated;
 
 -- -----------------------------------------------------------------------------
 -- 8. Viewer <-> pharmacy links (both sides agree)
@@ -1074,6 +1428,24 @@ begin
   return private.admin_pharmacy_viewers(p_pharmacy_id);
 end;
 $$;
+
+-- A viewer's request reaches every manager (owner and co-owners), not only the original owner.
+do $patch$
+declare
+  v_def text;
+  v_new text;
+begin
+  v_def := pg_get_functiondef('private.request_viewer_link(text)'::regprocedure);
+  v_new := replace(v_def, 'perform private.queue_push(v_pharmacy.owner_id, ''viewer_request'',', 'perform private.queue_push(mg.user_id, ''viewer_request'',');
+  if v_new = v_def then raise exception 'patch 044: request_viewer_link (target) not changed'; end if;
+  v_def := v_new;
+  v_new := replace(v_def, 'where id = v_uid)));', 'where id = v_uid)))
+  from private.pharmacy_managers(v_pharmacy.id) mg;');
+  if v_new = v_def then raise exception 'patch 044: request_viewer_link (managers) not changed'; end if;
+  execute v_new;
+
+end
+$patch$;
 
 -- -----------------------------------------------------------------------------
 -- 10. Notifications for viewers

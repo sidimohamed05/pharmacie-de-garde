@@ -101,7 +101,7 @@ begin
           'get_medicine_availability', 'get_medicine_stock_levels', 'get_pharmacy_hours', 'get_pharmacy_medicine_level',
           'get_pharmacy_services', 'is_admin', 'admin_status', 'my_face_status', 'my_phone', 'set_my_phone', 'my_subscription',
           -- the viewer's own links and settings (tested in 044)
-          'request_viewer_link', 'accept_viewer_link', 'end_viewer_link', 'my_viewer_links', 'my_viewer_settings', 'set_daily_summary',
+          'request_viewer_link', 'accept_viewer_link', 'end_viewer_link', 'my_viewer_links', 'my_viewer_settings', 'set_daily_summary', 'my_ownership_offers',
           'offline_catalog', 'offline_pharmacy_hours', 'pharmacy_catalog', 'find_pharmacy_medicine', 'medicine_batches',
           'expiring_batches', 'stock_expiry_summary', 'present_count', 'pharmacy_stats', 'pharmacy_sales', 'team_phones',
           'former_members', 'search_medicines', 'my_pharmacies', 'my_pharmacies_summary', 'pharmacy_transactions', 'pharmacy_sellers', 'pharmacies_group_summary', 'join_pharmacy', 'leave_pharmacy',
@@ -125,7 +125,7 @@ begin
         execute format('select public.%I(%s)', fn.proname, coalesce(v_args, ''));
         v_bad := v_bad || fn.proname || '=ACCEPTED ';
       exception when others then
-        if sqlerrm not in ('viewer_read_only', 'not_owner', 'not_member', 'not_admin') then
+        if sqlerrm not in ('viewer_read_only', 'not_owner', 'not_member', 'not_admin', 'primary_owner_only', 'transfer_not_found') then
           v_bad := v_bad || fn.proname || '=' || sqlerrm || ' ';
         end if;
       end;

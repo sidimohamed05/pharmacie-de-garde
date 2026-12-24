@@ -6,7 +6,7 @@ export type BackupLabels = {
   stock: { sheet: string; headers: string[] }
   batches: { sheet: string; headers: string[]; expired: string; soon: string; ok: string }
   sales: { sheet: string; headers: string[]; sale: string; reservation: string }
-  team: { sheet: string; headers: string[]; owner: string; worker: string; active: string; pending: string }
+  team: { sheet: string; headers: string[]; owner: string; coOwner: string; worker: string; active: string; pending: string }
   rightToLeft: boolean
 }
 
@@ -94,7 +94,7 @@ export async function buildBackup(pharmacyId: string, period: { from: string; to
       m.profile?.full_name ?? null,
       m.profile?.email ?? null,
       phones.get(m.user_id)?.phone ?? null,
-      m.role === 'owner' ? labels.team.owner : labels.team.worker,
+      m.role === 'owner' ? labels.team.owner : m.role === 'co_owner' ? labels.team.coOwner : labels.team.worker,
       m.status === 'active' ? labels.team.active : labels.team.pending,
       m.created_at.slice(0, 10),
     ]),

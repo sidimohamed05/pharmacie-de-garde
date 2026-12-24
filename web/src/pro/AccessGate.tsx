@@ -2,7 +2,7 @@ import { CircleAlert, Download, Lock } from 'lucide-react'
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
 import { Link, useLocation } from 'react-router'
 import { Template } from '../components/Template'
-import { getMySubscription, type MySubscription } from '../data'
+import { getMySubscription, type MySubscription, isManagerRole } from '../data'
 import { useI18n } from '../i18n/context'
 import type { Membership } from './membership'
 
@@ -94,7 +94,7 @@ export function AccessGate({ membership, children }: { membership: Membership; c
       document.removeEventListener('visibilitychange', onVisible)
     }
   }, [membership.pharmacy_id])
-  const owner = membership.role === 'owner'
+  const owner = isManagerRole(membership.role)
   const locked = sub !== null && !sub.has_access && LOCKED_PREFIXES.some((p) => pathname.startsWith(p))
   return (
     <SubscriptionContext.Provider value={sub}>

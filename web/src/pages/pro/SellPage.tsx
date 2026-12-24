@@ -17,6 +17,7 @@ import {
   linkBarcode,
   sellMedicine,
   type CatalogMedicine,
+  isManagerRole,
 } from '../../data'
 import { expiryProblem } from '../../lib/expiry'
 import { ExpiryField } from '../../pro/ExpiryField'
@@ -398,7 +399,7 @@ const modeButton = (active: boolean) =>
 function Seller({ membership }: { membership: Membership }) {
   const { t } = useI18n()
   const pharmacyId = membership.pharmacy_id
-  const isOwner = membership.role === 'owner'
+  const isOwner = isManagerRole(membership.role)
   const [mode, setMode] = useState<Mode>('scan')
   const [scanning, setScanning] = useState(true)
   const [manual, setManual] = useState('')

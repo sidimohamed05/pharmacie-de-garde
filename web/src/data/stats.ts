@@ -127,7 +127,7 @@ export type GroupRow = {
   pharmacy_id: string
   name: string
   quartier: string | null
-  role: 'owner' | 'worker' | 'viewer'
+  role: 'owner' | 'co_owner' | 'worker' | 'viewer'
   state: PharmacyState
   has_access: boolean
   subscription_ends_at: string | null

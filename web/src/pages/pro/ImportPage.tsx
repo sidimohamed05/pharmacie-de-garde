@@ -4,7 +4,7 @@ import { Link, Navigate } from 'react-router'
 import { Alert, Button } from '../../components/Form'
 import { Num } from '../../components/Numbers'
 import { Template } from '../../components/Template'
-import { getImportLayouts, getPharmacyCatalog, getStock, matchImportRows, saveImportLayout, type CatalogMedicine } from '../../data'
+import { getImportLayouts, getPharmacyCatalog, getStock, matchImportRows, saveImportLayout, type CatalogMedicine, isManagerRole } from '../../data'
 import { useI18n } from '../../i18n/context'
 import { proErrorMessage } from '../../pro/errors'
 import { useMembership } from '../../pro/membership'
@@ -252,7 +252,7 @@ export default function ImportPage() {
   const { t } = useI18n()
   const { membership, loading } = useMembership()
   if (loading) return null
-  if (!membership || membership.status !== 'active' || membership.role !== 'owner') return <Navigate to="/pro/stock" replace />
+  if (!membership || membership.status !== 'active' || !isManagerRole(membership.role)) return <Navigate to="/pro/stock" replace />
   return (
     <ProPage title={t.pro.import.title} subtitle={<bdi>{membership.pharmacy.name}</bdi>} icon={FileUp}
       back="/pro/stock"

@@ -24,7 +24,7 @@ import { Alert } from '../../components/Form'
 import { Num, TimeOfDay } from '../../components/Numbers'
 import { Plural, Template } from '../../components/Template'
 import { Button } from '../../components/ui/Button'
-import { acceptReservation, cancelJoinRequest, getMyFullName, signupInfo, getPharmacyStatus, reservationStatusAt, subscribePharmacyStatus, type MySubscription, type Reservation } from '../../data'
+import { acceptReservation, cancelJoinRequest, getMyFullName, signupInfo, getPharmacyStatus, reservationStatusAt, subscribePharmacyStatus, type MySubscription, type Reservation, isManagerRole } from '../../data'
 import { useLiveQuery } from '../../hooks/useLiveQuery'
 import { useI18n } from '../../i18n/context'
 import { telUrl } from '../../lib/links'
@@ -349,7 +349,7 @@ function ActiveHome({ membership, name }: { membership: Membership; name: string
   // Once shown, it stays until the owner leaves it (also after a code was accepted).
   const [renewing, setRenewing] = useState(false)
   const expired = subscription.state === 'ok' && subscription.data?.status === 'expired'
-  if (expired && !seen && !renewing && membership.role === 'owner') setRenewing(true)
+  if (expired && !seen && !renewing && isManagerRole(membership.role)) setRenewing(true)
   if (renewing && !seen) {
     return (
       <SubscriptionView
@@ -370,7 +370,7 @@ function Dashboard({ membership, name, subscription }: { membership: Membership;
   const requests = useRequests()
   // Kept here: the card itself goes away once its request is answered.
   const [feedback, setFeedback] = useState<Feedback>(null)
-  const owner = membership.role === 'owner'
+  const owner = isManagerRole(membership.role)
   const viewer = membership.role === 'viewer'
   const present = usePresentCount(membership.pharmacy_id)
   const alerts = useStockAlerts(membership.pharmacy_id)

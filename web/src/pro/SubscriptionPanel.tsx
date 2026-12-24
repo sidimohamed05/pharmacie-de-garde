@@ -4,7 +4,7 @@ import { Link } from 'react-router'
 import { Alert, Button, Form } from '../components/Form'
 import { DayText, TimeOfDay } from '../components/Numbers'
 import { Plural, Template } from '../components/Template'
-import { redeemActivationCode, type MySubscription, type RedeemResult, type SubscriptionStatus } from '../data'
+import { redeemActivationCode, type MySubscription, type RedeemResult, type SubscriptionStatus, isManagerRole } from '../data'
 import { useI18n } from '../i18n/context'
 import { whatsappUrl } from '../lib/links'
 import { proErrorMessage } from './errors'
@@ -27,7 +27,7 @@ export function SubscriptionPanel({ s, membership, onActivated }: { s: MySubscri
   const ts = t.subscription
   const { icon: Icon, className } = LOOK[s.status]
   const expired = s.status === 'expired'
-  const owner = membership.role === 'owner'
+  const owner = isManagerRole(membership.role)
   const day = s.ends_at.slice(0, 10)
   return (
     <>

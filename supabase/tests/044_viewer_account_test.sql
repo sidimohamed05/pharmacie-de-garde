@@ -121,10 +121,9 @@ begin
     names := array_append(names, 'team invitations and approvals: the role « viewer » is refused (invalid_role)'::text);
     oks := array_append(oks, got = 'invalid_role / invalid_role / invalid_role'); details := array_append(details, got);
 
-    names := array_append(names, 'set_member_role is gone (team = owner, worker)'::text);
-    oks := array_append(oks, to_regprocedure('public.set_member_role(uuid,uuid,text)') is null
-                             and to_regprocedure('private.set_member_role(uuid,uuid,text)') is null);
-    details := array_append(details, 'dropped'::text);
+    begin perform public.set_member_role(a, w, 'viewer'); got := 'ok'; exception when others then got := sqlerrm; end;
+    names := array_append(names, 'set_member_role refuses the role « viewer » (team = owner, co_owner, worker)'::text);
+    oks := array_append(oks, got = 'invalid_role'); details := array_append(details, got);
 
     -- ------------------------------------------------------------------ C. a pharmacist account is never a viewer
     perform set_config('request.jwt.claims', as_x, true);

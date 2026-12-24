@@ -16,7 +16,7 @@ export type AdminPharmacyFilter =
   | 'test'
   | 'incomplete'
 
-export type AdminPharmacyMember = { user_id: string; name: string | null; role: 'owner' | 'worker'; status: 'pending' | 'active' }
+export type AdminPharmacyMember = { user_id: string; name: string | null; role: 'owner' | 'co_owner' | 'worker'; status: 'pending' | 'active' }
 
 export type AdminPharmacyRow = {
   pharmacy_id: string
@@ -103,7 +103,7 @@ export type AdminAccount = {
     pharmacy_id: string
     name: string
     quartier: string | null
-    role: 'owner' | 'worker'
+    role: 'owner' | 'co_owner' | 'worker'
     status: 'pending' | 'active'
     state: SubscriptionState
     ends_at: string | null

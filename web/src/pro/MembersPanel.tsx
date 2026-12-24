@@ -15,6 +15,7 @@ import {
   inviteByPhone,
   rejectMember,
   removeMember,
+  setMemberRole,
   subscribeMembers,
   type FormerMember,
   type Member,
@@ -42,8 +43,19 @@ function looksLikePhone(text: string): boolean {
  * Adding an existing account by exact email stays available behind a small « or add by email » link;
  * a number typed there by mistake is moved to the phone box instead of being refused.
  */
-function AddWorker({ pharmacyId, pharmacyName, onAdded }: { pharmacyId: string; pharmacyName: string; onAdded: () => Promise<void> }) {
+function AddWorker({
+  pharmacyId,
+  pharmacyName,
+  onAdded,
+  role = 'worker',
+}: {
+  pharmacyId: string
+  pharmacyName: string
+  onAdded: () => Promise<void>
+  role?: 'worker' | 'co_owner'
+}) {
   const { t } = useI18n()
+  const co = role === 'co_owner'
   const phoneId = useId()
   const [phone, setPhone] = useState('')
   const [moved, setMoved] = useState(false)
@@ -64,7 +76,7 @@ function AddWorker({ pharmacyId, pharmacyName, onAdded }: { pharmacyId: string; 
 
   const ready = Boolean(code) && isMrPhone(phone)
   const message = code
-    ? t.pro.invitePhone.message.replace('{pharmacy}', pharmacyName).replace('{link}', publicUrl(`/pro/join?code=${encodeURIComponent(code)}`))
+    ? (co ? t.pro.coOwner.message : t.pro.invitePhone.message).replace('{pharmacy}', pharmacyName).replace('{link}', publicUrl(`/pro/join?code=${encodeURIComponent(code)}`))
     : ''
   const href = ready ? whatsappUrl(toE164(phone), message) : undefined
 
@@ -87,7 +99,7 @@ function AddWorker({ pharmacyId, pharmacyName, onAdded }: { pharmacyId: string; 
     setAdded(null)
     let data: { full_name: string | null }
     try {
-      data = await addWorkerByEmail(pharmacyId, email.trim())
+      data = await addWorkerByEmail(pharmacyId, email.trim(), role)
     } catch (e) {
       setAdding(false)
       setEmailError(proErrorMessage(e, t, { already_member: 'worker_already_member' }))
@@ -101,11 +113,11 @@ function AddWorker({ pharmacyId, pharmacyName, onAdded }: { pharmacyId: string; 
 
   return (
     <section className="flex flex-col gap-3 rounded-card border border-edge bg-white p-4">
-      <h2 className="text-sm font-semibold text-slate">{t.pro.invitePhone.title}</h2>
-      <p className="text-sm text-slate">{t.pro.invitePhone.text}</p>
+      <h2 className="text-sm font-semibold text-slate">{co ? t.pro.coOwner.inviteTitle : t.pro.invitePhone.title}</h2>
+      <p className="text-sm text-slate">{co ? t.pro.coOwner.inviteText : t.pro.invitePhone.text}</p>
       <PhoneField
         id={phoneId}
-        label={t.pro.invitePhone.label}
+        label={co ? t.pro.coOwner.phoneLabel : t.pro.invitePhone.label}
         hint={<Template text={t.pro.phoneHint} values={{ prefix: <Ltr>+222</Ltr> }} />}
         value={phone}
         onChange={(digits) => {
@@ -130,7 +142,7 @@ function AddWorker({ pharmacyId, pharmacyName, onAdded }: { pharmacyId: string; 
           setSent(number)
           setMoved(false)
           // Recorded in the background; WhatsApp opens at once whatever happens.
-          inviteByPhone(pharmacyId, number).catch((e) => setError(proErrorMessage(e, t, { daily_limit_reached: 'invite_daily_limit' })))
+          inviteByPhone(pharmacyId, number, role).catch((e) => setError(proErrorMessage(e, t, { daily_limit_reached: 'invite_daily_limit' })))
         }}
         className={`inline-flex h-11 items-center justify-center gap-2 rounded-control px-4 font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal ${
           ready ? 'bg-navy text-white hover:bg-navy/90' : 'pointer-events-none bg-mist text-slate'
@@ -197,7 +209,18 @@ function displayName(m: Member): string {
 }
 
 /** Owner view: add a worker (phone first, email behind a link), pending join requests (approve / reject), active team. */
-export function MembersPanel({ pharmacyId, pharmacyName, readOnly = false }: { pharmacyId: string; pharmacyName: string; readOnly?: boolean }) {
+export function MembersPanel({
+  pharmacyId,
+  pharmacyName,
+  readOnly = false,
+  isPrimary = false,
+}: {
+  pharmacyId: string
+  pharmacyName: string
+  readOnly?: boolean
+  /** The signed-in person is the original owner: promotes, demotes and removes co-owners. */
+  isPrimary?: boolean
+}) {
   const { t } = useI18n()
   const [members, setMembers] = useState<Member[]>([])
   const [phones, setPhones] = useState<Map<string, TeamPhone>>(new Map())
@@ -207,6 +230,8 @@ export function MembersPanel({ pharmacyId, pharmacyName, readOnly = false }: { p
   const [removing, setRemoving] = useState<Member | null>(null)
   const [removeBusy, setRemoveBusy] = useState(false)
   const [removed, setRemoved] = useState<{ name: string; checkedOut: boolean } | null>(null)
+  const [roleChange, setRoleChange] = useState<{ member: Member; to: 'worker' | 'co_owner' } | null>(null)
+  const [roleBusy, setRoleBusy] = useState(false)
 
   const load = useCallback(async () => {
     const [list, numbers, gone] = await Promise.all([fetchMembers(pharmacyId), fetchPhones(pharmacyId), fetchFormer(pharmacyId)])
@@ -262,6 +287,20 @@ export function MembersPanel({ pharmacyId, pharmacyName, readOnly = false }: { p
     await load()
   }
 
+  const changeRole = async () => {
+    if (!roleChange) return
+    setRoleBusy(true)
+    setError(null)
+    try {
+      await setMemberRole(pharmacyId, roleChange.member.user_id, roleChange.to)
+    } catch (e) {
+      setError(proErrorMessage(e, t))
+    }
+    setRoleBusy(false)
+    setRoleChange(null)
+    await load()
+  }
+
   const pending = members.filter((m) => m.status === 'pending')
   const active = members.filter((m) => m.status === 'active')
 
@@ -270,6 +309,7 @@ export function MembersPanel({ pharmacyId, pharmacyName, readOnly = false }: { p
       {error && <Alert kind="error">{error}</Alert>}
 
       {!readOnly && <AddWorker pharmacyId={pharmacyId} pharmacyName={pharmacyName} onAdded={load} />}
+      {isPrimary && <AddWorker pharmacyId={pharmacyId} pharmacyName={pharmacyName} onAdded={load} role="co_owner" />}
 
       <section className="flex flex-col gap-3 rounded-card border border-edge bg-white p-4">
         <h2 className="text-sm font-semibold text-slate">{t.pro.pendingRequests}</h2>
@@ -341,9 +381,18 @@ export function MembersPanel({ pharmacyId, pharmacyName, readOnly = false }: { p
               <span className="flex shrink-0 items-center gap-3">
                 <span className="inline-flex items-center gap-1 text-sm text-slate">
                   <CircleCheck size={14} aria-hidden="true" className="text-teal-dark" />
-                  {m.role === 'owner' ? t.pro.roleOwner : t.pro.roleWorker}
+                  {m.role === 'owner' ? t.pro.roleOwner : m.role === 'co_owner' ? t.pro.roleCoOwner : t.pro.roleWorker}
                 </span>
-                {!readOnly && m.role !== 'owner' && (
+                {isPrimary && m.role !== 'owner' && (
+                  <button
+                    type="button"
+                    onClick={() => setRoleChange({ member: m, to: m.role === 'co_owner' ? 'worker' : 'co_owner' })}
+                    className="inline-flex h-9 items-center gap-1 rounded-control border border-edge px-3 text-sm font-medium text-navy hover:border-teal"
+                  >
+                    {m.role === 'co_owner' ? t.pro.coOwner.demote : t.pro.coOwner.promote}
+                  </button>
+                )}
+                {!readOnly && m.role !== 'owner' && (m.role === 'worker' || isPrimary) && (
                   <button
                     type="button"
                     onClick={() => {
@@ -407,6 +456,27 @@ export function MembersPanel({ pharmacyId, pharmacyName, readOnly = false }: { p
           </ul>
         </section>
       )}
+
+      <BottomSheet open={roleChange !== null} onClose={() => !roleBusy && setRoleChange(null)} title={roleChange?.to === 'co_owner' ? t.pro.coOwner.promote : t.pro.coOwner.demote}>
+        {roleChange && (
+          <div className="flex flex-col gap-3">
+            <p className="font-semibold">
+              <Template
+                text={roleChange.to === 'co_owner' ? t.pro.coOwner.promoteConfirm : t.pro.coOwner.demoteConfirm}
+                values={{ name: <bdi>{displayName(roleChange.member)}</bdi> }}
+              />
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <Button type="button" onClick={() => void changeRole()} loading={roleBusy}>
+                {t.pro.coOwner.yes}
+              </Button>
+              <Button type="button" variant="secondary" disabled={roleBusy} onClick={() => setRoleChange(null)}>
+                {t.pro.coOwner.no}
+              </Button>
+            </div>
+          </div>
+        )}
+      </BottomSheet>
 
       <BottomSheet open={removing !== null} onClose={() => !removeBusy && setRemoving(null)} title={t.pro.removeMember.title}>
         {removing && (

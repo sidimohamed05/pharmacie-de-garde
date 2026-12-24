@@ -7,10 +7,21 @@ import { getMyViewerLinks } from './viewer'
  * Server refusals become DataError('rejected') with the server key as message.
  */
 
+/**
+ * owner = the original owner (one per pharmacy), co_owner = every power of the owner except the reserved ones
+ * (delete the pharmacy, transfer it, invite / promote / demote / remove a co-owner), worker.
+ */
+export type TeamRole = 'owner' | 'co_owner' | 'worker'
+
+/** Owner or co-owner: sees the profit and the purchase price, manages stock, team, settings, links, subscription. */
+export function isManagerRole(role: string | null | undefined): boolean {
+  return role === 'owner' || role === 'co_owner'
+}
+
 export type Membership = {
   pharmacy_id: string
   /** viewer = a linked viewer account (044, not a team member): sees everything, changes nothing. */
-  role: 'owner' | 'worker' | 'viewer'
+  role: TeamRole | 'viewer'
   status: 'pending' | 'active'
   pharmacy: {
     id: string
@@ -52,7 +63,7 @@ export async function getMyMemberships(userId: string): Promise<Membership[]> {
       rows.push({ pharmacy_id: pharmacy.id, role: 'viewer', status: 'active', pharmacy })
     }
   }
-  const rank = (m: Membership) => (m.status === 'active' ? 0 : 1) * 10 + (m.role === 'owner' ? 0 : m.role === 'worker' ? 1 : 2)
+  const rank = (m: Membership) => (m.status === 'active' ? 0 : 1) * 10 + (m.role === 'owner' ? 0 : m.role === 'co_owner' ? 1 : m.role === 'worker' ? 2 : 3)
   return rows.filter((m) => m.pharmacy).sort((a, b) => rank(a) - rank(b) || a.pharmacy.name.localeCompare(b.pharmacy.name))
 }
 
@@ -64,7 +75,7 @@ export async function getMyMembership(userId: string): Promise<Membership | null
 export type PharmacyOverview = {
   pharmacy_id: string
   name: string
-  role: 'owner' | 'worker' | 'viewer'
+  role: TeamRole | 'viewer'
   state: 'none' | 'trial' | 'active' | 'grace' | 'expired' | 'suspended'
   has_access: boolean
   is_open: boolean
@@ -189,7 +200,7 @@ export async function resolveMapsLink(url: string): Promise<{ lat: number; lng: 
 
 export type Member = {
   user_id: string
-  role: 'owner' | 'worker'
+  role: TeamRole
   status: 'pending' | 'active'
   created_at: string
   profile: { full_name: string | null; email: string | null } | null
@@ -259,8 +270,12 @@ export async function getFormerMembers(pharmacyId: string): Promise<FormerMember
 }
 
 /** Owner: adds an existing pharmacist account by its exact email (a viewer account is refused: viewer_account). */
-export async function addWorkerByEmail(pharmacyId: string, email: string): Promise<{ full_name: string | null }> {
-  const { data, error } = await client().rpc('add_worker_by_email', { p_pharmacy_id: pharmacyId, p_email: email })
+export async function addWorkerByEmail(
+  pharmacyId: string,
+  email: string,
+  role: 'worker' | 'co_owner' = 'worker',
+): Promise<{ full_name: string | null }> {
+  const { data, error } = await client().rpc('add_worker_by_email', { p_pharmacy_id: pharmacyId, p_email: email, p_role: role })
   if (error) failServer('addWorkerByEmail', error)
   return (data as { full_name: string | null }) ?? { full_name: null }
 }
@@ -294,8 +309,60 @@ export async function getTeamPhones(pharmacyId: string): Promise<Map<string, Tea
  * Owner: records that this number was invited (the app itself opens WhatsApp; nothing is sent by the
  * server, nobody is added). Refusals: not_owner, invalid_phone, daily_limit_reached.
  */
-export async function inviteByPhone(pharmacyId: string, phone: string): Promise<{ phone: string; name: string; join_code: string }> {
-  const { data, error } = await client().rpc('invite_by_phone', { p_pharmacy_id: pharmacyId, p_phone: phone })
+export async function inviteByPhone(
+  pharmacyId: string,
+  phone: string,
+  role: 'worker' | 'co_owner' = 'worker',
+): Promise<{ phone: string; name: string; join_code: string }> {
+  const { data, error } = await client().rpc('invite_by_phone', { p_pharmacy_id: pharmacyId, p_phone: phone, p_role: role })
   if (error) failServer('inviteByPhone', error)
   return data as { phone: string; name: string; join_code: string }
+}
+
+// ---------------------------------------------------------------------------- co-owner and transfer (044)
+
+/** Original owner only: a worker becomes a co-owner, or a co-owner goes back to worker. Errors: primary_owner_only, member_not_found, invalid_role. */
+export async function setMemberRole(pharmacyId: string, userId: string, role: 'worker' | 'co_owner'): Promise<void> {
+  const { error } = await client().rpc('set_member_role', { p_pharmacy_id: pharmacyId, p_user_id: userId, p_role: role })
+  if (error) failServer('setMemberRole', error)
+}
+
+export type OwnershipState = {
+  primary_owner_id: string | null
+  i_am_primary: boolean
+  pending: { id: string; to_user: string; to_name: string | null; created_at: string; i_am_target: boolean } | null
+  log: { at: string; action: string; actor: string | null; target: string | null }[]
+}
+
+/** Owner or co-owner: who the original owner is, the pending transfer and the journal (50 latest). */
+export async function getOwnershipState(pharmacyId: string): Promise<OwnershipState> {
+  const { data, error } = await client().rpc('ownership_state', { p_pharmacy_id: pharmacyId })
+  if (error) failServer('getOwnershipState', error)
+  return data as OwnershipState
+}
+
+/** Original owner: proposes the ownership to one of his co-owners. Errors: primary_owner_only, not_co_owner. */
+export async function requestOwnershipTransfer(pharmacyId: string, toUserId: string): Promise<void> {
+  const { error } = await client().rpc('request_ownership_transfer', { p_pharmacy_id: pharmacyId, p_to_user: toUserId })
+  if (error) failServer('requestOwnershipTransfer', error)
+}
+
+export async function cancelOwnershipTransfer(pharmacyId: string): Promise<void> {
+  const { error } = await client().rpc('cancel_ownership_transfer', { p_pharmacy_id: pharmacyId })
+  if (error) failServer('cancelOwnershipTransfer', error)
+}
+
+/** The co-owner answers (accept = he becomes the original owner, the former one becomes co-owner). Error: transfer_not_found. */
+export async function answerOwnershipTransfer(transferId: string, accept: boolean): Promise<void> {
+  const { error } = await client().rpc('answer_ownership_transfer', { p_transfer_id: transferId, p_accept: accept })
+  if (error) failServer('answerOwnershipTransfer', error)
+}
+
+export type OwnershipOffer = { transfer_id: string; pharmacy_id: string; pharmacy_name: string; from_name: string | null; created_at: string }
+
+/** Transfers waiting for MY answer, across my pharmacies. */
+export async function getMyOwnershipOffers(): Promise<OwnershipOffer[]> {
+  const { data, error } = await client().rpc('my_ownership_offers')
+  if (error) failServer('getMyOwnershipOffers', error)
+  return (data as OwnershipOffer[] | null) ?? []
 }

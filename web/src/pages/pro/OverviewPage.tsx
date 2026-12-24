@@ -7,7 +7,7 @@ import { Alert, Button } from '../../components/Form'
 import { DateText, Num, Price } from '../../components/Numbers'
 import { Template } from '../../components/Template'
 import { Chip, ChipRow } from '../../components/ui/Chip'
-import { getGroupSummary, type GroupRow } from '../../data'
+import { getGroupSummary, type GroupRow, isManagerRole } from '../../data'
 import { useLiveQuery } from '../../hooks/useLiveQuery'
 import { useI18n } from '../../i18n/context'
 import { buildWorkbook } from '../../lib/xlsx'
@@ -46,7 +46,7 @@ export default function OverviewPage() {
   const [period, setPeriod] = usePeriod('today')
   const [metric, setMetric] = useState<Metric>('revenue')
   const q = useLiveQuery(`group-${period.from}-${period.to}`, () => getGroupSummary(period.from, period.to), undefined, 60_000)
-  const owner = membership?.role === 'owner'
+  const owner = isManagerRole(membership?.role)
   const viewer = useAccountKind().kind === 'viewer'
   const invites = useMyViewerLinks().links.filter((l) => l.direction === 'incoming').length
 
@@ -267,7 +267,7 @@ function Dashboard({ rows, period, metric, setMetric, viewer }: { rows: GroupRow
                     {tg.openLog}
                   </button>
                 )}
-                {!viewer && !r.has_access && r.role === 'owner' && (
+                {!viewer && !r.has_access && isManagerRole(r.role) && (
                   <button type="button" className="inline-flex h-11 items-center justify-center rounded-control bg-navy px-4 font-medium text-white" onClick={() => go(r, '/pro/subscription')}>
                     {tg.renew}
                   </button>

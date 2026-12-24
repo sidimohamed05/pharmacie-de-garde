@@ -4,7 +4,7 @@ import { Alert, Button, Form, TextField } from '../components/Form'
 import { Template } from '../components/Template'
 import { Num } from '../components/Numbers'
 import { useI18n } from '../i18n/context'
-import { setPharmacySettings } from '../data'
+import { setPharmacySettings, isManagerRole } from '../data'
 import { proErrorMessage } from './errors'
 import type { Membership } from './membership'
 
@@ -24,7 +24,7 @@ export function SettingsPanel({ membership, onSaved }: { membership: Membership;
   const radiusValid = /^\d+$/.test(radius) && value >= MIN_RADIUS && value <= MAX_RADIUS
 
   // Viewers (and workers) never see the write controls, whichever page renders this panel.
-  if (membership.status !== 'active' || membership.role !== 'owner') return null
+  if (membership.status !== 'active' || !isManagerRole(membership.role)) return null
 
   const submit = async (event: FormEvent) => {
     event.preventDefault()

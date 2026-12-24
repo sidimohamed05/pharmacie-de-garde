@@ -24,7 +24,8 @@ import { DateText, Num, TimeOfDay } from '../components/Numbers'
 import { Plural, Template } from '../components/Template'
 import { BottomNav } from '../components/ui/BottomNav'
 import { useAuth } from '../auth/context'
-import { signOut } from '../data'
+import { OwnershipOffers } from './OwnershipPanel'
+import { signOut, isManagerRole } from '../data'
 import { useI18n } from '../i18n/context'
 import { setMode } from '../lib/mode'
 import { PushPrompt } from '../components/PushPrompt'
@@ -69,9 +70,9 @@ function Sidebar({ membership }: { membership: Membership }) {
   const { pendingCount } = useRequests()
   const current = currentKey(pathname)
   const viewer = membership.role === 'viewer'
-  const vlinks = usePharmacyViewerLinks(membership.pharmacy_id, membership.role === 'owner').links
+  const vlinks = usePharmacyViewerLinks(membership.pharmacy_id, isManagerRole(membership.role)).links
   const viewerRequests = vlinks.filter((l) => l.direction === 'incoming').length
-  const items = NAV.filter((n) => (!n.ownerOnly || membership.role === 'owner' || viewer) && !(viewer && n.hideForViewer))
+  const items = NAV.filter((n) => (!n.ownerOnly || isManagerRole(membership.role) || viewer) && !(viewer && n.hideForViewer))
   const admin = useIsAdmin()
 
   return (
@@ -155,7 +156,7 @@ function MobileNav({ membership }: { membership: Membership }) {
   const { pathname } = useLocation()
   const { pendingCount } = useRequests()
   const current = currentKey(pathname)
-  const owner = membership.role === 'owner'
+  const owner = isManagerRole(membership.role)
   const viewer = membership.role === 'viewer'
   return (
     <div className="lg:hidden">
@@ -329,6 +330,7 @@ function ActiveShell({ membership, children }: { membership: Membership; childre
             {membership.role === 'viewer' && <p className="rounded-control bg-navy px-3 py-2 text-sm font-bold text-lime">{t.multi.viewerBadge}</p>}
           </div>
           <RequestToast />
+          <OwnershipOffers />
           <FaceDeviceAlert />
           <ProPushPrompt />
           <AccessGate membership={membership}>{children}</AccessGate>
