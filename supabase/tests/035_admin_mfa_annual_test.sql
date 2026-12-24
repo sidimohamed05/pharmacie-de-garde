@@ -53,7 +53,9 @@ begin
 
     -- an unverified factor (enrolment started, not finished) does not lock the supervisor out
     perform set_config('role', 'postgres', true);
-    insert into auth.mfa_factors (user_id, factor_type, status) values (a, 'totp', 'unverified');
+    -- real Supabase: id, created_at, updated_at are NOT NULL with no default
+    insert into auth.mfa_factors (id, user_id, factor_type, status, created_at, updated_at)
+    values (gen_random_uuid(), a, 'totp', 'unverified', now(), now());
     perform set_config('role', 'authenticated', true);
     begin perform public.admin_subscriptions(); got := 'ok'; exception when others then got := sqlerrm; end;
     names := array_append(names, 'unverified factor: still allowed'::text);
