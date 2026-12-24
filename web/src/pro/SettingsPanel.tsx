@@ -23,6 +23,9 @@ export function SettingsPanel({ membership, onSaved }: { membership: Membership;
   const value = Number(radius)
   const radiusValid = /^\d+$/.test(radius) && value >= MIN_RADIUS && value <= MAX_RADIUS
 
+  // Viewers (and workers) never see the write controls, whichever page renders this panel.
+  if (membership.status !== 'active' || membership.role !== 'owner') return null
+
   const submit = async (event: FormEvent) => {
     event.preventDefault()
     if (!radiusValid) return
