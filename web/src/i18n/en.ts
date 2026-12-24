@@ -998,6 +998,7 @@ const en: Messages = {
   transactions: {
     title: 'Transactions',
     lead: 'Every sale and collected reservation, read only.',
+    ownOnly: 'Only your own sales are shown.',
     seller: 'Staff member',
     all: 'Everyone',
     search: 'Medicine',

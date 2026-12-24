@@ -328,3 +328,11 @@ Aujourd'hui : **aucune sauvegarde automatique** (projet gratuit). Le bouton « �
   - `my_pharmacies_summary` replaced: + `state`, `has_access`; locked pharmacy returns no figure.
 - Web: `/pro/overview` = group dashboard (period, group total, comparison chart, ranking by profit, per-pharmacy cards, Excel export); `/pro/transactions` (period, seller, medicine, paging, Excel export; worker sees no purchase price / profit); viewer sees the stats card on `/pro` and « الإحصائيات » + « سجل المعاملات » in the side menu; no face button for a viewer; pharmacy switcher contrast fixed (dark select + explicit option colours); shared `pro/period.tsx`.
 - Push order: paste 037 → 038 → 039 → **040**, run each test, re-run 015 (**120**) and 037; THEN push the web code.
+
+### 2026-12-24 — 041 worker sees only his own sales — local, **not pushed** (waiting for 041 to be pasted + tested)
+- Decision: in the transactions log a worker reads only the sales he made; owner and viewer read all.
+- **041_worker_own_sales** (create or replace of `private.pharmacy_transactions` and `private.pharmacy_sellers`; grants kept): for a non-owner/viewer the seller filter is forced to `auth.uid()` (a `p_seller` of someone else returns nothing of theirs); the seller list is himself only. Test `supabase/tests/041_worker_own_sales_test.sql` (not run locally: PGlite harness no longer available — expected all rows « نجح »).
+- Side effect: in `040_group_dashboard_test.sql` the row « worker: reads the 2 transactions… » now returns 1 (his own) once 041 is pasted — expected.
+- Web: seller filter hidden for a worker + note « مبيعاتك أنت فقط » (ar/fr/en `transactions.ownOnly`).
+- `MedicineSuggestBox` overlapping lines: already fixed in `237b08d` (same box used by « add from reference »).
+- Push order: paste 041 → run its test → THEN push.

@@ -998,6 +998,7 @@ const fr: Messages = {
   transactions: {
     title: 'Transactions',
     lead: 'Chaque vente et réservation retirée, en lecture seule.',
+    ownOnly: 'Seules vos propres ventes sont affichées.',
     seller: 'Employé',
     all: 'Tous',
     search: 'Médicament',

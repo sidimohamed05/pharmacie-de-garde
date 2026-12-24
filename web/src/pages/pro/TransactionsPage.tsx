@@ -25,7 +25,7 @@ import { DateText } from '../../components/Numbers'
 const field =
   'h-11 w-full rounded-control border border-edge bg-white px-3 text-navy focus-visible:border-navy focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-navy'
 
-/** /pro/transactions — read-only log of sales and collected reservations (040). A worker never sees purchase price or profit. */
+/** /pro/transactions — read-only log of sales and collected reservations (040). A worker sees only his own sales (041), never purchase price or profit. */
 export default function TransactionsPage() {
   const { t } = useI18n()
   const { membership, loading } = useMembership()
@@ -60,13 +60,14 @@ function Log({ pharmacyId, canSeeProfit }: { pharmacyId: string; canSeeProfit: b
 
   useEffect(() => {
     let active = true
+    if (!canSeeProfit) return // a worker only sees his own sales (041): no seller filter
     getSellers(pharmacyId, period.from, period.to)
       .then((d) => active && setSellers(d))
       .catch(() => active && setSellers([]))
     return () => {
       active = false
     }
-  }, [pharmacyId, period.from, period.to])
+  }, [pharmacyId, period.from, period.to, canSeeProfit])
 
   useEffect(() => {
     let active = true
@@ -98,18 +99,21 @@ function Log({ pharmacyId, canSeeProfit }: { pharmacyId: string; canSeeProfit: b
   return (
     <>
       <PeriodPicker period={period} onChange={setPeriod} />
-      <div className="grid gap-3 rounded-card bg-white p-4 sm:grid-cols-2">
-        <label className="flex flex-col gap-1.5 text-sm font-medium">
-          {tt.seller}
-          <select className={field} value={seller} onChange={(e) => setSeller(e.target.value)}>
-            <option value="">{tt.all}</option>
-            {sellers.map((s) => (
-              <option key={s.user_id} value={s.user_id}>
-                {s.name ?? s.user_id.slice(0, 6)}
-              </option>
-            ))}
-          </select>
-        </label>
+      {!canSeeProfit && <p className="rounded-card bg-white p-4 text-sm text-slate">{tt.ownOnly}</p>}
+      <div className={`grid gap-3 rounded-card bg-white p-4 ${canSeeProfit ? 'sm:grid-cols-2' : ''}`}>
+        {canSeeProfit && (
+          <label className="flex flex-col gap-1.5 text-sm font-medium">
+            {tt.seller}
+            <select className={field} value={seller} onChange={(e) => setSeller(e.target.value)}>
+              <option value="">{tt.all}</option>
+              {sellers.map((s) => (
+                <option key={s.user_id} value={s.user_id}>
+                  {s.name ?? s.user_id.slice(0, 6)}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         <label className="flex flex-col gap-1.5 text-sm font-medium">
           {tt.search}
           <span className="relative">
