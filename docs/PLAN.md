@@ -319,3 +319,12 @@ Aujourd'hui : **aucune sauvegarde automatique** (projet gratuit). Le bouton « �
 ### 2026-12-23 — web UI for 037–039 (unpushed until migrations are pasted)
 - Done: role-aware shell (viewer badge, hidden write actions), pharmacy switcher, `/pro/overview`, add/join another pharmacy (`/pro/create?new=1`, `/pro/join?another=1`), AccessGate lock + grace/suspended banner, notification tap switches pharmacy, admin dashboard (`/admin`), `/admin/pharmacies`, `/admin/accounts/:id`.
 - Push order: paste 037 → test (25 rows); paste 038 → test (22); paste 039 → test (21); re-run 015 (117), 023 (52), 031 (18), 035 (17) and face tests 004 (32), 005 (9), 017 (29); THEN push the web code.
+
+### 2026-12-24 — 040 group dashboard (viewer / multi-pharmacy owner) — local, **not pushed**
+- **040_group_dashboard** (local PGlite 0.3.16 / PG 17, 001–040 replayed, test **39/39**; 037 25/25, 038 22/22, 039 21/21, 036 21/21, 027 34/34, 023 52/52, 034 55/55; 015 anonymous guard **120** = 117 + 3 new public functions; 037 test list of read-only functions extended with the 3 new names):
+  - `pharmacy_transactions(pharmacy, from, to, seller, query, limit ≤ 500, offset)` : read-only log, newest first, `total_count`; any active member of a pharmacy with paid access (`assert_paid_member`, even the owner is refused when locked); cost / profit only where `can_see_profit` (owner, viewer) — a worker gets nulls. Collected reservations are in it (`source = 'reservation'`).
+  - `pharmacy_sellers(pharmacy, from, to)` (seller filter, from `sales_hourly`).
+  - `pharmacies_group_summary(from, to)` : one row per active pharmacy of the account; no paid access = state only, every figure null; money only for owner / viewer; sorted by profit.
+  - `my_pharmacies_summary` replaced: + `state`, `has_access`; locked pharmacy returns no figure.
+- Web: `/pro/overview` = group dashboard (period, group total, comparison chart, ranking by profit, per-pharmacy cards, Excel export); `/pro/transactions` (period, seller, medicine, paging, Excel export; worker sees no purchase price / profit); viewer sees the stats card on `/pro` and « الإحصائيات » + « سجل المعاملات » in the side menu; no face button for a viewer; pharmacy switcher contrast fixed (dark select + explicit option colours); shared `pro/period.tsx`.
+- Push order: paste 037 → 038 → 039 → **040**, run each test, re-run 015 (**120**) and 037; THEN push the web code.

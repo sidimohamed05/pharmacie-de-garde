@@ -95,7 +95,7 @@ begin
           'get_pharmacy_services', 'is_admin', 'admin_status', 'my_face_status', 'my_phone', 'set_my_phone', 'my_subscription',
           'offline_catalog', 'offline_pharmacy_hours', 'pharmacy_catalog', 'find_pharmacy_medicine', 'medicine_batches',
           'expiring_batches', 'stock_expiry_summary', 'present_count', 'pharmacy_stats', 'pharmacy_sales', 'team_phones',
-          'former_members', 'search_medicines', 'my_pharmacies', 'my_pharmacies_summary', 'join_pharmacy', 'leave_pharmacy',
+          'former_members', 'search_medicines', 'my_pharmacies', 'my_pharmacies_summary', 'pharmacy_transactions', 'pharmacy_sellers', 'pharmacies_group_summary', 'join_pharmacy', 'leave_pharmacy',
           'create_pharmacy', 'create_reservation', 'cancel_reservation', 'register_push_token', 'unregister_push_token',
           'delete_my_face', 'delete_my_face_device',
           'enroll_face' -- an account that works in another pharmacy may enrol; tested below with a viewer-only account
