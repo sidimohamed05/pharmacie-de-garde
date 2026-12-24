@@ -393,9 +393,9 @@ begin
     perform set_config('role', 'postgres', true);
     select medicine_id into mp1 from private.bgte_links where pharmacy_id = a and bgte_key = 'x1';
     select medicine_id into mp2 from private.bgte_links where pharmacy_id = a and bgte_key = 'x2';
-    names := array_append(names, 'apply: everything enters with no question; the unmatched items are pharmacy products (hidden, unreviewed, with their code)'::text);
+    names := array_append(names, 'apply: everything enters with no question; the unmatched items are pharmacy products (visible since 047, unreviewed, with their code)'::text);
     oks := array_append(oks, mp1 is not null and mp2 is not null
-                        and (select not verified and hidden_at is not null and name = 'CREME SOLAIRE TEST046' from public.medicines where id = mp1)
+                        and (select not verified and hidden_at is null and name = 'CREME SOLAIRE TEST046' from public.medicines where id = mp1)
                         and (select state = 'pending' and code = '6111000046999' and pharmacy_id = a from private.private_products where medicine_id = mp1)
                         and (select state = 'pending' and code is null from private.private_products where medicine_id = mp2)
                         and not exists (select 1 from private.bgte_links where pharmacy_id = a and bgte_key = 'x3')); details := array_append(details, coalesce(mp1::text, 'null'));
@@ -406,21 +406,21 @@ begin
     names := array_append(names, 'the registry medicine keeps the pharmacy''s file price (100), never the official one (120)'::text);
     oks := array_append(oks, (select quantity = 3 and sale_price = 100 from public.inventory where pharmacy_id = a and medicine_id = mreg)); details := array_append(details, 'registry price not used');
 
-    -- citizens never see it
+    -- citizens see it at once (047)
     perform set_config('role', 'anon', true);
     perform set_config('request.jwt.claims', '', true);
     select count(*) into n from public.medicines where id = mp1;
     select count(*) into n2 from public.search_medicines('CREME SOLAIRE TEST046', 20) sm where sm.id = mp1;
     j := public.get_pharmacy_medicine_level(a, mp1);
-    names := array_append(names, 'a citizen cannot read, search or see the level of an unreviewed pharmacy product'::text);
-    oks := array_append(oks, n = 0 and n2 = 0 and j ->> 'level' = 'out'); details := array_append(details, concat_ws(' / ', n, n2, j ->> 'level'));
+    names := array_append(names, 'a citizen reads, searches and sees the level of an unreviewed pharmacy product (visible since 047)'::text);
+    oks := array_append(oks, n = 1 and n2 = 1 and j ->> 'level' = 'available'); details := array_append(details, concat_ws(' / ', n, n2, j ->> 'level'));
     perform set_config('role', 'authenticated', true);
     perform set_config('request.jwt.claims', as_o, true);
     select count(*) into n from public.medicines where id = mp1;
     perform set_config('request.jwt.claims', as_o3, true);
     select count(*) into n2 from public.medicines where id = mp1;
-    names := array_append(names, 'the pharmacy that has it reads it; another pharmacy does not'::text);
-    oks := array_append(oks, n = 1 and n2 = 0); details := array_append(details, concat_ws(' / ', n, n2));
+    names := array_append(names, 'the pharmacy that has it reads it, and so does another pharmacy (visible since 047)'::text);
+    oks := array_append(oks, n = 1 and n2 = 1); details := array_append(details, concat_ws(' / ', n, n2));
 
     -- the sale: price of the pharmacy, purchase price of the file (Pump) for the undated boxes
     perform set_config('request.jwt.claims', as_o, true);
@@ -495,7 +495,7 @@ begin
     begin perform public.admin_unregistered_groups(null, 'pending', 30, 0); got := 'ok'; exception when others then got := sqlerrm; end;
     names := array_append(names, 'an owner cannot read the supervisor list'::text);
     oks := array_append(oks, got = 'not_admin'); details := array_append(details, got);
-    begin perform public.admin_review_unregistered('c:6111000046999', 'unregistered', null); got := 'ok'; exception when others then got := sqlerrm; end;
+    begin perform public.admin_review_unregistered('c:6111000046999', 'excluded', null); got := 'ok'; exception when others then got := sqlerrm; end;
     names := array_append(names, 'an owner cannot review'::text);
     oks := array_append(oks, got = 'not_admin'); details := array_append(details, got);
     perform set_config('request.jwt.claims', as_c, true);
@@ -570,21 +570,21 @@ begin
     perform set_config('role', 'authenticated', true);
     perform set_config('request.jwt.claims', as_adm, true);
     g1 := (select g ->> 'key' from jsonb_array_elements(public.admin_unregistered_groups('PANSEMENT', 'pending', 30, 0) -> 'groups') g limit 1);
-    j := public.admin_review_unregistered(g1, 'unregistered', null);
+    j := public.admin_review_unregistered(g1, 'excluded', null);
     perform set_config('role', 'postgres', true);
-    names := array_append(names, 'not registered: stays with the pharmacy, hidden from citizens for good, leaves the pending list'::text);
-    oks := array_append(oks, (select state = 'unregistered' and decided_by = adm from private.private_products where medicine_id = mp4)
+    names := array_append(names, 'excluded: stays with the pharmacy, hidden from citizens in every pharmacy, leaves the pending list'::text);
+    oks := array_append(oks, (select state = 'excluded' and decided_by = adm from private.private_products where medicine_id = mp4)
                         and (select hidden_at is not null from public.medicines where id = mp4)
                         and (select quantity = 8 and sale_price = 40 from public.inventory where pharmacy_id = a and medicine_id = mp4)
                         and (public.admin_unregistered_groups('PANSEMENT', 'pending', 30, 0) ->> 'total')::int = 0
-                        and (public.admin_unregistered_groups('PANSEMENT', 'unregistered', 30, 0) ->> 'total')::int = 1); details := array_append(details, j::text);
+                        and (public.admin_unregistered_groups('PANSEMENT', 'excluded', 30, 0) ->> 'total')::int = 1); details := array_append(details, j::text);
     names := array_append(names, 'every decision is in the journal'::text);
-    oks := array_append(oks, (select count(*) from private.admin_log where action in ('private_product_link', 'private_product_preparation', 'private_product_unregistered')) = 3); details := array_append(details, 'journal');
+    oks := array_append(oks, (select count(*) from private.admin_log where action in ('private_product_link', 'private_product_preparation', 'private_product_excluded')) = 3); details := array_append(details, 'journal');
     perform set_config('role', 'authenticated', true);
     perform set_config('request.jwt.claims', as_adm, true);
     j := public.admin_unregistered_counts();
     names := array_append(names, 'the dashboard count of products to review went down (left: the duplicate test''s item and the mask)'::text);
-    oks := array_append(oks, (j ->> 'pending_products')::int = 2 and (j ->> 'pending_groups')::int = 2 and (j ->> 'preparation_products')::int = 1 and (j ->> 'unregistered_products')::int = 1); details := array_append(details, j::text);
+    oks := array_append(oks, (j ->> 'pending_products')::int = 2 and (j ->> 'pending_groups')::int = 2 and (j ->> 'preparation_products')::int = 1 and (j ->> 'excluded_products')::int = 1); details := array_append(details, j::text);
 
     -- ------------------------------------------------------------------ L. the margin rule never touches current prices; optional recompute
     perform set_config('role', 'postgres', true);

@@ -1,4 +1,4 @@
-import { Ban, Link2, LoaderCircle, PackageX, Sparkles } from 'lucide-react'
+import { Ban, Link2, LoaderCircle, PackageX, Sparkles, Undo2 } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { Alert, Button, TextField } from '../../components/Form'
 import { Ltr, Num } from '../../components/Numbers'
@@ -21,12 +21,13 @@ import { proErrorMessage } from '../../pro/errors'
 import { ProPage } from '../../pro/ProPage'
 
 type Tab = UnregisteredState | 'all'
-const TABS: Tab[] = ['pending', 'preparation', 'unregistered', 'all']
+const TABS: Tab[] = ['pending', 'preparation', 'excluded', 'all']
 const PAGE = 30
 
 /**
  * Supervisor (046): the pharmacy products — items of the pharmacies' BGTE files that were not matched with confidence — grouped
- * across all pharmacies (by code, then by cleaned name), the most pharmacies first. Three decisions, all journaled.
+ * across all pharmacies (by code, then by cleaned name), the most pharmacies first. They are visible to citizens already (047);
+ * the decisions are link / preparation / exclude (and undo an exclusion), all journaled.
  */
 export default function UnregisteredPage() {
   const { t } = useI18n()
@@ -68,8 +69,8 @@ export default function UnregisteredPage() {
         ? counts.pending_groups
         : k === 'preparation'
           ? counts.preparation_products
-          : k === 'unregistered'
-            ? counts.unregistered_products
+          : k === 'excluded'
+            ? counts.excluded_products
             : null
 
   return (
@@ -154,6 +155,7 @@ function Decide({ group, onDone }: { group: UnregisteredGroup; onDone: () => voi
   const [error, setError] = useState<string | null>(null)
   const [result, setResult] = useState<string | null>(null)
   const decidable = group.state === 'pending'
+  const excluded = group.state === 'excluded'
 
   const find = useCallback((text: string) => {
     if (text.trim().length < 2) return setFound([])
@@ -211,7 +213,16 @@ function Decide({ group, onDone }: { group: UnregisteredGroup; onDone: () => voi
 
       {error && <Alert kind="error">{error}</Alert>}
 
-      {!decidable ? (
+      {excluded ? (
+        <div className="flex flex-col gap-3">
+          <p className="rounded-card bg-mist p-3 text-sm">{tu.excludedText}</p>
+          <div>
+            <Button type="button" loading={busy} onClick={() => void decide('include')}>
+              <Undo2 size={18} aria-hidden="true" /> {tu.include}
+            </Button>
+          </div>
+        </div>
+      ) : !decidable ? (
         <p className="rounded-card bg-mist p-3 text-sm">{tu[group.state]}</p>
       ) : mode === null ? (
         <div className="flex flex-col gap-2">
@@ -221,8 +232,8 @@ function Decide({ group, onDone }: { group: UnregisteredGroup; onDone: () => voi
           <Button type="button" variant="secondary" onClick={() => setMode('preparation')}>
             <Sparkles size={18} aria-hidden="true" /> {tu.asPreparation}
           </Button>
-          <Button type="button" variant="secondary" onClick={() => setMode('unregistered')}>
-            <Ban size={18} aria-hidden="true" /> {tu.asUnregistered}
+          <Button type="button" variant="secondary" onClick={() => setMode('excluded')}>
+            <Ban size={18} aria-hidden="true" /> {tu.asExcluded}
           </Button>
         </div>
       ) : mode === 'link' ? (
@@ -270,7 +281,7 @@ function Decide({ group, onDone }: { group: UnregisteredGroup; onDone: () => voi
         </section>
       ) : (
         <section className="flex flex-col gap-3">
-          <p className="text-sm">{mode === 'preparation' ? tu.preparationText : tu.unregisteredText}</p>
+          <p className="text-sm">{mode === 'preparation' ? tu.preparationText : tu.excludedText}</p>
           <div className="flex gap-2">
             <Button type="button" loading={busy} onClick={() => void decide(mode as UnregisteredDecision)}>
               {tu.confirm}

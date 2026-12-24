@@ -121,6 +121,10 @@ function Row({ p, onAction }: { p: AdminPharmacyRow; onAction: (k: Kind) => void
         <Link className="font-semibold underline" to={`/admin/pharmacies/${p.pharmacy_id}/bgte`} state={{ name: p.name }}>
           {t.bgte.adminLink}
         </Link>
+        {' · '}
+        <Link className="font-semibold underline" to={`/admin/pharmacies/${p.pharmacy_id}/items`} state={{ name: p.name }}>
+          {t.unreg.itemsLink}
+        </Link>
       </p>
       <p className="text-sm">
         {ta.owner}:{' '}
