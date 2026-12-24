@@ -61,7 +61,7 @@ begin
     perform public.add_stock_batch(ph, m1, 10, today + 60, 'A', 30, 10);          -- owner: 10 boxes at 10, sale price 30
     perform set_config('request.jwt.claims', as_w, true);
     perform public.add_stock_batch(ph, m1, 10, today + 90, 'B', null, 12);        -- worker: 10 boxes at 12
-    begin perform public.add_stock_batch(ph, m1, 1, today + 90, 'B', 99, 12); got := 'no error'; exception when others then got := sqlerrm; end;
+    begin perform public.add_stock_batch(ph, m1, 1, today + 90, 'B', 30, 12); got := 'no error'; exception when others then got := sqlerrm; end;   -- worker may pass the sale price (043); 30 = unchanged, so later rows keep their numbers
     begin perform public.add_stock_batch(ph, m1, 1, today + 90, 'B', null, 0); got := got || ' / no error'; exception when others then got := got || ' / ' || sqlerrm; end;
     begin perform public.add_stock_batch(ph, m1, 1, today + 90, 'B', null, 1.234); got := got || ' / no error'; exception when others then got := got || ' / ' || sqlerrm; end;
     perform set_config('request.jwt.claims', as_x, true);
@@ -69,8 +69,8 @@ begin
     perform set_config('role', 'postgres', true);
     select string_agg(b.batch_no || ':' || b.quantity || ':' || coalesce(b.unit_cost::text, '-'), ' ' order by b.expires_on) into got2
     from private.stock_batches b where b.pharmacy_id = ph and b.medicine_id = m1;
-    names := array_append(names, 'worker receives a batch with a purchase price; not a sale price; bad cost refused; outsider refused'::text);
-    oks := array_append(oks, got = 'not_owner / invalid_cost / invalid_cost / not_member' and got2 = 'A:10:10.00 B:10:12.00');
+    names := array_append(names, 'worker receives a batch with a purchase price and a sale price (043); bad cost refused; outsider refused'::text);
+    oks := array_append(oks, got = 'no error / invalid_cost / invalid_cost / not_member' and got2 = 'A:10:10.00 B:11:12.00');
     details := array_append(details, (got || ' | ' || got2)::text);
 
     perform set_config('role', 'authenticated', true); perform set_config('request.jwt.claims', as_o, true);
