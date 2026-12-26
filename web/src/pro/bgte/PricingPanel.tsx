@@ -1,4 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
+import { AmountEcho } from '../../components/AmountEcho'
+import { parseAmount } from '../../lib/amount'
 import { Alert, Button, Form, TextField } from '../../components/Form'
 import { Num, Price } from '../../components/Numbers'
 import { Template } from '../../components/Template'
@@ -161,9 +163,9 @@ function RuleForm({ pharmacyId }: { pharmacyId: string | null }) {
       void run(() => setPharmacyPricing(pharmacyId, low.trim() === '' ? null : lowN, high.trim() === '' ? null : highN))
       return
     }
-    const thresholdN = Number(threshold.replace(',', '.'))
-    const roundingN = Number(rounding.replace(',', '.'))
-    if (lowN === null || highN === null || !(thresholdN > 0) || !(roundingN >= 0)) return setError(tp.invalid)
+    const thresholdN = parseAmount(threshold)
+    const roundingN = parseAmount(rounding)
+    if (lowN === null || highN === null || thresholdN === null || !(thresholdN > 0) || roundingN === null) return setError(tp.invalid)
     void run(() =>
       adminSetPricing({
         threshold: thresholdN,
@@ -193,7 +195,7 @@ function RuleForm({ pharmacyId }: { pharmacyId: string | null }) {
         </p>
       )}
       {!pharmacyId && (
-        <TextField label={tp.threshold} inputMode="decimal" dir="ltr" value={threshold} onChange={(e) => setThreshold(e.target.value)} />
+        <TextField label={tp.threshold} inputMode="decimal" dir="ltr" value={threshold} onChange={(e) => setThreshold(e.target.value)} hint={<AmountEcho text={threshold} />} />
       )}
       <div className="grid grid-cols-2 gap-3">
         <TextField
@@ -214,7 +216,7 @@ function RuleForm({ pharmacyId }: { pharmacyId: string | null }) {
         />
       </div>
       {!pharmacyId && (
-        <TextField label={tp.rounding} inputMode="decimal" dir="ltr" value={rounding} onChange={(e) => setRounding(e.target.value)} />
+        <TextField label={tp.rounding} inputMode="decimal" dir="ltr" value={rounding} onChange={(e) => setRounding(e.target.value)} hint={<AmountEcho text={rounding} />} />
       )}
       {error && <Alert kind="error">{error}</Alert>}
       {saved && <Alert kind="success">{tp.saved}</Alert>}

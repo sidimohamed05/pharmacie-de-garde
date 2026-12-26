@@ -1,5 +1,7 @@
 import { BadgeCheck, Ban, CalendarX, Check, CircleCheck, Clock, Copy, CreditCard, Gift, KeyRound, LoaderCircle, MessageCircle, Phone as PhoneIcon, Search, Wallet, type LucideIcon } from 'lucide-react'
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { AmountEcho } from '../../components/AmountEcho'
+import { parseAmount } from '../../lib/amount'
 import { Alert, Button, Form, TextField } from '../../components/Form'
 import { DayText, Ltr, Num, Phone, Price, TimeOfDay } from '../../components/Numbers'
 import { Plural, Template } from '../../components/Template'
@@ -238,10 +240,9 @@ function PriceSheet({ p, defaultPrice, onDone, onClose }: { p: AdminSubscription
   }
   const submit = (event: React.FormEvent) => {
     event.preventDefault()
-    const text = value.trim().replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace(',', '.')
-    if (text === '') return void save(null)
-    const number = Number(text)
-    if (!Number.isFinite(number) || number < 0) return setError(ts.special.invalid)
+    if (value.trim() === '') return void save(null)
+    const number = parseAmount(value)
+    if (number === null) return setError(ts.special.invalid)
     void save(number)
   }
 
@@ -255,7 +256,7 @@ function PriceSheet({ p, defaultPrice, onDone, onClose }: { p: AdminSubscription
           <Template text={ts.special.hint} values={{ default: <Price value={defaultPrice} /> }} />
         </p>
         {error && <Alert kind="error">{error}</Alert>}
-        <TextField label={ts.special.label} dir="ltr" inputMode="decimal" value={value} onChange={(e) => setValue(e.target.value)} />
+        <TextField label={ts.special.label} dir="ltr" inputMode="decimal" value={value} onChange={(e) => setValue(e.target.value)} hint={<AmountEcho text={value} />} />
         <div className="flex flex-wrap gap-2">
           <Button type="submit" loading={busy}>
             {ts.special.save}

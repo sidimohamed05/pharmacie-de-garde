@@ -1,5 +1,6 @@
 import { TriangleAlert, WandSparkles } from 'lucide-react'
 import { useState } from 'react'
+import { AmountEcho } from '../components/AmountEcho'
 import { TextField } from '../components/Form'
 import { Price } from '../components/Numbers'
 import { Template } from '../components/Template'
@@ -139,7 +140,12 @@ export function PriceTrio({
           value={cost}
           aria-invalid={costInvalid || undefined}
           onChange={(e) => changeCost(e.target.value)}
-          hint={costInvalid ? <span className="font-medium text-danger">{tc.invalid}</span> : tc.hint}
+          hint={
+            <>
+              <AmountEcho text={cost} />
+              {costInvalid ? <span className="font-medium text-danger">{tc.invalid}</span> : tc.hint}
+            </>
+          }
         />
         <TextField
           label={`${ts.price} (${t.units.currency})`}
@@ -153,11 +159,14 @@ export function PriceTrio({
           aria-invalid={saleInvalid || undefined}
           onChange={(e) => changeSale(e.target.value)}
           hint={
-            saleInvalid ? (
+            <>
+            <AmountEcho text={sale} />
+            {saleInvalid ? (
               <span className="font-medium text-danger">{ts.priceInvalid}</span>
             ) : official ? (
               <Template text={ts.priceOfficialHint} values={{ price: <Price value={official} /> }} />
-            ) : undefined
+            ) : undefined}
+            </>
           }
         />
       </div>

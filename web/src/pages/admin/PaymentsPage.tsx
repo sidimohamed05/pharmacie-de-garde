@@ -1,5 +1,7 @@
 import { Check, LoaderCircle, Settings, Wallet, X } from 'lucide-react'
 import { useCallback, useEffect, useId, useState, type FormEvent, type ReactNode } from 'react'
+import { AmountEcho } from '../../components/AmountEcho'
+import { parseAmount } from '../../lib/amount'
 import { Alert, Button, Form, TextField } from '../../components/Form'
 import { DayText, Ltr, Phone, Price, TimeOfDay } from '../../components/Numbers'
 import { Plural, Template } from '../../components/Template'
@@ -318,8 +320,8 @@ function SettingsCard() {
     setError(null)
     setSaved(false)
     try {
-      const value = Number(price.replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace(',', '.'))
-      if (!Number.isFinite(value)) throw new Error('invalid_monthly_price')
+      const value = parseAmount(price)
+      if (value === null) throw new Error('invalid_monthly_price')
       await setPaymentSettings({ ...form, price_mru: value })
       setSaved(true)
       setForm(null) // read again: the server cleans the numbers
@@ -347,7 +349,7 @@ function SettingsCard() {
           )
         ) : (
           <>
-            <TextField label={tp.price} inputMode="decimal" dir="ltr" required value={price} onChange={(e) => setPrice(e.target.value)} />
+            <TextField label={tp.price} inputMode="decimal" dir="ltr" required value={price} onChange={(e) => setPrice(e.target.value)} hint={<AmountEcho text={price} />} />
             {PAYMENT_METHODS.map((m) => {
               const key = `${m}_number` as const
               return (

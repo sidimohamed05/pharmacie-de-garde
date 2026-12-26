@@ -1,3 +1,4 @@
+import { AmountEcho } from '../components/AmountEcho'
 import { TextField } from '../components/Form'
 import { Price } from '../components/Numbers'
 import { Template } from '../components/Template'
@@ -35,13 +36,16 @@ export function PriceField({
       aria-invalid={invalid || undefined}
       onChange={(e) => onChange(priceDraft(e.target.value))}
       hint={
-        invalid ? (
+        <>
+        <AmountEcho text={value} />
+        {invalid ? (
           <span className="font-medium text-danger">{ts.priceInvalid}</span>
         ) : official ? (
           <Template text={ts.priceOfficialHint} values={{ price: <Price value={official} /> }} />
         ) : (
           ts.priceHint
-        )
+        )}
+        </>
       }
     />
   )
