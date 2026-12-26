@@ -1,8 +1,8 @@
 import { createStore, get, set, type UseStore } from 'idb-keyval'
 
 /*
- * Local copy of PUBLIC citizen data (IndexedDB, same on the site and in the Android app).
- * Never a stock quantity, a sale, a session or anything of a pharmacist: only what any visitor
+ * Local copy of PUBLIC citizen data (IndexedDB, same on the site and in the Android app), and, for a signed-in
+ * pharmacy member only, what selling without a connection needs (sales.ts, 050). The citizen copy holds only what any visitor
  * can already read (national registry, pharmacies, opening hours, last level seen, the citizen's
  * own reservations waiting to be sent).
  * IndexedDB can be missing or refused (private mode, storage full): every call here fails silently

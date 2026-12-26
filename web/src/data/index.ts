@@ -47,6 +47,8 @@ export * from './pharmacy'
 // Viewer (مراقب) accounts and their links to pharmacies (044).
 export * from './viewer'
 export * from './stock'
+// Cart sales, payments, log and cash closing (050).
+export * from './sales'
 export * from './adminMedicines'
 export * from './presence'
 export * from './stats'

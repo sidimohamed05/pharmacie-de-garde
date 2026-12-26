@@ -4,6 +4,7 @@ import { saveAllHours, type SavedHours } from './cache'
 import { syncCatalog } from './catalog'
 import { isOffline } from './network'
 import { flushOutbox } from './outbox'
+import { flushSales } from './sales'
 
 /*
  * Silent background update of the local copy, each time a connection is there: at start, when the
@@ -49,14 +50,17 @@ export function startOfflineSync(): void {
   window.setTimeout(() => {
     maybeSync(true)
     void flushOutbox() // reservations saved without a connection
+    void flushSales() // sales made without a connection (050)
   }, START_DELAY_MS)
   window.addEventListener('online', () => {
     void flushOutbox()
+    void flushSales()
     maybeSync(true)
   })
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState !== 'visible') return
     maybeSync(false)
     void flushOutbox()
+    void flushSales()
   })
 }

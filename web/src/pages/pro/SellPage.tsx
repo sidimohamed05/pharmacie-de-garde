@@ -1,79 +1,47 @@
-import { CircleX, LoaderCircle, Minus, PackagePlus, Pill, Plus, ScanBarcode, Search, TriangleAlert } from 'lucide-react'
+import { CircleCheck, CircleX, CloudOff, LoaderCircle, PackagePlus, Pill, Plus, ScanBarcode, Search, TriangleAlert } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Alert, Button, Form, TextField } from '../../components/Form'
-import { Ltr, Num } from '../../components/Numbers'
+import { Ago, Ltr, Num, Price } from '../../components/Numbers'
 import { Plural, Template } from '../../components/Template'
-import { useI18n } from '../../i18n/context'
-import { MedicineSuggestBox } from '../../pro/MedicineSuggestBox'
-import { BarcodeResolve } from '../../pro/BarcodeResolve'
 import {
   addStockBatch,
-  getMedicineBatches,
   getMedicineByBarcode,
+  getSellData,
+  isManagerRole,
   isResolved,
   resolveBarcode,
+  sellOrQueue,
+  type CartPayment,
+  type CatalogMedicine,
   type DisputedBarcode,
+  type SellData,
+  type SellItem,
   type SuggestedBarcode,
   type UnknownBarcode,
-  getStock,
-  getStockExpirySummary,
-  getStockQuantity,
-  sellMedicine,
-  type CatalogMedicine,
-  isManagerRole,
 } from '../../data'
+import { useI18n } from '../../i18n/context'
 import { expiryProblem } from '../../lib/expiry'
-import { ExpiryField } from '../../pro/ExpiryField'
+import { BarcodeResolve } from '../../pro/BarcodeResolve'
+import { CartView } from '../../pro/cart/CartView'
+import { PaymentStep } from '../../pro/cart/PaymentStep'
+import { PendingSales } from '../../pro/cart/PendingSales'
+import { totals, useCart } from '../../pro/cart/useCart'
 import { proErrorMessage } from '../../pro/errors'
+import { ExpiryField } from '../../pro/ExpiryField'
+import { MedicineSuggestBox } from '../../pro/MedicineSuggestBox'
+import { useMembership, type Membership } from '../../pro/membership'
 import { costOk, parseCost, parsePrice } from '../../pro/price'
 import { PriceTrio } from '../../pro/PriceTrio'
 import { ProPage } from '../../pro/ProPage'
-import { useMembership, type Membership } from '../../pro/membership'
-import { LOW_STOCK_THRESHOLD } from '../../pro/stockLevels'
 import { BarcodeScanner } from '../../sell/BarcodeScanner'
 import { isValidBarcode, normalizeBarcode, scanFeedback, unlockFeedback } from '../../sell/scan'
 
 type Medicine = CatalogMedicine
-
-/**
- * What is being sold. code = scanned / typed barcode, or null when picked by name.
- * quantity null = not in the stock list; otherwise the boxes that can be SOLD: expired boxes (034)
- * are left out of it (`expired` says how many there are, for the note under the quantity).
- */
-type Lookup = { code: string | null; medicine: Medicine | null; quantity: number | null; expired: number }
-type StockEntry = { quantity: number; expired: number; medicine: Medicine }
 type Mode = 'scan' | 'name'
+/** A code that is not in this pharmacy's list: what the dictionary says about it. */
+type Unknown = { code: string; medicine: Medicine | null; resolution: SuggestedBarcode | DisputedBarcode | UnknownBarcode | null }
 
-const MAX_SALE = 100
-const stepButton =
-  'flex size-11 shrink-0 items-center justify-center rounded-control border border-edge bg-white text-navy hover:border-teal hover:bg-teal-soft disabled:cursor-not-allowed disabled:opacity-50'
-
-/** Boxes in the stock list minus the expired ones (034); null when the medicine is not in the list. */
-async function sellable(pharmacyId: string, medicineId: string): Promise<{ quantity: number | null; expired: number }> {
-  const [total, batches] = await Promise.all([getStockQuantity(pharmacyId, medicineId), getMedicineBatches(pharmacyId, medicineId)])
-  if (total === null) return { quantity: null, expired: 0 }
-  const expired = batches.filter((b) => b.state === 'expired').reduce((n, b) => n + b.quantity, 0)
-  return { quantity: Math.max(0, total - expired), expired }
-}
-
-async function lookup(pharmacyId: string, code: string): Promise<Lookup> {
-  const medicine = await getMedicineByBarcode(pharmacyId, code)
-  if (!medicine) return { code, medicine: null, quantity: null, expired: 0 }
-  return { code, medicine, ...(await sellable(pharmacyId, medicine.id)) }
-}
-
-async function lookupById(pharmacyId: string, medicine: Medicine): Promise<Lookup> {
-  return { code: null, medicine, ...(await sellable(pharmacyId, medicine.id)) }
-}
-
-/** This pharmacy's stock list, for the search by name (members can read it). */
-async function fetchStockList(pharmacyId: string): Promise<StockEntry[]> {
-  const [stock, summary] = await Promise.all([getStock(pharmacyId), getStockExpirySummary(pharmacyId).catch(() => new Map())]) // sorted by name
-  return stock.map((i) => {
-    const expired = summary.get(i.medicine_id)?.expired ?? 0
-    return { quantity: Math.max(0, i.quantity - expired), expired, medicine: i.medicine }
-  })
-}
+const asMedicine = (i: SellItem): Medicine => ({ id: i.medicine_id, name: i.name, dci: i.dci, form: i.form, barcode: null })
 
 function MedicineTitle({ m }: { m: Medicine }) {
   return (
@@ -90,95 +58,6 @@ function MedicineTitle({ m }: { m: Medicine }) {
           </bdi>
         )}
       </div>
-    </div>
-  )
-}
-
-function StockLine({ quantity, expired = 0 }: { quantity: number; expired?: number }) {
-  const { t } = useI18n()
-  const out = quantity <= 0
-  const low = !out && quantity <= LOW_STOCK_THRESHOLD
-  return (
-    <p className="flex flex-wrap items-center gap-x-3 gap-y-1">
-      <span className="text-sm text-slate">{t.sell.inStock}</span>
-      <span className="text-2xl font-semibold tabular-nums">
-        <Num value={quantity} />
-      </span>
-      {(out || low) && (
-        <span className={`inline-flex items-center gap-1 text-sm font-medium ${out ? 'text-danger' : 'text-warn-ink'}`}>
-          {out ? <CircleX size={16} aria-hidden="true" /> : <TriangleAlert size={16} aria-hidden="true" />}
-          {out ? t.pro.stock.out : t.pro.stock.low}
-        </span>
-      )}
-      {expired > 0 && (
-        <span className="inline-flex items-center gap-1 text-sm font-medium text-danger">
-          <CircleX size={16} aria-hidden="true" />
-          <Template text={t.expiry.sellExpired} values={{ boxes: <Num value={expired} /> }} />
-        </span>
-      )}
-    </p>
-  )
-}
-
-/** Medicine found and stocked: choose how many boxes, sell. */
-function SaleCard({
-  pharmacyId,
-  lookup: found,
-  onSold,
-}: {
-  pharmacyId: string
-  lookup: Lookup & { medicine: Medicine; quantity: number }
-  onSold: (left: number, sold: number) => void
-}) {
-  const { t } = useI18n()
-  const [count, setCount] = useState(1)
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const max = Math.min(found.quantity, MAX_SALE)
-
-  const sell = async () => {
-    setBusy(true)
-    setError(null)
-    let left: number
-    try {
-      left = (await sellMedicine(pharmacyId, found.medicine.id, count)).quantity
-    } catch (error) {
-      setBusy(false)
-      setError(proErrorMessage(error, t))
-      return
-    }
-    setBusy(false)
-    onSold(left, count)
-    setCount(1)
-  }
-
-  return (
-    <div className="flex flex-col gap-4">
-      <StockLine quantity={found.quantity} expired={found.expired} />
-      {found.quantity > 0 ? (
-        <>
-          <div className="flex items-center gap-3">
-            <span className="text-sm font-medium">{t.sell.boxes}</span>
-            <div dir="ltr" className="flex items-center gap-2">
-              <button type="button" className={stepButton} aria-label={t.pro.stock.decrease} disabled={count <= 1 || busy} onClick={() => setCount((c) => c - 1)}>
-                <Minus size={18} aria-hidden="true" />
-              </button>
-              <span className="w-10 text-center text-xl font-semibold tabular-nums" aria-live="polite">
-                <Num value={count} />
-              </span>
-              <button type="button" className={stepButton} aria-label={t.pro.stock.increase} disabled={count >= max || busy} onClick={() => setCount((c) => c + 1)}>
-                <Plus size={18} aria-hidden="true" />
-              </button>
-            </div>
-          </div>
-          <Button onClick={sell} loading={busy} loadingLabel={t.sell.selling} className="h-14 w-full text-lg">
-            <Plural n={count} forms={t.sell.sellBoxes} />
-          </Button>
-        </>
-      ) : (
-        <p className="text-sm">{t.sell.outOfStock}</p>
-      )}
-      {error && <Alert kind="error">{error}</Alert>}
     </div>
   )
 }
@@ -244,75 +123,53 @@ function NotStocked({ pharmacyId, medicine, isOwner, onAdded }: { pharmacyId: st
   )
 }
 
-/** Search this pharmacy's stock by brand name or active ingredient (no case, no accents). */
-function StockSearch({ pharmacyId, onPick }: { pharmacyId: string; onPick: (entry: StockEntry) => void }) {
+/** Search this pharmacy's stock by brand name or active ingredient; a pick puts one box in the cart. */
+function NameSearch({ pharmacyId, items, onPick }: { pharmacyId: string; items: SellItem[]; onPick: (item: SellItem) => void }) {
   const { t } = useI18n()
-  const [list, setList] = useState<StockEntry[] | null>(null)
-  const [failed, setFailed] = useState<string | null>(null)
   const [query, setQuery] = useState('')
-
-  useEffect(() => {
-    let active = true
-    fetchStockList(pharmacyId).then(
-      (entries) => {
-        if (active) setList(entries)
-      },
-      (e: unknown) => {
-        if (active) setFailed(proErrorMessage(e, t))
-      },
-    )
-    return () => {
-      active = false
-    }
-  }, [pharmacyId, t])
-
-  const medicines = useMemo(() => (list ?? []).map((e) => e.medicine), [list])
-  const byId = useMemo(() => new Map((list ?? []).map((e) => [e.medicine.id, e])), [list])
-  // Everything in this list is in the pharmacy's stock (even at 0): it comes first, best sellers on top.
+  const medicines = useMemo(() => items.map(asMedicine), [items])
+  const byId = useMemo(() => new Map(items.map((i) => [i.medicine_id, i])), [items])
   const stockIds = useMemo(() => new Set(byId.keys()), [byId])
-
+  if (items.length === 0) return <p className="text-sm text-slate">{t.sell.nameSearchEmptyStock}</p>
   return (
-    <section className="flex flex-col gap-3">
-      {failed ? (
-        <Alert kind="error">{failed}</Alert>
-      ) : list === null ? (
-        <p className="text-sm text-slate">{t.common.loading}</p>
-      ) : list.length === 0 ? (
-        <p className="text-sm text-slate">{t.sell.nameSearchEmptyStock}</p>
-      ) : (
-        <MedicineSuggestBox
-          pharmacyId={pharmacyId}
-          items={medicines}
-          stockIds={stockIds}
-          value={query}
-          onChange={setQuery}
-          onPick={(m) => {
-            const entry = byId.get(m.id)
-            if (entry) onPick(entry)
-          }}
-          placeholder={t.sell.nameSearchPlaceholder}
-          autoFocus
-          size="lg"
-          idleHint={t.sell.nameSearchHint}
-          noMatch={t.sell.nameSearchNoMatch}
-          renderEnd={(m) => {
-            const quantity = byId.get(m.id)?.quantity ?? 0
-            return (
-              <span className={`inline-flex items-center gap-1 text-sm tabular-nums ${quantity <= 0 ? 'text-danger' : 'text-slate'}`}>
-                {quantity <= 0 ? (
-                  <>
-                    <CircleX size={14} aria-hidden="true" />
-                    {t.pro.stock.out}
-                  </>
-                ) : (
-                  <Plural n={quantity} forms={t.sell.boxCount} />
-                )}
+    <MedicineSuggestBox
+      pharmacyId={pharmacyId}
+      items={medicines}
+      stockIds={stockIds}
+      value={query}
+      onChange={setQuery}
+      onPick={(m) => {
+        const item = byId.get(m.id)
+        if (!item || item.quantity <= 0) return
+        setQuery('')
+        onPick(item)
+      }}
+      placeholder={t.sell.nameSearchPlaceholder}
+      size="lg"
+      idleHint={t.sell.nameSearchHint}
+      noMatch={t.sell.nameSearchNoMatch}
+      renderEnd={(m) => {
+        const item = byId.get(m.id)
+        const quantity = item?.quantity ?? 0
+        return (
+          <span className={`inline-flex items-center gap-2 text-sm tabular-nums ${quantity <= 0 ? 'text-danger' : 'text-slate'}`}>
+            {item?.sale_price != null && (
+              <span className="font-bold text-navy">
+                <Price value={item.sale_price} />
               </span>
-            )
-          }}
-        />
-      )}
-    </section>
+            )}
+            {quantity <= 0 ? (
+              <span className="inline-flex items-center gap-1">
+                <CircleX size={14} aria-hidden="true" />
+                {t.pro.stock.out}
+              </span>
+            ) : (
+              <Plural n={quantity} forms={t.sell.boxCount} />
+            )}
+          </span>
+        )
+      }}
+    />
   )
 }
 
@@ -321,217 +178,336 @@ const modeButton = (active: boolean) =>
     active ? 'border-teal bg-teal-soft text-navy' : 'border-edge bg-white text-slate hover:border-teal'
   }`
 
+type Done = { queued: boolean; total: number; change: number }
+
 function Seller({ membership }: { membership: Membership }) {
   const { t } = useI18n()
+  const tc = t.cart
   const pharmacyId = membership.pharmacy_id
-  const isOwner = isManagerRole(membership.role)
+  const manager = isManagerRole(membership.role)
+  const [data, setData] = useState<SellData | null>(null)
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const [version, setVersion] = useState(0)
   const [mode, setMode] = useState<Mode>('scan')
   const [scanning, setScanning] = useState(true)
   const [manual, setManual] = useState('')
-  const [current, setCurrent] = useState<Lookup | null>(null)
-  /** A scanned code the dictionary cannot open by itself: the team is asked (045). */
-  const [unresolved, setUnresolved] = useState<SuggestedBarcode | DisputedBarcode | UnknownBarcode | null>(null)
-  const [loading, setLoading] = useState(false)
+  const [added, setAdded] = useState<string | null>(null)
+  const [unknown, setUnknown] = useState<Unknown | null>(null)
+  const [looking, setLooking] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [sold, setSold] = useState<{ name: string; count: number; left: number } | null>(null)
+  const [paying, setPaying] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [done, setDone] = useState<Done | null>(null)
+  const cart = useCart(pharmacyId)
 
-  const open = useCallback(
-    async (raw: string, fromCamera: boolean) => {
-      const code = normalizeBarcode(raw)
-      if (fromCamera) scanFeedback()
-      setScanning(false)
-      setSold(null)
-      setError(null)
-      if (!isValidBarcode(code)) {
-        setCurrent(null)
-        setError(t.pro.errors.invalid_barcode)
-        return
-      }
-      setLoading(true)
-      setUnresolved(null)
-      try {
-        // The shared dictionary first (045): known codes open at once; the others ask the team.
-        const resolution = await resolveBarcode(pharmacyId, code)
-        if (isResolved(resolution)) {
-          setCurrent(await lookup(pharmacyId, code))
-        } else {
-          setUnresolved(resolution)
-          setCurrent({ code, medicine: null, quantity: null, expired: 0 })
-        }
-      } catch (e) {
-        setCurrent(null)
-        setError(proErrorMessage(e, t))
-      } finally {
-        setLoading(false)
-      }
-    },
-    [pharmacyId, t],
-  )
+  const reload = useCallback(() => setVersion((v) => v + 1), [])
+  useEffect(() => {
+    let active = true
+    getSellData(pharmacyId).then(
+      (next) => {
+        if (!active) return
+        setData(next)
+        setLoadError(null)
+      },
+      (e: unknown) => active && setLoadError(proErrorMessage(e, t)),
+    )
+    return () => {
+      active = false
+    }
+  }, [pharmacyId, version, t])
+  useEffect(() => {
+    window.addEventListener('online', reload)
+    return () => window.removeEventListener('online', reload)
+  }, [reload])
 
-  const pick = (entry: StockEntry) => {
-    setScanning(false)
-    setSold(null)
+  const items = useMemo(() => new Map((data?.items ?? []).map((i) => [i.medicine_id, i])), [data])
+  const byCode = useMemo(() => {
+    const map = new Map<string, SellItem>()
+    for (const i of data?.items ?? []) for (const code of i.barcodes) map.set(normalizeBarcode(code), i)
+    return map
+  }, [data])
+  const rights = { canEdit: data?.settings.can_edit_price ?? false, maxDiscount: data?.settings.max_discount ?? 0, manager }
+  const sum = totals(cart.cart, items, rights)
+
+  const put = (item: SellItem) => {
+    setUnknown(null)
     setError(null)
-    setCurrent({ code: null, medicine: entry.medicine, quantity: entry.quantity, expired: entry.expired })
+    setDone(null)
+    if (item.quantity <= 0) {
+      setAdded(null)
+      setError(t.sell.outOfStock)
+      return
+    }
+    cart.add(item.medicine_id)
+    setAdded(item.name)
   }
 
-  const refresh = async () => {
-    if (!current) return
-    if (current.code) return open(current.code, false)
-    if (!current.medicine) return
+  const open = async (raw: string, fromCamera: boolean) => {
+    const code = normalizeBarcode(raw)
+    if (fromCamera) scanFeedback()
+    setScanning(false)
+    setAdded(null)
+    setUnknown(null)
+    setError(null)
+    setDone(null)
+    setManual('')
+    if (!isValidBarcode(code)) return setError(t.pro.errors.invalid_barcode)
+    const known = byCode.get(code)
+    if (known) return put(known)
+    if (data?.offline) return setError(tc.unknownOffline)
+    setLooking(true)
     try {
-      setCurrent(await lookupById(pharmacyId, current.medicine))
+      // The shared dictionary (045): a known code of a stocked medicine goes to the cart.
+      const resolution = await resolveBarcode(pharmacyId, code)
+      if (!isResolved(resolution)) return setUnknown({ code, medicine: null, resolution })
+      const medicine = await getMedicineByBarcode(pharmacyId, code)
+      const item = medicine && items.get(medicine.id)
+      if (item) put(item)
+      else setUnknown({ code, medicine, resolution: null })
     } catch (e) {
       setError(proErrorMessage(e, t))
+    } finally {
+      setLooking(false)
     }
   }
 
-  /** Back to choosing a medicine, by camera / code or by name. */
+  const sell = async (payments: CartPayment[], cashReceived: number | null) => {
+    setBusy(true)
+    setError(null)
+    const sale = {
+      key: cart.cart.key,
+      pharmacyId,
+      items: sum.lines.map((l) => ({
+        medicine_id: l.medicine_id,
+        quantity: l.quantity,
+        ...(l.unit !== null && l.unit !== l.list ? { unit_price: l.unit } : {}),
+      })),
+      discount: sum.discount,
+      payments,
+      cashReceived,
+    }
+    try {
+      const sent = await sellOrQueue(sale, { total: sum.total, lines: sum.lines.map((l) => ({ name: l.item.name, quantity: l.quantity })) })
+      const cash = payments.find((p) => p.method === 'cash')?.amount ?? 0
+      setDone({ queued: sent.queued, total: sum.total, change: cashReceived === null ? 0 : Math.round((cashReceived - cash) * 100) / 100 })
+      cart.clear()
+      setPaying(false)
+      setAdded(null)
+      reload()
+    } catch (e) {
+      // A refusal about one medicine names it.
+      const id = (e as { details?: string | null }).details
+      const name = id ? items.get(id)?.name : undefined
+      setError(name ? `${name}: ${proErrorMessage(e, t)}` : proErrorMessage(e, t))
+      reload()
+    } finally {
+      setBusy(false)
+    }
+  }
+
   const choose = (next: Mode) => {
     unlockFeedback()
     setMode(next)
-    setCurrent(null)
-    setUnresolved(null)
-    setSold(null)
+    setUnknown(null)
+    setAdded(null)
     setError(null)
-    setManual('')
+    setDone(null)
     setScanning(true)
   }
 
+  if (!data) {
+    return loadError ? (
+      <Alert kind="error">{loadError}</Alert>
+    ) : (
+      <p className="inline-flex items-center gap-2 text-slate">
+        <LoaderCircle size={18} aria-hidden="true" className="motion-safe:animate-spin" />
+        {t.common.loading}
+      </p>
+    )
+  }
+
+  const methods = data.settings.methods.filter((m) => m.enabled)
+  const problem =
+    sum.problem === 'discount' ? tc.belowZero : sum.problem === 'raise' ? tc.raiseNotAllowed : sum.problem === 'limit' ? t.pro.errors.discount_too_high : null
+
   return (
     <>
-      {scanning && (
-        <div role="group" aria-label={t.sell.modeLabel} className="flex gap-2">
-          <button type="button" aria-pressed={mode === 'scan'} className={modeButton(mode === 'scan')} onClick={() => choose('scan')}>
-            <ScanBarcode size={18} aria-hidden="true" />
-            {t.sell.modeScan}
-          </button>
-          <button type="button" aria-pressed={mode === 'name'} className={modeButton(mode === 'name')} onClick={() => choose('name')}>
-            <Search size={18} aria-hidden="true" />
-            {t.sell.modeName}
-          </button>
-        </div>
-      )}
-
-      {scanning && mode === 'name' && <StockSearch pharmacyId={pharmacyId} onPick={pick} />}
-
-      {scanning && mode === 'scan' && (
-        <section className="flex flex-col gap-3">
-          <BarcodeScanner onScan={(text) => void open(text, true)} />
-          <Form
-            className="flex items-end gap-2"
-            onSubmit={(e) => {
-              e.preventDefault()
-              void open(manual, false)
-            }}
-          >
-            <div className="flex-1">
-              <TextField
-                label={t.sell.manualLabel}
-                inputMode="numeric"
-                dir="ltr"
-                autoComplete="off"
-                placeholder="6118000000017"
-                value={manual}
-                onChange={(e) => setManual(e.target.value)}
-              />
-            </div>
-            <Button type="submit" variant="secondary" disabled={manual.trim() === ''}>
-              {t.sell.search}
-            </Button>
-          </Form>
-        </section>
-      )}
-
-      {loading && (
-        <p className="inline-flex items-center gap-2 text-slate">
-          <LoaderCircle size={18} aria-hidden="true" className="motion-safe:animate-spin" />
-          {t.common.loading}
+      {data.offline && (
+        <p role="status" className="flex items-start gap-2 rounded-card bg-warn-soft p-3 text-sm font-medium">
+          <CloudOff size={18} aria-hidden="true" className="mt-0.5 shrink-0 text-warn-ink" />
+          <span>
+            {tc.offline} <Template text={tc.savedAt} values={{ ago: <Ago at={data.savedAt} /> }} />
+          </span>
         </p>
       )}
-      {error && <Alert kind="error">{error}</Alert>}
+      <PendingSales pharmacyId={pharmacyId} onSent={reload} />
 
-      {sold && (
-        <Alert kind="success">
-          <Template
-            text={t.sell.soldNotice}
-            values={{
-              boxes: <Plural n={sold.count} forms={t.sell.boxCount} />,
-              name: <bdi dir="ltr">{sold.name}</bdi>,
-              left: <Num value={sold.left} />,
-            }}
-          />
-        </Alert>
-      )}
-
-      {current && !loading && (
-        <section className="flex flex-col gap-4 rounded-card border border-edge bg-white p-4">
-          {current.code && (
-            <p className="text-xs text-slate">
-              {t.sell.code} <Ltr className="font-medium text-navy">{current.code}</Ltr>
+      {done && (
+        <section role="status" className="flex flex-col items-start gap-1 rounded-card border border-teal bg-teal-soft p-4">
+          <p className="inline-flex items-center gap-2 font-bold">
+            <CircleCheck size={20} aria-hidden="true" />
+            {done.queued ? tc.queuedTitle : tc.doneTitle}
+          </p>
+          <p className="font-display text-3xl font-extrabold">
+            <Price value={done.total} />
+          </p>
+          {done.change > 0 && (
+            <p className="text-lg">
+              {tc.change}:{' '}
+              <span className="font-extrabold">
+                <Price value={done.change} />
+              </span>
             </p>
           )}
-          {current.medicine ? (
-            <>
-              <MedicineTitle m={current.medicine} />
-              {current.quantity === null ? (
-                <NotStocked pharmacyId={pharmacyId} medicine={current.medicine} isOwner={isOwner} onAdded={() => void refresh()} />
-              ) : (
-                <SaleCard
-                  key={current.medicine.id}
-                  pharmacyId={pharmacyId}
-                  lookup={current as Lookup & { medicine: Medicine; quantity: number }}
-                  onSold={(left, count) => {
-                    setSold({ name: current.medicine!.name, count, left })
-                    setCurrent({ ...current, quantity: left })
-                  }}
-                />
-              )}
-            </>
-          ) : (
-            <>
-              <p className="inline-flex items-center gap-2 font-semibold text-warn-ink">
-                <TriangleAlert size={18} aria-hidden="true" />
-                <span className="text-navy">{t.sell.unknown}</span>
-              </p>
-              {unresolved && current.code ? (
-                <BarcodeResolve key={unresolved.code} pharmacyId={pharmacyId} resolution={unresolved} onResolved={() => void refresh()} />
-              ) : null}
-              <div className="flex flex-col gap-2 border-t border-edge pt-3">
-                <p className="text-sm text-slate">{t.sell.orSellByName}</p>
-                <Button variant="secondary" onClick={() => choose('name')} className="w-full">
-                  <Search size={18} aria-hidden="true" />
-                  {t.sell.searchByNameAndSell}
-                </Button>
-              </div>
-            </>
-          )}
+          {done.queued && <p className="text-sm">{tc.queuedText}</p>}
         </section>
       )}
 
-      {!scanning && (
-        <div className="flex flex-col gap-2 sm:flex-row">
-          <Button variant="secondary" onClick={() => choose('scan')} className="h-12 flex-1">
-            <ScanBarcode size={20} aria-hidden="true" />
-            {t.sell.scanAnother}
-          </Button>
-          <Button variant="secondary" onClick={() => choose('name')} className="h-12 flex-1">
-            <Search size={20} aria-hidden="true" />
-            {t.sell.searchAnother}
-          </Button>
-        </div>
-      )}
-      {sold && current?.quantity === 0 && (
-        <p className="inline-flex items-center gap-2 text-sm">
-          <CircleX size={16} aria-hidden="true" className="shrink-0 text-danger" />
-          {t.sell.nowUnavailable}
-        </p>
+      {paying && sum.problem === null ? (
+        <PaymentStep total={sum.total} methods={methods} busy={busy} error={error} onBack={() => setPaying(false)} onConfirm={(p, c) => void sell(p, c)} />
+      ) : (
+        <>
+          <div role="group" aria-label={t.sell.modeLabel} className="flex gap-2">
+            <button type="button" aria-pressed={mode === 'scan'} className={modeButton(mode === 'scan')} onClick={() => choose('scan')}>
+              <ScanBarcode size={18} aria-hidden="true" />
+              {t.sell.modeScan}
+            </button>
+            <button type="button" aria-pressed={mode === 'name'} className={modeButton(mode === 'name')} onClick={() => choose('name')}>
+              <Search size={18} aria-hidden="true" />
+              {t.sell.modeName}
+            </button>
+          </div>
+
+          {mode === 'name' && <NameSearch pharmacyId={pharmacyId} items={data.items} onPick={put} />}
+
+          {mode === 'scan' && (
+            <section className="flex flex-col gap-3">
+              {scanning ? (
+                <BarcodeScanner onScan={(text) => void open(text, true)} />
+              ) : (
+                <Button variant="secondary" className="h-12 w-full" onClick={() => choose('scan')}>
+                  <Plus size={20} aria-hidden="true" />
+                  {tc.scanNext}
+                </Button>
+              )}
+              <Form
+                className="flex items-end gap-2"
+                onSubmit={(e) => {
+                  e.preventDefault()
+                  void open(manual, false)
+                }}
+              >
+                <div className="flex-1">
+                  <TextField
+                    label={t.sell.manualLabel}
+                    inputMode="numeric"
+                    dir="ltr"
+                    autoComplete="off"
+                    placeholder="6118000000017"
+                    value={manual}
+                    onChange={(e) => setManual(e.target.value)}
+                  />
+                </div>
+                <Button type="submit" variant="secondary" disabled={manual.trim() === ''}>
+                  {t.sell.search}
+                </Button>
+              </Form>
+            </section>
+          )}
+
+          {looking && (
+            <p className="inline-flex items-center gap-2 text-slate">
+              <LoaderCircle size={18} aria-hidden="true" className="motion-safe:animate-spin" />
+              {t.common.loading}
+            </p>
+          )}
+          {added && (
+            <p role="status" className="inline-flex items-center gap-2 text-sm font-semibold text-teal-dark">
+              <CircleCheck size={16} aria-hidden="true" />
+              <Template text={tc.added} values={{ name: <bdi dir="ltr">{added}</bdi> }} />
+            </p>
+          )}
+          {error && <Alert kind="error">{error}</Alert>}
+
+          {unknown && (
+            <section className="flex flex-col gap-3 rounded-card border border-edge bg-white p-4">
+              <p className="text-xs text-slate">
+                {t.sell.code} <Ltr className="font-medium text-navy">{unknown.code}</Ltr>
+              </p>
+              {unknown.medicine ? (
+                <>
+                  <MedicineTitle m={unknown.medicine} />
+                  <NotStocked
+                    pharmacyId={pharmacyId}
+                    medicine={unknown.medicine}
+                    isOwner={manager}
+                    onAdded={() => {
+                      setUnknown(null)
+                      reload()
+                    }}
+                  />
+                </>
+              ) : (
+                <>
+                  <p className="inline-flex items-center gap-2 font-semibold">
+                    <TriangleAlert size={18} aria-hidden="true" className="text-warn-ink" />
+                    {t.sell.unknown}
+                  </p>
+                  {unknown.resolution && (
+                    <BarcodeResolve
+                      key={unknown.resolution.code}
+                      pharmacyId={pharmacyId}
+                      resolution={unknown.resolution}
+                      onResolved={() => void open(unknown.code, false)}
+                    />
+                  )}
+                  <Button variant="secondary" onClick={() => choose('name')} className="w-full">
+                    <Search size={18} aria-hidden="true" />
+                    {t.sell.searchByNameAndSell}
+                  </Button>
+                </>
+              )}
+            </section>
+          )}
+
+          {sum.lines.length === 0 ? (
+            !done && <p className="rounded-card bg-white p-4 text-slate">{tc.empty}</p>
+          ) : (
+            <>
+              <CartView
+                sum={sum}
+                cartDiscount={cart.cart.discount}
+                percent={cart.cart.percent}
+                canEdit={rights.canEdit}
+                maxDiscount={rights.maxDiscount}
+                manager={manager}
+                actions={cart}
+              />
+              {problem && <Alert kind="error">{problem}</Alert>}
+              <Button
+                className="h-16 w-full text-xl"
+                loading={busy}
+                loadingLabel={tc.selling}
+                disabled={sum.problem !== null}
+                onClick={() => void sell([{ method: 'cash', amount: sum.total }], null)}
+              >
+                {tc.quickCash} · <Price value={sum.total} />
+              </Button>
+              <Button variant="secondary" className="h-12 w-full" disabled={sum.problem !== null || busy} onClick={() => setPaying(true)}>
+                {tc.pay}
+              </Button>
+              <Button variant="secondary" className="self-center" disabled={busy} onClick={() => window.confirm(tc.clearConfirm) && cart.clear()}>
+                {tc.clear} (<Num value={sum.lines.length} />)
+              </Button>
+            </>
+          )}
+        </>
       )}
     </>
   )
 }
 
-/** Sale by barcode or by name, for every active member. Code-split (loads the scanner). */
+/** Sale of several medicines at once, by barcode or by name, for every writing member. Code-split (loads the scanner). */
 export default function SellPage() {
   const { t } = useI18n()
   const { membership, loading } = useMembership()
@@ -539,10 +515,10 @@ export default function SellPage() {
     <ProPage title={t.sell.title} icon={ScanBarcode} width="narrow">
       {loading ? (
         <p className="text-slate">{t.common.loading}</p>
-      ) : !membership || membership.status !== 'active' ? (
+      ) : !membership || membership.status !== 'active' || membership.role === 'viewer' ? (
         <p>{t.presence.notMember}</p>
       ) : (
-        <Seller membership={membership} />
+        <Seller key={membership.pharmacy_id} membership={membership} />
       )}
     </ProPage>
   )

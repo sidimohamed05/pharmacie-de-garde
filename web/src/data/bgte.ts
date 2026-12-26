@@ -275,3 +275,32 @@ export async function recomputePrices(pharmacyId: string, preview: boolean): Pro
   if (error) failServer('recomputePrices', error)
   return data as RecomputeResult
 }
+
+// ---------------------------------------------------------------------------- undo of the last upload (050)
+
+export type LastImport = {
+  sync_id: string
+  file_name: string | null
+  started_at: string
+  created: number
+  changed: number
+  zeroed: number
+  undone_at: string | null
+  /** 24 hours after the upload. */
+  until: string
+  can_undo: boolean
+}
+
+/** Owner / co-owner: the pharmacy's last upload, or null. */
+export async function getLastImport(pharmacyId: string): Promise<LastImport | null> {
+  const { data, error } = await client().rpc('last_import', { p_pharmacy_id: pharmacyId })
+  if (error) failServer('getLastImport', error)
+  return (data as LastImport | null) ?? null
+}
+
+/** kept: items it created that were sold or reserved since. Errors: not_owner, not_last_import, already_undone, undo_expired. */
+export async function undoLastImport(pharmacyId: string, syncId: string): Promise<{ removed: number; restored: number; kept: number }> {
+  const { data, error } = await client().rpc('undo_last_import', { p_pharmacy_id: pharmacyId, p_sync_id: syncId })
+  if (error) failServer('undoLastImport', error)
+  return data as { removed: number; restored: number; kept: number }
+}

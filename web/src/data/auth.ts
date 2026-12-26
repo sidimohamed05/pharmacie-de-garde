@@ -1,3 +1,5 @@
+import { forgetSellData } from './offline/sales'
+import { forgetMemberships } from './pharmacy'
 import type { Session } from '@supabase/supabase-js'
 import { client, failServer } from './client'
 import { writeLocal } from './offline/db'
@@ -140,6 +142,8 @@ export async function verifyRecoveryToken(tokenHash: string): Promise<void> {
 
 export async function signOut(): Promise<void> {
   await forgetPushToken().catch(() => undefined) // while the session still exists
+  await forgetSellData()
+  forgetMemberships()
   await client().auth.signOut()
 }
 
@@ -152,6 +156,9 @@ export async function deleteMyAccount(): Promise<void> {
   if (error) failServer('deleteMyAccount', error)
   // The rows are gone on the server: what is left is only on this device.
   await writeLocal('outbox', [])
+  await writeLocal('sales-outbox', [])
+  await forgetSellData()
+  forgetMemberships()
   for (const key of ['dawai-mode', 'dawai.reserve.name', 'dawai.reserve.phone', 'dawai-push-token', 'dawai-push-user'])
     window.localStorage.removeItem(key)
   await client().auth.signOut({ scope: 'local' })

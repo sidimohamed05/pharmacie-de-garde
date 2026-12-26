@@ -15,6 +15,17 @@ export {
   subscribeOutbox,
   type PendingReservation,
 } from './outbox'
+export {
+  discardSale,
+  flushSales,
+  getPendingSales,
+  getSellData,
+  retrySale,
+  sellOrQueue,
+  subscribeSales,
+  type PendingSale,
+  type SellData,
+} from './sales'
 export { isOffline, isUsingSavedData, subscribeUsingSavedData } from './network'
 
 /** When the local copy was last updated (ms), per part; null = never saved on this phone. */

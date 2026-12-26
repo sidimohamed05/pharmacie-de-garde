@@ -1,4 +1,5 @@
 import { client, fail, failServer, subscribeTable } from './client'
+import { isNetworkFailure, isOffline } from './offline/network'
 import { DataError, type Unsubscribe } from './types'
 import { getMyViewerLinks } from './viewer'
 
@@ -46,6 +47,41 @@ const PHARMACY_COLUMNS = 'id, name, quartier, address, phone, whatsapp, lat, lng
  * pharmacies are its active links, given the role « viewer ».
  */
 export async function getMyMemberships(userId: string): Promise<Membership[]> {
+  // Without a connection: the pharmacies last seen on this device (the selling screen works offline, 050).
+  const saved = (): Membership[] | null => {
+    try {
+      const value = JSON.parse(localStorage.getItem(MEMBERSHIPS_KEY) ?? 'null') as { userId: string; rows: Membership[] } | null
+      return value?.userId === userId ? value.rows : null
+    } catch {
+      return null
+    }
+  }
+  if (isOffline()) {
+    const rows = saved()
+    if (rows) return rows
+  }
+  try {
+    const rows = await fetchMemberships(userId)
+    try {
+      localStorage.setItem(MEMBERSHIPS_KEY, JSON.stringify({ userId, rows }))
+    } catch {
+      // Storage unavailable: online only.
+    }
+    return rows
+  } catch (error) {
+    const rows = isNetworkFailure(error) ? saved() : null
+    if (rows) return rows
+    throw error
+  }
+}
+
+const MEMBERSHIPS_KEY = 'dawai-memberships'
+
+export function forgetMemberships(): void {
+  localStorage.removeItem(MEMBERSHIPS_KEY)
+}
+
+async function fetchMemberships(userId: string): Promise<Membership[]> {
   const [team, links] = await Promise.all([
     client()
       .from('pharmacy_members')

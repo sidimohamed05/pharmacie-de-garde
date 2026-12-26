@@ -1,0 +1,216 @@
+import { client, failServer } from './client'
+
+/*
+ * Sales of several medicines at once, payment methods, price rights, log, totals and cash closing (050).
+ * Server refusals become DataError('rejected') with the server key as message; `details` carries the medicine id
+ * for a refusal about one line of the cart.
+ */
+
+export type SalePaymentMethod = {
+  code: string
+  name_ar: string
+  name_fr: string
+  name_en: string
+  /** The pharmacy accepts it (cash always). */
+  enabled: boolean
+  merchant_code: string | null
+}
+
+export type SaleSettings = {
+  /** What the signed-in member may do (owner / co-owner: everything). */
+  can_edit_price: boolean
+  max_discount: number
+  /** The rule set for workers. */
+  worker_can_edit_price: boolean
+  worker_max_discount: number
+  methods: SalePaymentMethod[]
+}
+
+export async function getSaleSettings(pharmacyId: string): Promise<SaleSettings> {
+  const { data, error } = await client().rpc('get_sale_settings', { p_pharmacy_id: pharmacyId })
+  if (error) failServer('getSaleSettings', error)
+  return data as SaleSettings
+}
+
+/** Owner / co-owner. Errors: not_owner, invalid_discount, invalid_payment, subscription_inactive. */
+export async function setSaleSettings(
+  pharmacyId: string,
+  input: { workerCanEdit: boolean; workerMax: number; methods: { code: string; enabled: boolean; merchant_code: string }[] },
+): Promise<void> {
+  const { error } = await client().rpc('set_sale_settings', {
+    p_pharmacy_id: pharmacyId,
+    p_worker_can_edit: input.workerCanEdit,
+    p_worker_max: input.workerMax,
+    p_methods: input.methods,
+  })
+  if (error) failServer('setSaleSettings', error)
+}
+
+/** A medicine of the stock as the selling screen needs it. quantity: boxes that can be sold (expired ones out). */
+export type SellItem = {
+  medicine_id: string
+  name: string
+  dci: string | null
+  form: string | null
+  sale_price: number | null
+  quantity: number
+  expired: number
+  barcodes: string[]
+}
+
+export async function getSellCatalog(pharmacyId: string): Promise<SellItem[]> {
+  const rows: SellItem[] = []
+  for (;;) {
+    const { data, error } = await client()
+      .rpc('sell_catalog', { p_pharmacy_id: pharmacyId })
+      .order('name')
+      .order('medicine_id')
+      .range(rows.length, rows.length + 999)
+    if (error) failServer('getSellCatalog', error)
+    const page = (data as SellItem[] | null) ?? []
+    rows.push(...page)
+    if (page.length < 1000) return rows
+  }
+}
+
+export type CartPayment = { method: string; amount: number; reference?: string }
+export type CartSale = {
+  /** Chosen by the phone: the same key sent twice records one sale. */
+  key: string
+  pharmacyId: string
+  /** unit_price only when it differs from the registered price, or when there is none. */
+  items: { medicine_id: string; quantity: number; unit_price?: number }[]
+  /** MRU off the whole ticket. */
+  discount: number
+  payments: CartPayment[]
+  cashReceived: number | null
+}
+export type CartResult = { ticket_id: string; total: number; change: number; stock: { medicine_id: string; quantity: number }[] }
+
+/**
+ * Any writing member. soldAt: a sale made earlier without a connection (7 days at most).
+ * Errors: insufficient_stock, not_in_stock_list, price_required, price_not_allowed, discount_too_high,
+ * method_not_enabled, payment_mismatch, invalid_cart, invalid_quantity, invalid_price, invalid_cash.
+ */
+export async function sellCart(sale: CartSale, soldAt?: string): Promise<CartResult> {
+  const { data, error } = await client().rpc('sell_cart', {
+    p_pharmacy_id: sale.pharmacyId,
+    p_key: sale.key,
+    p_items: sale.items,
+    p_discount: sale.discount,
+    p_payments: sale.payments,
+    p_cash_received: sale.cashReceived,
+    p_sold_at: soldAt ?? null,
+  })
+  if (error) failServer('sellCart', error)
+  return data as CartResult
+}
+
+// ---------------------------------------------------------------------------- log and totals
+
+export type TicketLine = {
+  sale_id: string
+  medicine_id: string
+  name: string
+  form: string | null
+  quantity: number
+  /** Registered price of one box at that moment (null: sale made before 050). */
+  list_price: number | null
+  /** Price of one box agreed for the line, before the ticket's discount. */
+  unit_price: number | null
+  /** What was paid for the line. */
+  amount: number | null
+  discount: number
+  price_by: string | null
+  expires_on: string | null
+  unit_cost: number | null
+  cost: number | null
+  profit: number | null
+}
+export type Ticket = {
+  id: string
+  sold_at: string
+  seller_id: string | null
+  seller: string | null
+  source: 'sale' | 'reservation'
+  total: number
+  discount: number
+  cash_received: number | null
+  lines: TicketLine[]
+  payments: { method: string; amount: number; reference: string | null }[]
+}
+export type TicketPage = { total_count: number; tickets: Ticket[] }
+export type TicketFilter = { from: string; to: string; seller?: string | null; query?: string | null }
+
+export const TICKETS_PAGE = 50
+
+/** Newest first. A worker receives only his own, without purchase price or profit. */
+export async function getSaleTickets(pharmacyId: string, f: TicketFilter, offset = 0, limit = TICKETS_PAGE): Promise<TicketPage> {
+  const { data, error } = await client().rpc('sale_tickets', {
+    p_pharmacy_id: pharmacyId,
+    p_from: f.from,
+    p_to: f.to,
+    p_seller: f.seller ?? null,
+    p_query: f.query?.trim() || null,
+    p_limit: limit,
+    p_offset: offset,
+  })
+  if (error) failServer('getSaleTickets', error)
+  return data as TicketPage
+}
+
+/** Every ticket of the filter (Excel export). */
+export async function getAllSaleTickets(pharmacyId: string, f: TicketFilter): Promise<Ticket[]> {
+  const rows: Ticket[] = []
+  for (;;) {
+    const page = await getSaleTickets(pharmacyId, f, rows.length, 500)
+    rows.push(...page.tickets)
+    if (page.tickets.length < 500 || rows.length >= page.total_count) return rows
+  }
+}
+
+export type PaymentSummary = {
+  by: 'day' | 'month'
+  operations: number
+  total: number
+  discounts: number
+  /** Money of sales made before 050: no payment method was recorded. */
+  unrecorded: number
+  methods: { method: string; amount: number; payments: number }[]
+  periods: { period: string; operations: number; total: number; discounts: number; methods: Record<string, number> }[]
+}
+
+export async function getPaymentSummary(pharmacyId: string, from: string, to: string, by: 'day' | 'month'): Promise<PaymentSummary> {
+  const { data, error } = await client().rpc('payment_summary', { p_pharmacy_id: pharmacyId, p_from: from, p_to: to, p_by: by })
+  if (error) failServer('getPaymentSummary', error)
+  return data as PaymentSummary
+}
+
+export type CashClose = {
+  id: string
+  closed_at: string
+  by: string | null
+  own_only: boolean
+  note: string | null
+  lines: { method: string; expected: number; counted: number; difference: number }[]
+}
+/** own_only: a worker, who counts and closes his own sales. */
+export type CashDay = { own_only: boolean; expected: { method: string; amount: number }[]; closes: CashClose[] }
+
+export async function getCashDay(pharmacyId: string, day: string): Promise<CashDay> {
+  const { data, error } = await client().rpc('cash_day', { p_pharmacy_id: pharmacyId, p_day: day })
+  if (error) failServer('getCashDay', error)
+  return data as CashDay
+}
+
+/** Errors: invalid_closing, invalid_period, viewer_read_only. */
+export async function closeCash(
+  pharmacyId: string,
+  day: string,
+  counted: { method: string; counted: number }[],
+  note: string,
+  key: string,
+): Promise<void> {
+  const { error } = await client().rpc('close_cash', { p_pharmacy_id: pharmacyId, p_day: day, p_counted: counted, p_note: note || null, p_key: key })
+  if (error) failServer('closeCash', error)
+}
