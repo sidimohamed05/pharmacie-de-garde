@@ -94,6 +94,7 @@ export const router = createBrowserRouter([
               { path: '/pro/stock/bgte', loader: () => redirect('/pro/stock/import') },
               { path: '/pro/expiry', lazy: lazyDefault(() => import('./pages/pro/ExpiryPage')) },
               { path: '/pro/transactions', lazy: lazyDefault(() => import('./pages/pro/TransactionsPage')) },
+              { path: '/pro/cash', lazy: lazyDefault(() => import('./pages/pro/CashPage')) },
               { path: '/pro/stats', lazy: lazyDefault(() => import('./pages/pro/StatsPage')) },
               { path: '/pro/team', lazy: lazyNamed(() => import('./pages/pro/ProSections'), 'TeamPage') },
               { path: '/pro/attendance', lazy: lazyNamed(() => import('./pages/pro/ProSections'), 'AttendancePage') },

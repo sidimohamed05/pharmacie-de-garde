@@ -908,6 +908,7 @@ const fr: Messages = {
     invitesWaiting: '{n} invitations en attente de votre réponse',
     summaryTitle: 'Résumé de mes pharmacies',
     nav: {
+      till: 'Caisse',
       home: 'Résumé de mes pharmacies',
       homeShort: 'Résumé',
       links: 'Mes pharmacies liées',

@@ -14,7 +14,7 @@ export function useActiveSubscription(): MySubscription | null {
 }
 
 /** Paid sections: locked on the screen when the server says the subscription gives no access (038). */
-const LOCKED_PREFIXES = ['/pro/stock', '/pro/sell', '/pro/stats', '/pro/team', '/pro/attendance', '/pro/requests', '/pro/clock', '/pro/expiry']
+const LOCKED_PREFIXES = ['/pro/stock', '/pro/sell', '/pro/cash', '/pro/stats', '/pro/team', '/pro/attendance', '/pro/requests', '/pro/clock', '/pro/expiry']
 
 function Banner({ sub, owner }: { sub: MySubscription; owner: boolean }) {
   const { t } = useI18n()

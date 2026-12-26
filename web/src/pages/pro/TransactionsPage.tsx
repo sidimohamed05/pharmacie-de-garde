@@ -1,33 +1,34 @@
-import { Download, LoaderCircle, Receipt, Search } from 'lucide-react'
+import { Download, LoaderCircle, Receipt, Search, Wallet } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { Navigate } from 'react-router'
+import { Link, Navigate } from 'react-router'
 import { Alert, Button } from '../../components/Form'
-import { Num, Price, TimeOfDay } from '../../components/Numbers'
+import { DateText, Num, Price, TimeOfDay } from '../../components/Numbers'
 import { Template } from '../../components/Template'
 import {
-  getAllTransactions,
-  getSaleExpiries,
+  getAllSaleTickets,
+  getSaleSettings,
+  getSaleTickets,
   getSellers,
-  getTransactions,
-  TRANSACTIONS_PAGE,
+  TICKETS_PAGE,
+  type SalePaymentMethod,
   type Seller,
-  type Transaction,
-  type TransactionFilter,
+  type Ticket,
+  type TicketFilter,
 } from '../../data'
 import { useI18n } from '../../i18n/context'
 import { buildWorkbook } from '../../lib/xlsx'
+import { methodName } from '../../pro/cart/methodName'
 import { proErrorMessage } from '../../pro/errors'
 import { ExpiryDate } from '../../pro/ExpiryDate'
 import { downloadBlob } from '../../pro/import/template'
 import { useMembership } from '../../pro/membership'
 import { PeriodPicker, usePeriod } from '../../pro/period'
 import { ProPage } from '../../pro/ProPage'
-import { DateText } from '../../components/Numbers'
 
 const field =
   'h-11 w-full rounded-control border border-edge bg-white px-3 text-navy focus-visible:border-navy focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-navy'
 
-/** /pro/transactions — read-only log of sales and collected reservations (040). A worker sees only his own sales (041), never purchase price or profit. */
+/** /pro/transactions — read-only log, one card per sale with its medicines, payments and discounts (050). A worker sees only his own (041). */
 export default function TransactionsPage() {
   const { t } = useI18n()
   const { membership, loading } = useMembership()
@@ -40,6 +41,25 @@ export default function TransactionsPage() {
   )
 }
 
+/** Method code → its name (the list comes from the database). */
+function useMethodNames(pharmacyId: string): (code: string) => string {
+  const { lang } = useI18n()
+  const [methods, setMethods] = useState<SalePaymentMethod[]>([])
+  useEffect(() => {
+    let active = true
+    getSaleSettings(pharmacyId)
+      .then((s) => active && setMethods(s.methods))
+      .catch(() => undefined)
+    return () => {
+      active = false
+    }
+  }, [pharmacyId])
+  return (code) => {
+    const m = methods.find((x) => x.code === code)
+    return m ? methodName(m, lang) : code
+  }
+}
+
 function Log({ pharmacyId, canSeeProfit }: { pharmacyId: string; canSeeProfit: boolean }) {
   const { t, dir } = useI18n()
   const tt = t.transactions
@@ -48,22 +68,11 @@ function Log({ pharmacyId, canSeeProfit }: { pharmacyId: string; canSeeProfit: b
   const [text, setText] = useState('')
   const [query, setQuery] = useState('')
   const [sellers, setSellers] = useState<Seller[]>([])
-  const [rows, setRows] = useState<Transaction[] | null>(null)
+  const [rows, setRows] = useState<Ticket[] | null>(null)
+  const [total, setTotal] = useState(0)
   const [error, setError] = useState<string | null>(null)
   const [more, setMore] = useState(false)
-  const [expiries, setExpiries] = useState<Map<string, string>>(new Map())
-
-  // The date of the box sold, when it had one. Only a detail: a failure leaves the log as it is.
-  useEffect(() => {
-    let active = true
-    if (!rows?.length) return
-    getSaleExpiries(pharmacyId, rows.map((r) => r.sale_id))
-      .then((d) => active && setExpiries(d))
-      .catch(() => undefined)
-    return () => {
-      active = false
-    }
-  }, [pharmacyId, rows])
+  const name = useMethodNames(pharmacyId)
 
   // The search waits for a pause in typing.
   useEffect(() => {
@@ -71,7 +80,7 @@ function Log({ pharmacyId, canSeeProfit }: { pharmacyId: string; canSeeProfit: b
     return () => clearTimeout(id)
   }, [text])
 
-  const filter: TransactionFilter = { from: period.from, to: period.to, seller: seller || null, query }
+  const filter: TicketFilter = { from: period.from, to: period.to, seller: seller || null, query }
 
   useEffect(() => {
     let active = true
@@ -88,8 +97,12 @@ function Log({ pharmacyId, canSeeProfit }: { pharmacyId: string; canSeeProfit: b
     let active = true
     setRows(null)
     setError(null)
-    getTransactions(pharmacyId, { from: period.from, to: period.to, seller: seller || null, query })
-      .then((d) => active && setRows(d))
+    getSaleTickets(pharmacyId, { from: period.from, to: period.to, seller: seller || null, query })
+      .then((d) => {
+        if (!active) return
+        setRows(d.tickets)
+        setTotal(d.total_count)
+      })
       .catch((e) => active && setError(proErrorMessage(e, t)))
     return () => {
       active = false
@@ -100,8 +113,9 @@ function Log({ pharmacyId, canSeeProfit }: { pharmacyId: string; canSeeProfit: b
     if (!rows) return
     setMore(true)
     try {
-      const next = await getTransactions(pharmacyId, filter, rows.length)
-      setRows([...rows, ...next])
+      const next = await getSaleTickets(pharmacyId, filter, rows.length)
+      setRows([...rows, ...next.tickets])
+      setTotal(next.total_count)
     } catch (e) {
       setError(proErrorMessage(e, t))
     } finally {
@@ -109,10 +123,12 @@ function Log({ pharmacyId, canSeeProfit }: { pharmacyId: string; canSeeProfit: b
     }
   }
 
-  const total = rows?.[0]?.total_count ?? 0
-
   return (
     <>
+      <Link to="/pro/cash" className="inline-flex h-11 items-center gap-2 self-start rounded-control border border-edge bg-white px-4 font-semibold hover:bg-mist">
+        <Wallet size={18} aria-hidden="true" />
+        {t.till.title}
+      </Link>
       <PeriodPicker period={period} onChange={setPeriod} />
       {!canSeeProfit && <p className="rounded-card bg-white p-4 text-sm text-slate">{tt.ownOnly}</p>}
       <div className={`grid gap-3 rounded-card bg-white p-4 ${canSeeProfit ? 'sm:grid-cols-2' : ''}`}>
@@ -156,83 +172,180 @@ function Log({ pharmacyId, canSeeProfit }: { pharmacyId: string; canSeeProfit: b
           </p>
           <ul className="flex flex-col gap-2">
             {rows.map((r) => (
-              <li key={r.sale_id} className="flex flex-col gap-2 rounded-card bg-white p-4">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <p className="font-bold">
-                    <bdi>{r.name}</bdi>
-                    {r.form && <span className="font-normal text-slate"> · <bdi>{r.form}</bdi></span>}
-                  </p>
-                  <span className="rounded-full bg-mist px-2.5 py-0.5 text-xs font-semibold">{r.source === 'sale' ? tt.sale : tt.res}</span>
-                </div>
-                <p className="text-xs text-slate">
-                  <DateText day={new Date(r.sold_at).toISOString().slice(0, 10)} /> · <TimeOfDay iso={r.sold_at} />
-                  {' · '}
-                  <bdi>{r.seller ?? tt.deletedAccount}</bdi>
-                </p>
-                <dl className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-3 lg:grid-cols-6">
-                  <Cell label={tt.qty}>
-                    <Num value={r.quantity} />
-                  </Cell>
-                  <Cell label={tt.unit}>{r.unit_price === null ? <span className="text-slate">{tt.noprice}</span> : <Price value={r.unit_price} />}</Cell>
-                  <Cell label={tt.amount}>{r.amount === null ? '—' : <Price value={r.amount} />}</Cell>
-                  {expiries.has(r.sale_id) && (
-                    <Cell label={tt.expiry}>
-                      <ExpiryDate day={expiries.get(r.sale_id)!} />
-                    </Cell>
-                  )}
-                  {canSeeProfit && (
-                    <>
-                      <Cell label={tt.buy}>{r.unit_cost === null ? '—' : <Price value={r.unit_cost} />}</Cell>
-                      <Cell label={tt.cost}>{r.cost === null ? '—' : <Price value={r.cost} />}</Cell>
-                      <Cell label={tt.profit}>{r.profit === null ? '—' : <Price value={r.profit} />}</Cell>
-                    </>
-                  )}
-                </dl>
-              </li>
+              <TicketCard key={r.id} ticket={r} canSeeProfit={canSeeProfit} methodName={name} />
             ))}
           </ul>
           {rows.length < total && (
             <Button type="button" variant="secondary" loading={more} loadingLabel={t.common.loading} className="self-center" onClick={() => void loadMore()}>
-              {tt.more} (<Num value={Math.min(TRANSACTIONS_PAGE, total - rows.length)} />)
+              {tt.more} (<Num value={Math.min(TICKETS_PAGE, total - rows.length)} />)
             </Button>
           )}
         </>
       )}
-      <ExportButton pharmacyId={pharmacyId} filter={filter} canSeeProfit={canSeeProfit} rtl={dir === 'rtl'} />
+      <ExportButton pharmacyId={pharmacyId} filter={filter} canSeeProfit={canSeeProfit} rtl={dir === 'rtl'} methodName={name} />
     </>
   )
 }
 
-function Cell({ label, children }: { label: string; children: React.ReactNode }) {
+function TicketCard({ ticket, canSeeProfit, methodName }: { ticket: Ticket; canSeeProfit: boolean; methodName: (code: string) => string }) {
+  const { t } = useI18n()
+  const tt = t.transactions
+  const tk = t.tickets
   return (
-    <div className="flex min-w-0 flex-col gap-0.5">
-      <dt className="text-xs text-slate">{label}</dt>
-      <dd className="font-semibold break-words">{children}</dd>
-    </div>
+    <li className="flex flex-col gap-3 rounded-card bg-white p-4">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div>
+          <p className="text-2xl font-extrabold">
+            <Price value={ticket.total} />
+          </p>
+          <p className="text-xs text-slate">
+            <DateText day={new Date(ticket.sold_at).toISOString().slice(0, 10)} /> · <TimeOfDay iso={ticket.sold_at} />
+            {' · '}
+            <bdi>{ticket.seller ?? tt.deletedAccount}</bdi>
+          </p>
+        </div>
+        <div className="flex flex-col items-end gap-1">
+          <span className="rounded-full bg-mist px-2.5 py-0.5 text-xs font-semibold">{ticket.source === 'sale' ? tt.sale : tt.res}</span>
+          {ticket.discount > 0 && (
+            <span className="text-sm font-semibold text-warn-ink">
+              {tk.discount}: <Price value={ticket.discount} />
+            </span>
+          )}
+        </div>
+      </div>
+
+      <ul className="flex flex-col divide-y divide-edge border-y border-edge">
+        {ticket.lines.map((l) => (
+          <li key={l.sale_id} className="flex flex-col gap-1 py-2">
+            <div className="flex items-start justify-between gap-2">
+              <p className="min-w-0 font-bold">
+                <Num value={l.quantity} /> × <bdi>{l.name}</bdi>
+                {l.form && (
+                  <span className="font-normal text-slate">
+                    {' · '}
+                    <bdi>{l.form}</bdi>
+                  </span>
+                )}
+              </p>
+              <p className="shrink-0 font-bold">{l.amount === null ? <span className="text-sm text-slate">{tt.noprice}</span> : <Price value={l.amount} />}</p>
+            </div>
+            <p className="flex flex-wrap gap-x-3 text-sm text-slate">
+              {l.unit_price !== null && (
+                <span>
+                  {tk.paid}: <Price value={l.unit_price} />
+                </span>
+              )}
+              {l.list_price !== null && l.list_price !== l.unit_price && (
+                <span>
+                  {tk.listPrice}:{' '}
+                  <s>
+                    <Price value={l.list_price} />
+                  </s>
+                </span>
+              )}
+              {l.discount !== 0 && (
+                <span className="text-warn-ink">
+                  {tk.discount}: <Price value={l.discount} />
+                </span>
+              )}
+              {l.price_by && (
+                <span>
+                  <Template text={tk.editedBy} values={{ name: <bdi>{l.price_by}</bdi> }} />
+                </span>
+              )}
+              {l.expires_on && (
+                <span>
+                  {tt.expiry}: <ExpiryDate day={l.expires_on} />
+                </span>
+              )}
+              {canSeeProfit && l.profit !== null && (
+                <span>
+                  {tt.profit}: <Price value={l.profit} />
+                </span>
+              )}
+            </p>
+          </li>
+        ))}
+      </ul>
+
+      {ticket.payments.length > 0 && (
+        <p className="flex flex-wrap items-center gap-2 text-sm">
+          <span className="text-slate">{tk.payments}:</span>
+          {ticket.payments.map((p) => (
+            <span key={p.method} className="rounded-full bg-teal-soft px-2.5 py-0.5 font-semibold">
+              {methodName(p.method)} <Price value={p.amount} />
+              {p.reference && (
+                <span className="font-normal text-slate">
+                  {' · '}
+                  <bdi dir="ltr">{p.reference}</bdi>
+                </span>
+              )}
+            </span>
+          ))}
+        </p>
+      )}
+    </li>
   )
 }
 
-function ExportButton({ pharmacyId, filter, canSeeProfit, rtl }: { pharmacyId: string; filter: TransactionFilter; canSeeProfit: boolean; rtl: boolean }) {
+function ExportButton({
+  pharmacyId,
+  filter,
+  canSeeProfit,
+  rtl,
+  methodName,
+}: {
+  pharmacyId: string
+  filter: TicketFilter
+  canSeeProfit: boolean
+  rtl: boolean
+  methodName: (code: string) => string
+}) {
   const { t } = useI18n()
   const tt = t.transactions
+  const tk = t.tickets
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const run = async () => {
     setBusy(true)
     setError(null)
     try {
-      const all = await getAllTransactions(pharmacyId, filter)
-      const dates = await getSaleExpiries(pharmacyId, all.map((r) => r.sale_id))
+      const all = await getAllSaleTickets(pharmacyId, filter)
+      // Nouakchott = UTC. The sale number links the two sheets.
+      const when = (iso: string) => {
+        const at = new Date(iso).toISOString()
+        return [at.slice(0, 10), at.slice(11, 16)]
+      }
       const blob = await buildWorkbook([
         {
           name: tt.sheet,
-          headers: [...tt.headers, ...(canSeeProfit ? tt.headersMoney : []), tt.expiry],
+          headers: [...tk.headers, ...(canSeeProfit ? tt.headersMoney : [])],
           rightToLeft: rtl,
-          rows: all.map((r) => {
-            const at = new Date(r.sold_at).toISOString() // Nouakchott = UTC
-            const base = [at.slice(0, 10), at.slice(11, 16), r.name, r.form, r.quantity, r.unit_price, r.amount, r.source === 'sale' ? tt.sale : tt.res, r.seller ?? tt.deletedAccount]
-            return [...base, ...(canSeeProfit ? [r.unit_cost, r.cost, r.profit] : []), dates.get(r.sale_id) ?? null]
-          }),
+          rows: all.flatMap((r) =>
+            r.lines.map((l) => [
+              ...when(r.sold_at),
+              r.id.slice(0, 8),
+              l.name,
+              l.form,
+              l.quantity,
+              l.list_price,
+              l.unit_price,
+              l.discount,
+              l.amount,
+              l.price_by,
+              r.source === 'sale' ? tt.sale : tt.res,
+              r.seller ?? tt.deletedAccount,
+              l.expires_on,
+              ...(canSeeProfit ? [l.unit_cost, l.cost, l.profit] : []),
+            ]),
+          ),
+        },
+        {
+          name: tk.paymentSheet,
+          headers: tk.paymentHeaders,
+          rightToLeft: rtl,
+          rows: all.flatMap((r) => r.payments.map((p) => [...when(r.sold_at), r.id.slice(0, 8), methodName(p.method), p.amount, p.reference])),
+          textColumns: [5],
         },
       ])
       downloadBlob(blob, `dawai-transactions-${filter.from}_${filter.to}.xlsx`)

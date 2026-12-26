@@ -14,7 +14,7 @@ import {
   ShieldAlert,
   ShieldCheck,
   Smartphone,
-  Users,
+  Users, Wallet,
   X,
   type LucideIcon,
 } from 'lucide-react'
@@ -40,7 +40,7 @@ import { MembershipContext, useMembershipState, type Membership } from './member
 import { useReservationRequests } from './requests'
 import { RequestsContext, useRequests } from './shell'
 
-type NavKey = 'home' | 'requests' | 'clock' | 'sell' | 'stock' | 'stats' | 'transactions' | 'team' | 'attendance' | 'settings'
+type NavKey = 'home' | 'requests' | 'clock' | 'sell' | 'stock' | 'stats' | 'transactions' | 'till' | 'team' | 'attendance' | 'settings'
 type NavDef = { key: NavKey; to: string; icon: LucideIcon; ownerOnly?: boolean; hideForViewer?: boolean }
 
 const NAV: NavDef[] = [
@@ -51,6 +51,7 @@ const NAV: NavDef[] = [
   { key: 'stock', to: '/pro/stock', icon: Package },
   { key: 'stats', to: '/pro/stats', icon: BarChart3, ownerOnly: true },
   { key: 'transactions', to: '/pro/transactions', icon: Receipt },
+  { key: 'till', to: '/pro/cash', icon: Wallet },
   { key: 'team', to: '/pro/team', icon: Users, ownerOnly: true },
   { key: 'attendance', to: '/pro/attendance', icon: ClipboardList, ownerOnly: true },
   { key: 'settings', to: '/pro/settings', icon: Settings },

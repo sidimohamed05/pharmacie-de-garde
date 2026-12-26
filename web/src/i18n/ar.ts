@@ -906,6 +906,7 @@ const ar = {
     invitesWaiting: '{n} دعوات تنتظر ردّك',
     summaryTitle: 'ملخص صيدلياتي',
     nav: {
+      till: 'الصندوق',
       home: 'ملخص صيدلياتي',
       homeShort: 'الملخص',
       links: 'صيدلياتي المرتبطة',

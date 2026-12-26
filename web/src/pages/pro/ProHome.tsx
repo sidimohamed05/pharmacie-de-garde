@@ -16,6 +16,7 @@ import {
   Store,
   TriangleAlert,
   type LucideIcon,
+  Wallet,
 } from 'lucide-react'
 import { HolderLine } from '../../citizen/HolderLine'
 import { Link, Navigate, useSearchParams } from 'react-router'
@@ -422,6 +423,12 @@ function Dashboard({ membership, name, subscription }: { membership: Membership;
               <Receipt size={22} aria-hidden="true" />
             </span>
             <span className="text-[15px] font-bold">{t.proNav.transactions}</span>
+          </Link>
+          <Link to="/pro/cash" className="flex items-center gap-3 rounded-[22px] bg-white p-4 hover:ring-2 hover:ring-teal focus-visible:outline-3 focus-visible:outline-teal">
+            <span className="flex size-11 shrink-0 items-center justify-center rounded-control bg-teal-soft text-teal-dark">
+              <Wallet size={22} aria-hidden="true" />
+            </span>
+            <span className="text-[15px] font-bold">{t.proNav.till}</span>
           </Link>
         </div>
 
