@@ -1,4 +1,4 @@
-import { CalendarClock, CircleX, FileUp, Minus, PackagePlus, Pencil, Plus, ScanBarcode, Search, Tag as TagIcon, Trash2, TriangleAlert } from 'lucide-react'
+import { CalendarClock, CalendarOff, CircleX, FileUp, Minus, PackagePlus, Pencil, Plus, ScanBarcode, Search, Tag as TagIcon, Trash2, TriangleAlert } from 'lucide-react'
 import { useDeferredValue, useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
 import { Alert, Button, Form, TextField } from '../components/Form'
@@ -17,6 +17,7 @@ import {
   adjustStock,
   findSimilarMedicines,
   getPharmacyCatalog,
+  getStockCosts,
   getStock,
   getStockExpirySummary,
   linkBarcode,
@@ -52,6 +53,7 @@ type Filter = StockFilter
 
 // Errors are logged by the data layer; the list stays as it was (empty on first load).
 const fetchStock = (pharmacyId: string): Promise<StockItem[]> => getStock(pharmacyId).catch(() => [])
+const fetchCosts = (pharmacyId: string) => getStockCosts(pharmacyId).catch(() => new Map<string, number>())
 const fetchCatalog = (pharmacyId: string): Promise<Medicine[]> => getPharmacyCatalog(pharmacyId).catch(() => [])
 const fetchSummary = (pharmacyId: string): Promise<Map<string, ExpirySummary>> => getStockExpirySummary(pharmacyId).catch(() => new Map())
 
@@ -111,11 +113,12 @@ function parseQuantity(text: string): number | null {
  * Under a stock row: what the dates say. Red + icon when boxes have expired (never sold, not shown to
  * citizens), amber + icon when some expire within 3 months, else only a quiet link. Opens the batches.
  */
-function ExpiryLine({ summary, onOpen, name }: { summary: ExpirySummary | undefined; onOpen: () => void; name: string }) {
+function ExpiryLine({ summary, quantity, onOpen, name }: { summary: ExpirySummary | undefined; quantity: number; onOpen: () => void; name: string }) {
   const { t } = useI18n()
   const tx = t.expiry
   const expired = summary?.expired ?? 0
   const soon = summary?.soon ?? 0
+  const undated = Math.max(0, quantity - (summary?.dated ?? 0))
   const tone = expired > 0 ? 'text-danger' : soon > 0 ? 'text-warn-ink' : 'text-slate'
   const Icon = expired > 0 ? CircleX : soon > 0 ? TriangleAlert : CalendarClock
   return (
@@ -138,6 +141,12 @@ function ExpiryLine({ summary, onOpen, name }: { summary: ExpirySummary | undefi
           <Template text={tx.nextDate} values={{ date: <ExpiryDate day={summary.next_expiry} /> }} />
         </span>
       )}
+      {undated > 0 && (
+        <span className="inline-flex items-center gap-1 rounded-full bg-mist px-2 py-0.5 text-slate">
+          <CalendarOff size={12} aria-hidden="true" />
+          {tx.undated}
+        </span>
+      )}
     </button>
   )
 }
@@ -154,7 +163,7 @@ function QuantityControl({
   busy: boolean
   onAdjust: (delta: number) => void
   onSet: (quantity: number) => void
-  /** New boxes need an expiry date: « + » opens the new-batch form instead of adding one blind. */
+  /** « + » opens the new-batch form, where the expiry date can be entered (optional). */
   onAddBatch: () => void
 }) {
   const { t } = useI18n()
@@ -740,6 +749,7 @@ export function StockPanel({
   const [barcodeItem, setBarcodeItem] = useState<StockItem | null>(null)
   const [priceItem, setPriceItem] = useState<StockItem | null>(null)
   const [summary, setSummary] = useState<Map<string, ExpirySummary>>(new Map())
+  const [costs, setCosts] = useState<Map<string, number>>(new Map())
   const [batchesItem, setBatchesItem] = useState<{ item: StockItem; adding: boolean; prefill?: { expiry: string | null; lot: string | null } } | null>(null)
   const [scanOpen, setScanOpen] = useState(false)
 
@@ -748,6 +758,7 @@ export function StockPanel({
     const apply = (list: StockItem[]) => {
       if (active) setItems(list)
       void fetchSummary(pharmacyId).then((map) => active && setSummary(map))
+      void fetchCosts(pharmacyId).then((map) => active && setCosts(map))
     }
     fetchStock(pharmacyId).then(apply)
     // Changes by another device (or a sale) appear live. A file import sends one event
@@ -777,6 +788,7 @@ export function StockPanel({
   const reload = async () => {
     setItems(await fetchStock(pharmacyId))
     setSummary(await fetchSummary(pharmacyId))
+    setCosts(await fetchCosts(pharmacyId))
   }
 
   const setQuantityLocally = (medicineId: string, quantity: number) =>
@@ -1005,9 +1017,14 @@ export function StockPanel({
                   <MedicineLabel m={item.medicine} />
                   <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
                     <PriceLabel item={item} onEdit={canEdit ? () => setPriceItem(item) : undefined} />
+                    {costs.has(item.medicine_id) && (
+                      <span className="text-xs text-slate">
+                        <Template text={t.expiry.boughtAt} values={{ price: <Price value={costs.get(item.medicine_id)!} /> }} />
+                      </span>
+                    )}
                     <StockBadge quantity={item.quantity} />
                   </span>
-                  <ExpiryLine summary={summary.get(item.medicine_id)} onOpen={() => setBatchesItem({ item, adding: false })} name={item.medicine.name} />
+                  <ExpiryLine summary={summary.get(item.medicine_id)} quantity={item.quantity} onOpen={() => setBatchesItem({ item, adding: false })} name={item.medicine.name} />
                 </div>
                 {canEdit ? (
                   <div className="flex items-center gap-2">
@@ -1104,6 +1121,7 @@ export function StockPanel({
         canEdit={canEdit}
         startAdding={batchesItem?.adding ?? false}
         prefill={batchesItem?.prefill}
+        cost={batchesItem ? costs.get(batchesItem.item.medicine_id) : undefined}
         onClose={() => setBatchesItem(null)}
         onChanged={(message) => {
           setNotice(message)

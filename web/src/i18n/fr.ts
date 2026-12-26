@@ -718,6 +718,13 @@ const fr: Messages = {
     ],
   },
   expiry: {
+    fieldOptional: 'Date de péremption (facultative)',
+    noDate: 'Sans date',
+    pastAccepted: 'Cette date est passée : les boîtes seront notées périmées et ne seront pas vendues.',
+    addDate: 'Ajouter la date',
+    saveDate: 'Enregistrer la date',
+    dateSaved: 'Date enregistrée : {name}.',
+    boughtAt: 'Achat : {price}',
     field: 'Date de péremption',
     fieldHint: 'Le mois et l’année écrits sur la boîte. Valable jusqu’au dernier jour du mois.',
     month: 'Mois',
@@ -1137,6 +1144,7 @@ const fr: Messages = {
     period: 'Période',
   },
   transactions: {
+    expiry: 'Péremption',
     title: 'Transactions',
     lead: 'Chaque vente et réservation retirée, en lecture seule.',
     ownOnly: 'Seules vos propres ventes sont affichées.',

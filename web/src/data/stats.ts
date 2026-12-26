@@ -192,6 +192,17 @@ export async function getTransactions(pharmacyId: string, f: TransactionFilter, 
   return (data as Transaction[] | null) ?? []
 }
 
+/** Expiry date of the box sold, by sale id (049). Sales of undated boxes are absent. */
+export async function getSaleExpiries(pharmacyId: string, saleIds: string[]): Promise<Map<string, string>> {
+  const out = new Map<string, string>()
+  for (let i = 0; i < saleIds.length; i += 500) {
+    const { data, error } = await client().rpc('sale_expiries', { p_pharmacy_id: pharmacyId, p_sale_ids: saleIds.slice(i, i + 500) })
+    if (error) failServer('getSaleExpiries', error)
+    for (const r of (data as { sale_id: string; expires_on: string }[] | null) ?? []) out.set(r.sale_id, r.expires_on)
+  }
+  return out
+}
+
 /** Every line of the filter (Excel export), 500 at a time. */
 export async function getAllTransactions(pharmacyId: string, f: TransactionFilter): Promise<Transaction[]> {
   const rows: Transaction[] = []

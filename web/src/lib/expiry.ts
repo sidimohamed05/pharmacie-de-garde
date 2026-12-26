@@ -44,9 +44,9 @@ export function expiryState(day: string, today: string = nouakchottToday()): Exp
   return day <= soonLimit(today) ? 'soon' : 'ok'
 }
 
-/** Why a value cannot be used: nothing chosen yet, or a month already over. */
-export function expiryProblem(value: string, today: string = nouakchottToday()): 'required' | 'past' | null {
-  if (!value) return 'required'
+/** Why a value cannot be used for NEW boxes: a month already over. No date ('') is allowed (049). */
+export function expiryProblem(value: string, today: string = nouakchottToday()): 'past' | null {
+  if (!value) return null
   return value < today ? 'past' : null
 }
 

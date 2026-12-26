@@ -6,6 +6,7 @@ import { Num, Price, TimeOfDay } from '../../components/Numbers'
 import { Template } from '../../components/Template'
 import {
   getAllTransactions,
+  getSaleExpiries,
   getSellers,
   getTransactions,
   TRANSACTIONS_PAGE,
@@ -16,6 +17,7 @@ import {
 import { useI18n } from '../../i18n/context'
 import { buildWorkbook } from '../../lib/xlsx'
 import { proErrorMessage } from '../../pro/errors'
+import { ExpiryDate } from '../../pro/ExpiryDate'
 import { downloadBlob } from '../../pro/import/template'
 import { useMembership } from '../../pro/membership'
 import { PeriodPicker, usePeriod } from '../../pro/period'
@@ -49,6 +51,19 @@ function Log({ pharmacyId, canSeeProfit }: { pharmacyId: string; canSeeProfit: b
   const [rows, setRows] = useState<Transaction[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [more, setMore] = useState(false)
+  const [expiries, setExpiries] = useState<Map<string, string>>(new Map())
+
+  // The date of the box sold, when it had one. Only a detail: a failure leaves the log as it is.
+  useEffect(() => {
+    let active = true
+    if (!rows?.length) return
+    getSaleExpiries(pharmacyId, rows.map((r) => r.sale_id))
+      .then((d) => active && setExpiries(d))
+      .catch(() => undefined)
+    return () => {
+      active = false
+    }
+  }, [pharmacyId, rows])
 
   // The search waits for a pause in typing.
   useEffect(() => {
@@ -163,6 +178,11 @@ function Log({ pharmacyId, canSeeProfit }: { pharmacyId: string; canSeeProfit: b
                   </Cell>
                   <Cell label={tt.unit}>{r.unit_price === null ? <span className="text-slate">{tt.noprice}</span> : <Price value={r.unit_price} />}</Cell>
                   <Cell label={tt.amount}>{r.amount === null ? '—' : <Price value={r.amount} />}</Cell>
+                  {expiries.has(r.sale_id) && (
+                    <Cell label={tt.expiry}>
+                      <ExpiryDate day={expiries.get(r.sale_id)!} />
+                    </Cell>
+                  )}
                   {canSeeProfit && (
                     <>
                       <Cell label={tt.buy}>{r.unit_cost === null ? '—' : <Price value={r.unit_cost} />}</Cell>
@@ -205,15 +225,16 @@ function ExportButton({ pharmacyId, filter, canSeeProfit, rtl }: { pharmacyId: s
     setError(null)
     try {
       const all = await getAllTransactions(pharmacyId, filter)
+      const dates = await getSaleExpiries(pharmacyId, all.map((r) => r.sale_id))
       const blob = await buildWorkbook([
         {
           name: tt.sheet,
-          headers: canSeeProfit ? [...tt.headers, ...tt.headersMoney] : tt.headers,
+          headers: [...tt.headers, ...(canSeeProfit ? tt.headersMoney : []), tt.expiry],
           rightToLeft: rtl,
           rows: all.map((r) => {
             const at = new Date(r.sold_at).toISOString() // Nouakchott = UTC
             const base = [at.slice(0, 10), at.slice(11, 16), r.name, r.form, r.quantity, r.unit_price, r.amount, r.source === 'sale' ? tt.sale : tt.res, r.seller]
-            return canSeeProfit ? [...base, r.unit_cost, r.cost, r.profit] : base
+            return [...base, ...(canSeeProfit ? [r.unit_cost, r.cost, r.profit] : []), dates.get(r.sale_id) ?? null]
           }),
         },
       ])

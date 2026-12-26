@@ -11,10 +11,20 @@ const PRESET_MONTHS = [6, 12, 24, 36]
 
 /**
  * Expiry date of a batch: the month and the year printed on the box, with four quick choices.
- * `value` is the last day of that month (YYYY-MM-DD), or '' while nothing is chosen. Required for
- * any new boxes: the form that uses it keeps its button disabled while expiryProblem() is not null.
+ * `value` is the last day of that month (YYYY-MM-DD), or '' while nothing is chosen. Optional (049), unless
+ * `required` (dating boxes already in stock, where a past month is also accepted: `allowPast`).
  */
-export function ExpiryField({ value, onChange }: { value: string; onChange: (day: string) => void }) {
+export function ExpiryField({
+  value,
+  onChange,
+  required = false,
+  allowPast = false,
+}: {
+  value: string
+  onChange: (day: string) => void
+  required?: boolean
+  allowPast?: boolean
+}) {
   const { t, lang } = useI18n()
   const id = useId()
   const tx = t.expiry
@@ -42,7 +52,7 @@ export function ExpiryField({ value, onChange }: { value: string; onChange: (day
 
   return (
     <fieldset className="flex flex-col gap-2">
-      <legend className="mb-1 text-sm font-medium">{tx.field}</legend>
+      <legend className="mb-1 text-sm font-medium">{required ? tx.field : tx.fieldOptional}</legend>
       <div className="grid grid-cols-2 gap-3">
         <div className="relative">
           <select id={`${id}-month`} aria-label={tx.month} className={selectClass} value={month} onChange={(e) => change(e.target.value, year)}>
@@ -85,7 +95,16 @@ export function ExpiryField({ value, onChange }: { value: string; onChange: (day
           )
         })}
       </div>
-      {problem === 'past' ? <p className="text-sm text-danger">{tx.inPast}</p> : <p className="text-sm text-slate">{tx.fieldHint}</p>}
+      {value && !required && (
+        <button type="button" className="min-h-11 self-start text-sm font-medium text-navy underline" onClick={() => change('', '')}>
+          {tx.noDate}
+        </button>
+      )}
+      {problem === 'past' ? (
+        <p className="text-sm text-danger">{allowPast ? tx.pastAccepted : tx.inPast}</p>
+      ) : (
+        <p className="text-sm text-slate">{!value && (month || year) ? tx.required : tx.fieldHint}</p>
+      )}
     </fieldset>
   )
 }

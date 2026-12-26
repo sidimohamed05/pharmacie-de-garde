@@ -151,8 +151,10 @@ export async function addMedicine(
     p_barcode: input.barcode,
     p_quantity: input.quantity,
     p_sale_price: input.price,
-    // The first batch (034): date required by the app for any new boxes.
-    ...(input.expiresOn ? { p_expires_on: input.expiresOn, p_batch_no: input.batchNo || null, p_unit_cost: input.cost ?? null } : {}),
+    // The expiry date is optional (049); without one, only the purchase price is kept.
+    p_expires_on: input.expiresOn || null,
+    p_batch_no: input.batchNo || null,
+    p_unit_cost: input.cost ?? null,
   })
   if (error) failServer('addMedicine', error)
   return data as { id: string; name: string }
@@ -207,26 +209,49 @@ export async function getExpiringBatches(pharmacyId: string, months = 3): Promis
 
 /**
  * Any active member (036): receives a batch (adds it to the stock list if needed). `expiresOn`: YYYY-MM-DD,
- * required, not in the past. `cost` = purchase price of one box (optional); a worker may set `price` too (043); a viewer cannot (not_writer).
- * Errors: expiry_required, expiry_in_past, invalid_expiry, invalid_batch_no, invalid_quantity, invalid_price, invalid_cost.
+ * optional (049), not in the past. `cost` = purchase price of one box (optional); a worker may set `price` too (043); a viewer cannot (not_writer).
+ * Errors: expiry_in_past, invalid_expiry, invalid_batch_no, invalid_quantity, invalid_price, invalid_cost.
  * Returns the new total quantity.
  */
 export async function addStockBatch(
   pharmacyId: string,
   medicineId: string,
-  input: { quantity: number; expiresOn: string; batchNo?: string; price?: number; cost?: number },
+  input: { quantity: number; expiresOn?: string; batchNo?: string; price?: number; cost?: number },
 ): Promise<number> {
   const { data, error } = await client().rpc('add_stock_batch', {
     p_pharmacy_id: pharmacyId,
     p_medicine_id: medicineId,
     p_quantity: input.quantity,
-    p_expires_on: input.expiresOn,
+    p_expires_on: input.expiresOn || null,
     p_batch_no: input.batchNo || null,
     p_sale_price: input.price ?? null,
     p_unit_cost: input.cost ?? null,
   })
   if (error) failServer('addStockBatch', error)
   return (data as { quantity: number }).quantity
+}
+
+/**
+ * Any writing member (049): gives a date to boxes already in stock that have none (the date may be past: the box says
+ * what it says). Errors: invalid_expiry, invalid_quantity (more than the undated boxes), invalid_batch_no, not_writer.
+ */
+export async function dateStockBoxes(pharmacyId: string, medicineId: string, input: { quantity: number; expiresOn: string; batchNo?: string }): Promise<void> {
+  const { error } = await client().rpc('date_stock_boxes', {
+    p_pharmacy_id: pharmacyId,
+    p_medicine_id: medicineId,
+    p_quantity: input.quantity,
+    p_expires_on: input.expiresOn,
+    p_batch_no: input.batchNo || null,
+  })
+  if (error) failServer('dateStockBoxes', error)
+}
+
+/** Purchase price of one box per medicine (049). Empty for a worker. */
+export async function getStockCosts(pharmacyId: string): Promise<Map<string, number>> {
+  const rows = await allPages<{ medicine_id: string; unit_cost: number }>('getStockCosts', (from, to) =>
+    client().rpc('stock_costs', { p_pharmacy_id: pharmacyId }).range(from, to),
+  )
+  return new Map(rows.map((r) => [r.medicine_id, r.unit_cost]))
 }
 
 /** Owner: throws a batch away (an expired one, usually). The boxes leave the stock. Returns the new total quantity. */

@@ -718,6 +718,13 @@ const en: Messages = {
     ],
   },
   expiry: {
+    fieldOptional: 'Expiry date (optional)',
+    noDate: 'No date',
+    pastAccepted: 'This date is past: the boxes will be recorded as expired and will not be sold.',
+    addDate: 'Add the date',
+    saveDate: 'Save the date',
+    dateSaved: 'Date saved: {name}.',
+    boughtAt: 'Bought at {price}',
     field: 'Expiry date',
     fieldHint: 'The month and year printed on the box. Valid until the last day of the month.',
     month: 'Month',
@@ -1137,6 +1144,7 @@ const en: Messages = {
     period: 'Period',
   },
   transactions: {
+    expiry: 'Expiry date',
     title: 'Transactions',
     lead: 'Every sale and collected reservation, read only.',
     ownOnly: 'Only your own sales are shown.',
