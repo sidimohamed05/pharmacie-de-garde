@@ -474,69 +474,21 @@ export function BgteSync({ pharmacyId, pharmacyName, onBehalf = false }: { pharm
       <div className="flex flex-col gap-4">
         {error && <Alert kind="error">{error}</Alert>}
         <h2 className="text-lg font-bold">{tb.previewTitle}</h2>
-        <h3 className="font-bold">{tb.fileTitle}</h3>
         <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3">
           <Count label={tb.cItems} value={rows.length} tone="bg-teal-soft" />
           <Count label={tb.cInStock} value={count((r) => (r.stock ?? 0) > 0)} />
-          <Count label={tb.cPump} value={count((r) => r.pump !== null)} />
-          <Count label={tb.cPrice} value={count((r) => r.price !== null)} />
-          <Count label={tb.cDated} value={count((r) => r.hasDate)} />
-        </dl>
-        <h3 className="font-bold">{tb.cleanTitle}</h3>
-        <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-          <Count label={tb.cDamaged} value={parsed.damaged} />
-          <Count label={tb.cMerged} value={parsed.merged} />
-          <Count label={tb.cNegative} value={parsed.negative} />
-          <Count label={tb.cBroken} value={parsed.brokenCodes} />
+          <Count label={tb.cSwapped} value={parsed.swapped} />
+          <Count label={tb.cUnnamed} value={unnamed} />
+          <Count label={tb.cNoPrice} value={count((r) => r.price === null)} />
+          {zeroMissing && finish.missing > 0 && <Count label={tb.cZero} value={finish.missing} tone="bg-warn-soft" />}
           {parsed.badDates > 0 && <Count label={tb.cBadDates} value={parsed.badDates} tone="bg-warn-soft" />}
           {count((r) => r.stock === null) > 0 && <Count label={tb.cNoStock} value={count((r) => r.stock === null)} tone="bg-warn-soft" />}
         </dl>
-        {(parsed.swapped > 0 || unnamed > 0) && (
-          <ul className="list-disc ps-5 text-sm">
-            {parsed.swapped > 0 && (
-              <li>
-                <Template text={tb.swappedNote} values={{ n: <Num value={parsed.swapped} /> }} />
-              </li>
-            )}
-            {unnamed > 0 && (
-              <li>
-                <Template text={tb.unnamedNote} values={{ n: <Num value={unnamed} /> }} />
-              </li>
-            )}
-          </ul>
+        {totals.rule_priced > 0 && (
+          <p className="text-sm text-slate">
+            <Template text={tb.ruleFilled} values={{ n: <Num value={totals.rule_priced} /> }} />
+          </p>
         )}
-        <h3 className="font-bold">{tb.stockTitle}</h3>
-        <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-          <Count label={tb.cLinked} value={totals.linked} tone="bg-teal-soft" />
-          <Count label={tb.cPrivate} value={totals.private} />
-          <Count label={tb.cChanged} value={totals.created + totals.changed} tone="bg-warn-soft" />
-          <Count label={tb.cUnchanged} value={totals.unchanged} />
-          {zeroMissing && <Count label={tb.cZero} value={finish.missing} tone={finish.tooMany ? 'bg-warn-soft' : 'bg-mist'} />}
-        </dl>
-        <ul className="list-disc ps-5 text-sm text-slate">
-          <li>{tb.privateNote}</li>
-          {totals.skipped > 0 && (
-            <li>
-              <Template text={tb.skippedNote} values={{ n: <Num value={totals.skipped} /> }} />
-            </li>
-          )}
-          {totals.duplicate > 0 && (
-            <li>
-              <Template text={tb.duplicateNote} values={{ n: <Num value={totals.duplicate} /> }} />
-            </li>
-          )}
-          {totals.off_rule > 0 && (
-            <li>
-              <Template text={tb.ruleOff} values={{ n: <Num value={totals.off_rule} />, above: <Num value={totals.above_rule} /> }} />
-            </li>
-          )}
-          {totals.rule_priced > 0 && (
-            <li>
-              <Template text={tb.ruleFilled} values={{ n: <Num value={totals.rule_priced} /> }} />
-            </li>
-          )}
-          <li>{tb.noDate}</li>
-        </ul>
         <label className="flex items-start gap-2">
           <input type="checkbox" checked={zeroMissing} onChange={(e) => setZeroMissing(e.target.checked)} className="mt-1 size-5" />
           <span>
@@ -575,14 +527,11 @@ export function BgteSync({ pharmacyId, pharmacyName, onBehalf = false }: { pharm
           <Template
             text={tb.done}
             values={{
-              linked: <Num value={step.totals.linked} />,
-              private: <Num value={step.totals.private} />,
+              items: <Num value={step.totals.linked + step.totals.private} />,
               zeroed: <Num value={step.zeroed} />,
             }}
           />
         </Alert>
-        <p className="text-sm text-slate">{tb.privateNote}</p>
-        <p className="text-sm text-slate">{tb.noDate}</p>
         <div className="flex flex-wrap gap-2">
           {!onBehalf && (
             <Link to="/pro/stock" className="inline-flex h-11 items-center rounded-control bg-navy px-4 font-medium text-white hover:bg-navy/90">
@@ -665,8 +614,7 @@ export function BgteSync({ pharmacyId, pharmacyName, onBehalf = false }: { pharm
                 <Template
                   text={tb.logLine}
                   values={{
-                    linked: <Num value={l.linked} />,
-                    private: <Num value={l.private} />,
+                    items: <Num value={l.linked + l.private} />,
                     zeroed: <Num value={l.zeroed} />,
                   }}
                 />

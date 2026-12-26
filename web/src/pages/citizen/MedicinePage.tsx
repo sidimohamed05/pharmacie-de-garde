@@ -1,8 +1,7 @@
 import { useMemo, useState } from 'react'
-import { BadgeCheck, Bell, ChevronLeft, ChevronRight, Clock, LoaderCircle, Map as MapIcon, Moon, Navigation, PackageSearch, Phone as PhoneIcon, Pill, Search, Store } from 'lucide-react'
+import { Bell, ChevronLeft, ChevronRight, Clock, LoaderCircle, Map as MapIcon, Moon, Navigation, PackageSearch, Phone as PhoneIcon, Pill, Search } from 'lucide-react'
 import { Link, useParams } from 'react-router'
 import { HolderLine } from '../../citizen/HolderLine'
-import { NotInRegistryBadge } from '../../components/ui/NotInRegistryBadge'
 import { ComingSoon } from '../../citizen/home/ComingSoon'
 import { FEATURE_AI } from '../../lib/features'
 import { LocationNote } from '../../citizen/home/LocationNote'
@@ -215,7 +214,6 @@ export function MedicinePage() {
                     </p>
                   )}
                   {med.holder && <HolderLine holder={med.holder} className="mt-1 text-on-navy" />}
-                  {med.source === 'pharmacy' && <NotInRegistryBadge className="mt-2" />}
                 </>
               ) : medicine.state === 'error' ? (
                 <h1 className="font-display text-xl font-extrabold">{t.medicine.loadError}</h1>
@@ -252,21 +250,6 @@ export function MedicinePage() {
             {t.medicine.map}
           </Link>
         </Card>
-
-        {med && med.source === 'pharmacy' && (
-          <Card className="mx-4 mt-2.5 flex items-center gap-3">
-            <Store size={22} aria-hidden="true" className="shrink-0 text-warn-ink" />
-            <p className="min-w-0 text-sm">{t.medicine.pharmacyAdded}</p>
-          </Card>
-        )}
-
-        {/* The registry price is not shown to citizens (046): the price is the pharmacy's own, given with each pharmacy. */}
-        {med && med.source !== 'pharmacy' && med.registry_status === 'out' && (
-          <Card className="mx-4 mt-2.5 flex items-center gap-3">
-            <BadgeCheck size={22} aria-hidden="true" className="shrink-0 text-teal-dark" />
-            <p className="min-w-0 text-sm">{t.medicine.registryOut}</p>
-          </Card>
-        )}
 
         <div className="flex flex-col gap-2.5 px-4 pt-5">
           {availability.state === 'error' && (

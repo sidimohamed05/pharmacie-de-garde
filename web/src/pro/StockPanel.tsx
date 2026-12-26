@@ -3,7 +3,6 @@ import { useDeferredValue, useEffect, useMemo, useState, type FormEvent } from '
 import { Link } from 'react-router'
 import { Alert, Button, Form, TextField } from '../components/Form'
 import { BottomSheet } from '../components/ui/BottomSheet'
-import { NotInRegistryBadge } from '../components/ui/NotInRegistryBadge'
 import { BarcodeInput } from './BarcodeInput'
 import { scanNote } from './boxScan'
 import { StockScanButton, StockScanSheet } from './StockScan'
@@ -99,7 +98,6 @@ function MedicineLabel({ m }: { m: Medicine }) {
           {[m.dci, m.holder].filter(Boolean).join(' · ')}
         </bdi>
       )}
-      {m.source === 'pharmacy' && <NotInRegistryBadge className="mt-1" />}
     </span>
   )
 }
