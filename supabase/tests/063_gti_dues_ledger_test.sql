@@ -112,8 +112,9 @@ begin
     step := 'opening balances';
     perform public.set_supplier_opening(a, s1, 2000, today);
     j := public.supplier_statement(a, s1);
-    names := array_append(names, 'a balance typed today holds the lines already known: 2000 + 500'::text);
-    oks := array_append(oks, (j ->> 'balance')::numeric = 2500 and (j ->> 'has_opening')::boolean); details := array_append(details, j::text);
+    -- (064) by the date of the invoice: everything dated before the balance is inside it, Dawaï invoices too.
+    names := array_append(names, 'a balance typed today holds everything dated up to it: 2000 + the later 200'::text);
+    oks := array_append(oks, (j ->> 'balance')::numeric = 2200 and (j ->> 'has_opening')::boolean); details := array_append(details, j::text);
     -- A balance as of 60 days ago: the lines known today but newer than that date are added.
     perform public.set_supplier_opening(a, s1, 100, today - 60);
     j := public.supplier_statement(a, s1);

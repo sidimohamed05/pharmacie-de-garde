@@ -110,7 +110,7 @@ begin
           'get_purchase_settings', 'list_suppliers', 'list_purchases', 'get_purchase', 'purchase_alerts', 'purchase_stats', -- 056 / 057: reading
           'supplier_statement', -- 061: reading
           'list_customers', 'customer_statement', -- 062: reading
-          'gti_last', 'party_transactions', 'party_summary', 'supplier_price_memory', -- 063: reading
+          'gti_last', 'party_transactions', 'party_summary', 'supplier_price_memory', 'list_supplier_directory', -- 063: reading
           'get_pricing_rules', -- 046: the margin rule is public information for any signed-in account
           'enroll_face' -- an account that works in another pharmacy may enrol; tested below with a viewer-only account
         )
