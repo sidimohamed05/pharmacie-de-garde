@@ -11,6 +11,9 @@ import { methodName } from './methodName'
 
 type Part = { method: string; /** null = whatever is left. */ amount: string | null; reference: string }
 
+/** A recorded sale whose split is being corrected: it starts from what was recorded, and no cash is handed over. */
+export type PaymentEdit = { payments: { method: string; amount: number; reference: string | null }[]; submitLabel: string }
+
 /** The total shared between one method or several; the sale closes when nothing is left. Cash for everything by default. */
 export function PaymentStep({
   total,
@@ -19,17 +22,24 @@ export function PaymentStep({
   error,
   onBack,
   onConfirm,
+  edit,
 }: {
   total: number
   methods: SalePaymentMethod[]
   busy: boolean
   error: string | null
-  onBack: () => void
+  /** Omitted when something else closes the step (a sheet). */
+  onBack?: () => void
+  edit?: PaymentEdit
   onConfirm: (payments: CartPayment[], cashReceived: number | null) => void
 }) {
   const { t, dir, lang } = useI18n()
   const tc = t.cart
-  const [parts, setParts] = useState<Part[]>([{ method: 'cash', amount: null, reference: '' }])
+  const [parts, setParts] = useState<Part[]>(() =>
+    edit
+      ? edit.payments.map((p) => ({ method: p.method, amount: edit.payments.length === 1 ? null : String(p.amount), reference: p.reference ?? '' }))
+      : [{ method: 'cash', amount: null, reference: '' }],
+  )
   const [received, setReceived] = useState('')
 
   const typed = parts.reduce((n, p) => n + (p.amount === null ? 0 : cents(parseAmount(p.amount) ?? 0)), 0)
@@ -67,10 +77,12 @@ export function PaymentStep({
         )
       }}
     >
-      <Button type="button" variant="secondary" onClick={onBack} disabled={busy} className="self-start">
-        <Back size={18} aria-hidden="true" />
-        {tc.backToCart}
-      </Button>
+      {onBack && (
+        <Button type="button" variant="secondary" onClick={onBack} disabled={busy} className="self-start">
+          <Back size={18} aria-hidden="true" />
+          {tc.backToCart}
+        </Button>
+      )}
       <div className="rounded-card bg-navy p-4 text-white">
         <p className="text-sm text-on-navy-muted">{tc.total}</p>
         <p className="font-display text-[44px] leading-tight font-extrabold text-lime">
@@ -124,7 +136,7 @@ export function PaymentStep({
               </Button>
             )}
             {p.method === 'cash' ? (
-              <>
+              edit ? null : <>
                 <TextField
                   label={tc.received}
                   inputMode="decimal"
@@ -166,7 +178,7 @@ export function PaymentStep({
       )}
       {error && <Alert kind="error">{error}</Alert>}
       <Button type="submit" loading={busy} loadingLabel={tc.selling} disabled={!ready} className="h-14 w-full text-lg">
-        {tc.confirm}
+        {edit?.submitLabel ?? tc.confirm}
       </Button>
     </Form>
   )

@@ -1,23 +1,28 @@
-import { Download, LoaderCircle, Receipt, Search, Wallet } from 'lucide-react'
+import { ArrowRightLeft, Download, History, LoaderCircle, Receipt, Search, TriangleAlert, Wallet } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, Navigate } from 'react-router'
 import { Alert, Button } from '../../components/Form'
 import { DateText, Num, Price, TimeOfDay } from '../../components/Numbers'
 import { Template } from '../../components/Template'
+import { BottomSheet } from '../../components/ui/BottomSheet'
 import {
+  changeSalePayments,
   getAllSaleTickets,
   getSaleSettings,
   getSaleTickets,
   getSellers,
   TICKETS_PAGE,
+  type CartPayment,
   type SalePaymentMethod,
   type Seller,
   type Ticket,
   type TicketFilter,
 } from '../../data'
+import { useOnline } from '../../hooks/useOnline'
 import { useI18n } from '../../i18n/context'
 import { buildWorkbook } from '../../lib/xlsx'
 import { methodName } from '../../pro/cart/methodName'
+import { PaymentStep } from '../../pro/cart/PaymentStep'
 import { proErrorMessage } from '../../pro/errors'
 import { ExpiryDate } from '../../pro/ExpiryDate'
 import { downloadBlob } from '../../pro/import/template'
@@ -41,8 +46,8 @@ export default function TransactionsPage() {
   )
 }
 
-/** Method code → its name (the list comes from the database). */
-function useMethodNames(pharmacyId: string): (code: string) => string {
+/** The payment methods of the pharmacy, and code → name (the list comes from the database). */
+function useMethods(pharmacyId: string): { methods: SalePaymentMethod[]; name: (code: string) => string } {
   const { lang } = useI18n()
   const [methods, setMethods] = useState<SalePaymentMethod[]>([])
   useEffect(() => {
@@ -54,9 +59,12 @@ function useMethodNames(pharmacyId: string): (code: string) => string {
       active = false
     }
   }, [pharmacyId])
-  return (code) => {
-    const m = methods.find((x) => x.code === code)
-    return m ? methodName(m, lang) : code
+  return {
+    methods,
+    name: (code) => {
+      const m = methods.find((x) => x.code === code)
+      return m ? methodName(m, lang) : code
+    },
   }
 }
 
@@ -72,7 +80,8 @@ function Log({ pharmacyId, canSeeProfit }: { pharmacyId: string; canSeeProfit: b
   const [total, setTotal] = useState(0)
   const [error, setError] = useState<string | null>(null)
   const [more, setMore] = useState(false)
-  const name = useMethodNames(pharmacyId)
+  const { methods, name } = useMethods(pharmacyId)
+  const [editing, setEditing] = useState<Ticket | null>(null)
 
   // The search waits for a pause in typing.
   useEffect(() => {
@@ -120,6 +129,20 @@ function Log({ pharmacyId, canSeeProfit }: { pharmacyId: string; canSeeProfit: b
       setError(proErrorMessage(e, t))
     } finally {
       setMore(false)
+    }
+  }
+
+  // The corrected sale is read again where it is in the list: the list does not jump back to its start.
+  const changed = async (id: string) => {
+    setEditing(null)
+    const at = rows?.findIndex((r) => r.id === id) ?? -1
+    if (at < 0) return
+    try {
+      const page = await getSaleTickets(pharmacyId, filter, at, 1)
+      const next = page.tickets.find((r) => r.id === id)
+      if (next) setRows((list) => list?.map((r) => (r.id === id ? next : r)) ?? list)
+    } catch (e) {
+      setError(proErrorMessage(e, t))
     }
   }
 
@@ -172,7 +195,7 @@ function Log({ pharmacyId, canSeeProfit }: { pharmacyId: string; canSeeProfit: b
           </p>
           <ul className="flex flex-col gap-2">
             {rows.map((r) => (
-              <TicketCard key={r.id} ticket={r} canSeeProfit={canSeeProfit} methodName={name} />
+              <TicketCard key={r.id} ticket={r} canSeeProfit={canSeeProfit} methodName={name} onChangePayment={() => setEditing(r)} />
             ))}
           </ul>
           {rows.length < total && (
@@ -183,11 +206,87 @@ function Log({ pharmacyId, canSeeProfit }: { pharmacyId: string; canSeeProfit: b
         </>
       )}
       <ExportButton pharmacyId={pharmacyId} filter={filter} canSeeProfit={canSeeProfit} rtl={dir === 'rtl'} methodName={name} />
+      <BottomSheet open={editing !== null} onClose={() => setEditing(null)} title={t.tickets.changePayment}>
+        {editing && (
+          <ChangePayment key={editing.id} pharmacyId={pharmacyId} ticket={editing} methods={methods} onDone={() => void changed(editing.id)} />
+        )}
+      </BottomSheet>
     </>
   )
 }
 
-function TicketCard({ ticket, canSeeProfit, methodName }: { ticket: Ticket; canSeeProfit: boolean; methodName: (code: string) => string }) {
+/** The payment screen of the sale, on a recorded sale: same total, another split (052). Needs a connection. */
+function ChangePayment({
+  pharmacyId,
+  ticket,
+  methods,
+  onDone,
+}: {
+  pharmacyId: string
+  ticket: Ticket
+  methods: SalePaymentMethod[]
+  onDone: () => void
+}) {
+  const { t } = useI18n()
+  const tk = t.tickets
+  const online = useOnline()
+  const [closed, setClosed] = useState(ticket.day_closed ?? false)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  // Accepted by the pharmacy, or on the sale already.
+  const offered = methods.filter((m) => m.enabled || ticket.payments.some((p) => p.method === m.code))
+
+  const save = async (payments: CartPayment[]) => {
+    if (!navigator.onLine) return setError(tk.needsConnection)
+    setBusy(true)
+    setError(null)
+    try {
+      await changeSalePayments(pharmacyId, ticket.id, payments, closed)
+      onDone()
+    } catch (e) {
+      // Closed since the list was read: warn, and the next press confirms.
+      if ((e as Error).message === 'day_closed_confirm') setClosed(true)
+      else {
+        const message = proErrorMessage(e, t)
+        setError(message === t.pro.errors.network ? tk.needsConnection : message)
+      }
+      setBusy(false)
+    }
+  }
+
+  if (offered.length === 0) return <p className="text-slate">{online ? t.common.loading : tk.needsConnection}</p>
+  return (
+    <div className="flex flex-col gap-3">
+      {closed && (
+        <p role="alert" className="flex items-start gap-2 rounded-card bg-warn-soft p-3 font-semibold">
+          <TriangleAlert size={20} aria-hidden="true" className="mt-0.5 shrink-0 text-warn-ink" />
+          {tk.closedWarning}
+        </p>
+      )}
+      {!online && <Alert kind="error">{tk.needsConnection}</Alert>}
+      <PaymentStep
+        total={ticket.total}
+        methods={offered}
+        busy={busy}
+        error={error}
+        edit={{ payments: ticket.payments, submitLabel: tk.saveChange }}
+        onConfirm={(payments) => void save(payments)}
+      />
+    </div>
+  )
+}
+
+function TicketCard({
+  ticket,
+  canSeeProfit,
+  methodName,
+  onChangePayment,
+}: {
+  ticket: Ticket
+  canSeeProfit: boolean
+  methodName: (code: string) => string
+  onChangePayment: () => void
+}) {
   const { t } = useI18n()
   const tt = t.transactions
   const tk = t.tickets
@@ -283,6 +382,38 @@ function TicketCard({ ticket, canSeeProfit, methodName }: { ticket: Ticket; canS
             </span>
           ))}
         </p>
+      )}
+      {ticket.payment_changes?.map((c) => (
+        <div key={c.at} className="flex items-start gap-2 text-sm text-slate">
+          <History size={16} aria-hidden="true" className="mt-0.5 shrink-0" />
+          <div className="min-w-0">
+            <p>
+              <Template text={tk.changedBy} values={{ name: <bdi>{c.by ?? tt.deletedAccount}</bdi> }} />
+              {' · '}
+              <DateText day={new Date(c.at).toISOString().slice(0, 10)} /> · <TimeOfDay iso={c.at} />
+              {c.closed_day && <span className="font-semibold text-warn-ink"> · {tk.afterClosing}</span>}
+            </p>
+            {([
+              [tk.was, c.old],
+              [tk.became, c.new],
+            ] as const).map(([label, parts]) => (
+              <p key={label} className="flex flex-wrap gap-x-2">
+                <span>{label}:</span>
+                {parts.map((p) => (
+                  <span key={p.method}>
+                    {methodName(p.method)} <Price value={p.amount} />
+                  </span>
+                ))}
+              </p>
+            ))}
+          </div>
+        </div>
+      ))}
+      {ticket.can_change_payment && (
+        <Button type="button" variant="secondary" className="self-start" onClick={onChangePayment}>
+          <ArrowRightLeft size={18} aria-hidden="true" />
+          {tk.changePayment}
+        </Button>
       )}
     </li>
   )

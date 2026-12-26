@@ -138,6 +138,19 @@ export type Ticket = {
   cash_received: number | null
   lines: TicketLine[]
   payments: { method: string; amount: number; reference: string | null }[]
+  /** 052 (absent before it): may the signed-in member correct the payment method. */
+  can_change_payment?: boolean
+  /** The till of that day is closed: a change moves the recorded difference. */
+  day_closed?: boolean
+  /** Newest first. */
+  payment_changes?: PaymentChange[]
+}
+export type PaymentChange = {
+  at: string
+  by: string | null
+  old: { method: string; amount: number; reference: string | null }[]
+  new: { method: string; amount: number; reference: string | null }[]
+  closed_day: boolean
 }
 export type TicketPage = { total_count: number; tickets: Ticket[] }
 export type TicketFilter = { from: string; to: string; seller?: string | null; query?: string | null }
@@ -213,4 +226,22 @@ export async function closeCash(
 ): Promise<void> {
   const { error } = await client().rpc('close_cash', { p_pharmacy_id: pharmacyId, p_day: day, p_counted: counted, p_note: note || null, p_key: key })
   if (error) failServer('closeCash', error)
+}
+
+// ---------------------------------------------------------------------------- correcting a payment (052)
+
+/**
+ * Replaces the split of a recorded sale between methods; the total never changes. Needs a connection.
+ * confirmClosed: the manager was told the day is closed.
+ * Errors: sale_not_found, not_your_sale, sale_not_today, day_closed, day_closed_confirm, invalid_payment,
+ * method_not_enabled, payment_mismatch, viewer_read_only, subscription_inactive.
+ */
+export async function changeSalePayments(pharmacyId: string, ticketId: string, payments: CartPayment[], confirmClosed: boolean): Promise<void> {
+  const { error } = await client().rpc('change_sale_payments', {
+    p_pharmacy_id: pharmacyId,
+    p_ticket_id: ticketId,
+    p_payments: payments,
+    p_confirm_closed: confirmClosed,
+  })
+  if (error) failServer('changeSalePayments', error)
 }
