@@ -1,4 +1,5 @@
 import { client, fail, failServer, subscribeTable } from './client'
+import { readAllPages, type PageRequest } from './pages'
 import type { MedicineSource, Unsubscribe } from './types'
 
 /*
@@ -23,26 +24,15 @@ export type StockItem = { medicine_id: string; quantity: number; sale_price: num
 
 const byName = (a: CatalogMedicine, b: CatalogMedicine) => a.name.localeCompare(b.name) || (a.form ?? '').localeCompare(b.form ?? '')
 
-const PAGE = 1000 // the API never returns more rows at once
-
 /** Reads every page of a list (an import can bring thousands of medicines). */
-async function allPages<T>(scope: string, page: (from: number, to: number) => PromiseLike<{ data: unknown; error: unknown }>): Promise<T[]> {
-  const all: T[] = []
-  for (;;) {
-    const { data, error } = await page(all.length, all.length + PAGE - 1)
-    if (error) fail(scope, error)
-    const rows = (data as T[] | null) ?? []
-    all.push(...rows)
-    if (rows.length < PAGE) return all
-  }
-}
+const allPages = <T>(scope: string, page: PageRequest): Promise<T[]> => readAllPages<T>(page, (error) => fail(scope, error))
 
 /** Every medicine in the pharmacy's stock list, by name. */
 export async function getStock(pharmacyId: string): Promise<StockItem[]> {
-  const items = await allPages<StockItem>('getStock', (from, to) =>
+  const items = await allPages<StockItem>('getStock', (from, to, withCount) =>
     client()
       .from('inventory')
-      .select('medicine_id, quantity, sale_price, medicine:medicines(id, name, dci, form, barcode, holder, source, official_price)')
+      .select('medicine_id, quantity, sale_price, medicine:medicines(id, name, dci, form, barcode, holder, source, official_price)', withCount ? { count: 'exact' } : {})
       .eq('pharmacy_id', pharmacyId)
       .order('medicine_id')
       .range(from, to),
@@ -69,8 +59,12 @@ export async function getStockAlertCounts(pharmacyId: string, threshold: number)
  * except the ones a supervisor hid (unless this pharmacy has them). Barcodes include the pharmacy's own (imported, added by hand or linked after a scan).
  */
 export function getPharmacyCatalog(pharmacyId: string): Promise<CatalogMedicine[]> {
-  return allPages<CatalogMedicine>('getPharmacyCatalog', (from, to) =>
-    client().rpc('pharmacy_catalog', { p_pharmacy_id: pharmacyId }).order('name').order('id').range(from, to),
+  return allPages<CatalogMedicine>('getPharmacyCatalog', (from, to, withCount) =>
+    client()
+      .rpc('pharmacy_catalog', { p_pharmacy_id: pharmacyId }, withCount ? { count: 'exact' } : {})
+      .order('name')
+      .order('id')
+      .range(from, to),
   )
 }
 
@@ -248,8 +242,8 @@ export async function dateStockBoxes(pharmacyId: string, medicineId: string, inp
 
 /** Purchase price of one box per medicine (049). Empty for a worker. */
 export async function getStockCosts(pharmacyId: string): Promise<Map<string, number>> {
-  const rows = await allPages<{ medicine_id: string; unit_cost: number }>('getStockCosts', (from, to) =>
-    client().rpc('stock_costs', { p_pharmacy_id: pharmacyId }).range(from, to),
+  const rows = await allPages<{ medicine_id: string; unit_cost: number }>('getStockCosts', (from, to, withCount) =>
+    client().rpc('stock_costs', { p_pharmacy_id: pharmacyId }, withCount ? { count: 'exact' } : {}).range(from, to),
   )
   return new Map(rows.map((r) => [r.medicine_id, r.unit_cost]))
 }

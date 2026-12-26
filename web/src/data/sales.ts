@@ -1,5 +1,6 @@
 import type { SalePosition } from '../lib/saleLocation'
 import { client, failServer } from './client'
+import { readAllPages } from './pages'
 
 /*
  * Sales of several medicines at once, payment methods, price rights, log, totals and cash closing (050).
@@ -64,19 +65,16 @@ export type SellItem = {
   barcodes: string[]
 }
 
-export async function getSellCatalog(pharmacyId: string): Promise<SellItem[]> {
-  const rows: SellItem[] = []
-  for (;;) {
-    const { data, error } = await client()
-      .rpc('sell_catalog', { p_pharmacy_id: pharmacyId })
-      .order('name')
-      .order('medicine_id')
-      .range(rows.length, rows.length + 999)
-    if (error) failServer('getSellCatalog', error)
-    const page = (data as SellItem[] | null) ?? []
-    rows.push(...page)
-    if (page.length < 1000) return rows
-  }
+export function getSellCatalog(pharmacyId: string): Promise<SellItem[]> {
+  return readAllPages<SellItem>(
+    (from, to, withCount) =>
+      client()
+        .rpc('sell_catalog', { p_pharmacy_id: pharmacyId }, withCount ? { count: 'exact' } : {})
+        .order('name')
+        .order('medicine_id')
+        .range(from, to),
+    (error) => failServer('getSellCatalog', error),
+  )
 }
 
 /** customer_id: with the method « credit » only (062). */
