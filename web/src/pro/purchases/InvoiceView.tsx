@@ -1,9 +1,10 @@
-import { BadgeCheck, Banknote, Clock, Undo2, TriangleAlert } from 'lucide-react'
+import { BadgeCheck, Banknote, Ban, Clock, Undo2, TriangleAlert } from 'lucide-react'
 import { useState } from 'react'
 import { Alert, Button, Form, TextField } from '../../components/Form'
 import { DateText, Money, Num } from '../../components/Numbers'
+import { Template } from '../../components/Template'
 import { BottomSheet } from '../../components/ui/BottomSheet'
-import { returnPurchase, type Purchase, type PurchaseRights } from '../../data'
+import { cancelPurchase, DataError, returnPurchase, type BoxesSold, type Purchase, type PurchaseRights } from '../../data'
 import { nouakchottToday } from '../../lib/days'
 import { useI18n } from '../../i18n/context'
 import { proErrorMessage } from '../errors'
@@ -17,10 +18,10 @@ const card = 'flex flex-col gap-3 rounded-card border border-edge bg-white p-4'
 /** Status of an invoice: a word and an icon, never the colour alone. */
 export function InvoiceStatus({ status }: { status: Purchase['status'] }) {
   const { t } = useI18n()
-  const approved = status === 'approved'
-  const Icon = approved ? BadgeCheck : Clock
+  const Icon = { approved: BadgeCheck, draft: Clock, cancelled: Ban }[status]
+  const tone = { approved: 'bg-teal-soft text-teal-dark', draft: 'bg-warn-soft text-warn-ink', cancelled: 'bg-mist text-danger' }[status]
   return (
-    <span className={`inline-flex items-center gap-1 rounded-control px-2 py-0.5 text-xs font-bold ${approved ? 'bg-teal-soft text-teal-dark' : 'bg-warn-soft text-warn-ink'}`}>
+    <span className={`inline-flex items-center gap-1 rounded-control px-2 py-0.5 text-xs font-bold ${tone}`}>
       <Icon size={14} aria-hidden="true" />
       {t.purchases.status[status]}
     </span>
@@ -42,7 +43,7 @@ export function InvoiceView({
   const { t } = useI18n()
   const tp = t.purchases
   const { name } = useMethods(pharmacyId)
-  const [sheet, setSheet] = useState<'pay' | 'return' | null>(null)
+  const [sheet, setSheet] = useState<'pay' | 'return' | 'cancel' | null>(null)
   const money = purchase.total !== null
   const due = purchase.outstanding ?? 0
   const returnable = purchase.lines.some((l) => l.quantity > l.returned)
@@ -113,6 +114,27 @@ export function InvoiceView({
             </>
           )}
         </dl>
+        {purchase.status === 'cancelled' && (
+          <div role="status" className="flex items-start gap-2 rounded-control bg-warn-soft p-3 text-sm font-semibold">
+            <Ban size={18} aria-hidden="true" className="mt-0.5 shrink-0 text-danger" />
+            <div className="min-w-0">
+              {purchase.cancel_reason && (
+                <p>
+                  {tp.cancelWhy}: <bdi>{purchase.cancel_reason}</bdi>
+                </p>
+              )}
+              <p>
+                {purchase.cancelled_by && (
+                  <>
+                    {tp.cancelledBy} <bdi>{purchase.cancelled_by}</bdi>
+                    {' · '}
+                  </>
+                )}
+                {purchase.cancelled_at && <DateText day={new Date(purchase.cancelled_at).toISOString().slice(0, 10)} />}
+              </p>
+            </div>
+          </div>
+        )}
         {purchase.in_opening && (
           <p className="flex items-start gap-2 rounded-control bg-warn-soft p-2 text-sm font-semibold">
             <TriangleAlert size={16} aria-hidden="true" className="mt-0.5 shrink-0 text-warn-ink" />
@@ -136,7 +158,9 @@ export function InvoiceView({
           )}
           <p className="flex justify-between gap-2 font-display text-2xl font-extrabold">
             <span>{tp.total}</span>
-            <Money value={purchase.total!} />
+            <span className={purchase.status === 'cancelled' ? 'line-through' : undefined}>
+              <Money value={purchase.total!} />
+            </span>
           </p>
           {purchase.status === 'approved' && (
             <p className="flex justify-between gap-2 font-bold text-lime">
@@ -147,7 +171,7 @@ export function InvoiceView({
         </section>
       )}
 
-      {canManage && (due > 0 || returnable) && (
+      {canManage && (
         <div className="flex flex-wrap gap-2">
           {due > 0 && (
             <Button type="button" onClick={() => setSheet('pay')}>
@@ -161,6 +185,10 @@ export function InvoiceView({
               {tp.returnGoods}
             </Button>
           )}
+          <Button type="button" variant="secondary" onClick={() => setSheet('cancel')}>
+            <Ban size={18} aria-hidden="true" />
+            {tp.cancelInvoice}
+          </Button>
         </div>
       )}
 
@@ -253,6 +281,7 @@ export function InvoiceView({
               <li key={i} className="flex items-start justify-between gap-3 py-2 text-sm">
                 <span>
                   <DateText day={p.day} /> · {name(p.method)}
+                  {p.voided && <span className="font-semibold text-danger"> · {tp.voidedPayment}</span>}
                   {p.reference && (
                     <>
                       {' · '}
@@ -265,7 +294,7 @@ export function InvoiceView({
                     </span>
                   )}
                 </span>
-                <span className="shrink-0 font-bold">
+                <span className={`shrink-0 font-bold ${p.voided ? 'text-slate line-through' : ''}`}>
                   <Money value={p.amount} />
                 </span>
               </li>
@@ -335,7 +364,73 @@ export function InvoiceView({
           />
         )}
       </BottomSheet>
+      <BottomSheet open={sheet === 'cancel'} onClose={() => setSheet(null)} title={tp.cancelInvoice}>
+        {sheet === 'cancel' && (
+          <CancelForm
+            pharmacyId={pharmacyId}
+            invoiceId={purchase.id}
+            onDone={() => {
+              setSheet(null)
+              onChanged()
+            }}
+          />
+        )}
+      </BottomSheet>
     </>
+  )
+}
+
+/** An invoice entered by mistake: a reason, then the whole of it is taken back (067). */
+function CancelForm({ pharmacyId, invoiceId, onDone }: { pharmacyId: string; invoiceId: string; onDone: () => void }) {
+  const { t } = useI18n()
+  const tp = t.purchases
+  const [reason, setReason] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  // The medicines whose boxes are no longer all there: the server refuses the whole cancellation.
+  const [sold, setSold] = useState<BoxesSold[]>([])
+  const valid = reason.trim().length >= 3
+
+  return (
+    <Form
+      onSubmit={async (e) => {
+        e.preventDefault()
+        if (!valid || busy) return
+        setBusy(true)
+        setError(null)
+        setSold([])
+        try {
+          await cancelPurchase(pharmacyId, invoiceId, reason.trim())
+          onDone()
+        } catch (err) {
+          if (err instanceof DataError && err.message === 'boxes_sold' && err.details) setSold(JSON.parse(err.details) as BoxesSold[])
+          setError(proErrorMessage(err, t))
+          setBusy(false)
+        }
+      }}
+      className="flex flex-col gap-3"
+    >
+      <p className="text-sm text-slate">{tp.cancelInvoiceText}</p>
+      <TextField label={tp.cancelReason} maxLength={300} dir="auto" required value={reason} onChange={(e) => setReason(e.target.value)} />
+      {error && <Alert kind="error">{error}</Alert>}
+      {sold.length > 0 && (
+        <div className="rounded-control bg-warn-soft p-3 text-sm">
+          <ul className="flex flex-col gap-1">
+            {sold.map((x, i) => (
+              <li key={i}>
+                <bdi className="font-bold">{x.name}</bdi>
+                {' — '}
+                <Template text={tp.soldOf} values={{ missing: <Num value={x.missing} />, boxes: <Num value={x.boxes} /> }} />
+              </li>
+            ))}
+          </ul>
+          <p className="mt-2 font-semibold">{tp.suggestReturn}</p>
+        </div>
+      )}
+      <Button type="submit" loading={busy} disabled={!valid}>
+        {tp.confirmCancelInvoice}
+      </Button>
+    </Form>
   )
 }
 

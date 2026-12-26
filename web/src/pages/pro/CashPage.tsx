@@ -87,8 +87,9 @@ function Summary({ pharmacyId, from, to, name }: { pharmacyId: string; from: str
   const parts = [
     ...data.methods.map((m) => ({ code: m.method, label: name(m.method), amount: m.amount })),
     { code: '', label: tc.unrecorded, amount: data.unrecorded },
-  ].filter((p) => p.amount > 0)
-  const paid = parts.reduce((sum, p) => sum + p.amount, 0)
+  ].filter((p) => p.amount !== 0)
+  // A method can be negative: more was given back through it than it brought in.
+  const paid = parts.reduce((sum, p) => sum + Math.max(0, p.amount), 0)
   return (
     <section className={card}>
       <dl className="flex flex-col gap-2">
@@ -111,9 +112,17 @@ function Summary({ pharmacyId, from, to, name }: { pharmacyId: string; from: str
               <Price value={data.discounts} />
             </dd>
           </div>
+          {!!data.returns && (
+            <div className="flex gap-1.5">
+              <dt className="text-slate">{t.returns.total}</dt>
+              <dd className="font-bold text-warn-ink">
+                <Price value={-data.returns} />
+              </dd>
+            </div>
+          )}
         </div>
       </dl>
-      {data.operations === 0 ? (
+      {data.operations === 0 && !data.returns ? (
         <p className="text-slate">{tc.empty}</p>
       ) : (
         <ul aria-label={tc.byMethod} className="flex flex-wrap gap-2 border-t border-edge pt-3">
@@ -123,9 +132,11 @@ function Summary({ pharmacyId, from, to, name }: { pharmacyId: string; from: str
               <span className="text-base font-bold">
                 <Price value={p.amount} />
               </span>
-              <span className="text-xs">
-                <Num value={p.amount / paid} options={{ style: 'percent', maximumFractionDigits: 0 }} />
-              </span>
+              {p.amount > 0 && paid > 0 && (
+                <span className="text-xs">
+                  <Num value={p.amount / paid} options={{ style: 'percent', maximumFractionDigits: 0 }} />
+                </span>
+              )}
             </li>
           ))}
         </ul>
@@ -215,8 +226,32 @@ function Closing({ pharmacyId, day, name, readOnly }: { pharmacyId: string; day:
         !error && <Loading />
       ) : (
         <>
-          {(!!data.supplier_cash_out || !!data.supplier_cash_in || !!data.customer_cash_in) && (
+          {(!!data.supplier_cash_out || !!data.supplier_cash_in || !!data.customer_cash_in || !!data.returns_total || !!data.supplier_cash_void) && (
             <dl className="flex flex-col gap-1 rounded-control bg-mist p-3 text-sm font-semibold">
+              {!!data.returns_total && (
+                <div className="flex justify-between gap-2 text-warn-ink">
+                  <dt>
+                    {t.returns.total}
+                    {data.returns_cash !== data.returns_total && !!data.returns_cash && (
+                      <>
+                        {' '}
+                        ({name('cash')}: <Price value={-data.returns_cash} />)
+                      </>
+                    )}
+                  </dt>
+                  <dd>
+                    <Price value={-data.returns_total} />
+                  </dd>
+                </div>
+              )}
+              {!!data.supplier_cash_void && (
+                <div className="flex justify-between gap-2">
+                  <dt>{t.purchases.voidedPayment}</dt>
+                  <dd>
+                    <Price value={data.supplier_cash_void} />
+                  </dd>
+                </div>
+              )}
               {!!data.customer_cash_in && (
                 <div className="flex justify-between gap-2">
                   <dt>{t.parties.journal.kinds.collection}</dt>
@@ -324,6 +359,14 @@ function Closing({ pharmacyId, day, name, readOnly }: { pharmacyId: string; day:
                         className="mt-1 inline-flex min-h-11 items-center font-semibold text-warn-ink underline"
                       >
                         <Plural n={c.changed_ids.length} forms={tc.changedAfter} />
+                      </Link>
+                    )}
+                    {c.returned_ids && c.returned_ids.length > 0 && (
+                      <Link
+                        to={`/pro/transactions?p=custom&from=${day}&to=${day}&ids=${c.returned_ids.join(',')}`}
+                        className="mt-1 flex min-h-11 items-center font-semibold text-warn-ink underline"
+                      >
+                        <Plural n={c.returned_ids.length} forms={t.returns.closingAfter} />
                       </Link>
                     )}
                   </li>

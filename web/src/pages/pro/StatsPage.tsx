@@ -233,6 +233,16 @@ function Report({ stats, pharmacyId, period }: { stats: PharmacyStats; pharmacyI
           }
         />
       </section>
+      {!!stats.returns?.count && (
+        <p className="flex flex-wrap items-center justify-between gap-2 rounded-card bg-warn-soft p-3 text-sm font-semibold">
+          <span>
+            {t.returns.total} · <Plural n={stats.returns.boxes} forms={ts.boxesCount} />
+          </span>
+          <span className="text-base font-extrabold">
+            <Price value={-stats.returns.amount} />
+          </span>
+        </p>
+      )}
 
       {stats.profit && (
         <>
@@ -427,7 +437,7 @@ function ExportButton({ pharmacyId, period }: { pharmacyId: string; period: Peri
     setError(null)
     try {
       const rows = await getPharmacySales(pharmacyId, period.from, period.to)
-      const blob = salesCsv(rows, ts.csvHeaders, { sale: ts.csvSale, reservation: ts.csvReservation }, ts.csvNoPrice)
+      const blob = salesCsv(rows, ts.csvHeaders, { sale: ts.csvSale, reservation: ts.csvReservation, return: ts.csvReturn }, ts.csvNoPrice)
       downloadBlob(blob, `dawai-ventes-${period.from}_${period.to}.csv`)
     } catch (e) {
       setError(proErrorMessage(e, t))

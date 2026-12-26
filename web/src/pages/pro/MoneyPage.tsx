@@ -135,7 +135,7 @@ function Journal({ pharmacyId, manager }: { pharmacyId: string; manager: boolean
     setMore(false)
   }, [data, pharmacyId, from, to, kind, side, partyId, t])
 
-  const kindName = (m: PartyMove) => (m.source === 'gti' ? `${tj.kinds.invoice} · ${t.parties.fromGti}` : tj.kinds[m.kind])
+  const kindName = (m: PartyMove) => (m.source === 'gti' ? `${tj.kinds.invoice} · ${t.parties.fromGti}` : m.kind === 'return' && m.side === 'customer' ? t.returns.customerReturn : tj.kinds[m.kind])
 
   const exportExcel = async () => {
     try {

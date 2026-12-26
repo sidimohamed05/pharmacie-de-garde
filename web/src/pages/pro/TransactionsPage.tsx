@@ -1,4 +1,4 @@
-import { ArrowRightLeft, Download, History, LoaderCircle, Receipt, Search, TriangleAlert, Wallet, MapPinOff } from 'lucide-react'
+import { ArrowRightLeft, Ban, Download, History, LoaderCircle, Receipt, Search, TriangleAlert, Undo2, Wallet, MapPinOff } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, Navigate, useSearchParams } from 'react-router'
 import { Alert, Button } from '../../components/Form'
@@ -31,6 +31,7 @@ import { PeriodPicker, usePeriod } from '../../pro/period'
 import { ProPage } from '../../pro/ProPage'
 import { downloadTickets } from '../../pro/sales/export'
 import { methodTone, useMethods } from '../../pro/sales/methods'
+import { ReturnBadge, ReturnBlock, ReturnForm } from '../../pro/sales/returns'
 
 const field =
   'h-11 w-full rounded-control border border-edge bg-white px-3 text-navy focus-visible:border-navy focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-navy'
@@ -65,6 +66,7 @@ function Log({ pharmacyId, canSeeProfit }: { pharmacyId: string; canSeeProfit: b
   // Coming from a closing: only the sales corrected after it (?ids=…, with the day as the period).
   const ids = useSearchParams()[0].get('ids')
   const [version, setVersion] = useState(0)
+  const [giving, setGiving] = useState<{ ticket: Ticket; mode: 'cancel' | 'return' } | null>(null)
 
   // Summary and day totals: the server's figures for these filters, whatever is loaded below.
   const [sums, setSums] = useState<SalesLogTotals | null>(null)
@@ -154,6 +156,7 @@ function Log({ pharmacyId, canSeeProfit }: { pharmacyId: string; canSeeProfit: b
   // The corrected sale is read again where it is in the list: the list does not jump back to its start.
   const changed = async (id: string) => {
     setEditing(null)
+    setGiving(null)
     setCorrected((v) => v + 1)
     if (ids) return setVersion((v) => v + 1)
     const at = rows?.findIndex((r) => r.id === id) ?? -1
@@ -183,7 +186,7 @@ function Log({ pharmacyId, canSeeProfit }: { pharmacyId: string; canSeeProfit: b
 
   const groups: { day: string; tickets: Ticket[] }[] = []
   for (const r of rows ?? []) {
-    const day = new Date(r.sold_at).toISOString().slice(0, 10)
+    const day = new Date(r.at ?? r.sold_at).toISOString().slice(0, 10)
     const last = groups[groups.length - 1]
     if (last?.day === day) last.tickets.push(r)
     else groups.push({ day, tickets: [r] })
@@ -232,7 +235,7 @@ function Log({ pharmacyId, canSeeProfit }: { pharmacyId: string; canSeeProfit: b
       </div>
 
       {error && <Alert kind="error">{error}</Alert>}
-      {sums && sums.operations > 0 && <SummaryBar sums={sums} canSeeProfit={canSeeProfit} methodName={name} />}
+      {sums && (sums.operations > 0 || !!sums.returns?.count) && <SummaryBar sums={sums} canSeeProfit={canSeeProfit} methodName={name} />}
       {!rows ? (
         !error && (
           <p role="status" className="inline-flex items-center gap-2 text-slate">
@@ -265,6 +268,12 @@ function Log({ pharmacyId, canSeeProfit }: { pharmacyId: string; canSeeProfit: b
                         <span className="text-base font-bold text-navy">
                           <Price value={totals.total} />
                         </span>
+                        {!!totals.returns && (
+                          <span className="font-semibold text-warn-ink">
+                            {' · '}
+                            {t.returns.total}: <Price value={-totals.returns} />
+                          </span>
+                        )}
                       </p>
                     )}
                   </div>
@@ -272,7 +281,7 @@ function Log({ pharmacyId, canSeeProfit }: { pharmacyId: string; canSeeProfit: b
                 </div>
                 <ul className="flex flex-col gap-2">
                   {g.tickets.map((r) => (
-                    <TicketCard key={r.id} ticket={r} flag={flags.get(r.id)} canSeeProfit={canSeeProfit} methodName={name} onChangePayment={() => setEditing(r)} />
+                    <TicketCard key={r.id} ticket={r} flag={flags.get(r.id)} canSeeProfit={canSeeProfit} methodName={name} onChangePayment={() => setEditing(r)} onGiveBack={(mode) => setGiving({ ticket: r, mode })} />
                   ))}
                 </ul>
               </section>
@@ -288,6 +297,19 @@ function Log({ pharmacyId, canSeeProfit }: { pharmacyId: string; canSeeProfit: b
       <BottomSheet open={editing !== null} onClose={() => setEditing(null)} title={t.tickets.changePayment}>
         {editing && (
           <ChangePayment key={editing.id} pharmacyId={pharmacyId} ticket={editing} methods={methods} onDone={() => void changed(editing.id)} />
+        )}
+      </BottomSheet>
+      <BottomSheet open={giving !== null} onClose={() => setGiving(null)} title={giving?.mode === 'cancel' ? t.returns.cancelSale : t.returns.returnItems}>
+        {giving && (
+          <ReturnForm
+            key={`${giving.ticket.id}-${giving.mode}`}
+            pharmacyId={pharmacyId}
+            ticket={giving.ticket}
+            mode={giving.mode}
+            methods={methods}
+            methodName={name}
+            onDone={() => void changed(giving.ticket.id)}
+          />
         )}
       </BottomSheet>
     </>
@@ -362,12 +384,14 @@ function TicketCard({
   canSeeProfit,
   methodName,
   onChangePayment,
+  onGiveBack,
 }: {
   ticket: Ticket
   flag?: SaleLocationFlag
   canSeeProfit: boolean
   methodName: (code: string) => string
   onChangePayment: () => void
+  onGiveBack: (mode: 'cancel' | 'return') => void
 }) {
   const { t } = useI18n()
   const tt = t.transactions
@@ -387,6 +411,7 @@ function TicketCard({
         </div>
         <div className="flex flex-col items-end gap-1">
           <span className="rounded-full bg-mist px-2.5 py-0.5 text-xs font-semibold">{ticket.source === 'sale' ? tt.sale : tt.res}</span>
+          <ReturnBadge ticket={ticket} />
           {ticket.discount > 0 && (
             <span className="text-sm font-semibold text-warn-ink">
               {tk.discount}: <Price value={ticket.discount} />
@@ -426,6 +451,11 @@ function TicketCard({
               <p className="shrink-0 font-bold">{l.amount === null ? <span className="text-sm text-slate">{tt.noprice}</span> : <Price value={l.amount} />}</p>
             </div>
             <p className="flex flex-wrap gap-x-3 text-sm text-slate">
+              {!!l.returned_quantity && (
+                <span className="font-semibold text-warn-ink">
+                  {t.returns.returned}: <Num value={l.returned_quantity} />
+                </span>
+              )}
               {l.unit_price !== null && (
                 <span>
                   {tk.paid}: <Price value={l.unit_price} />
@@ -512,11 +542,30 @@ function TicketCard({
           </div>
         </div>
       ))}
-      {ticket.can_change_payment && (
-        <Button type="button" variant="secondary" className="self-start" onClick={onChangePayment}>
-          <ArrowRightLeft size={18} aria-hidden="true" />
-          {tk.changePayment}
-        </Button>
+      {ticket.returns?.map((entry) => (
+        <ReturnBlock key={entry.id} entry={entry} methodName={methodName} />
+      ))}
+      {(ticket.can_change_payment || ticket.can_return) && (
+        <div className="flex flex-wrap gap-2">
+          {ticket.can_change_payment && (
+            <Button type="button" variant="secondary" onClick={onChangePayment}>
+              <ArrowRightLeft size={18} aria-hidden="true" />
+              {tk.changePayment}
+            </Button>
+          )}
+          {ticket.can_return && (
+            <>
+              <Button type="button" variant="secondary" onClick={() => onGiveBack('cancel')}>
+                <Ban size={18} aria-hidden="true" />
+                {t.returns.cancelSale}
+              </Button>
+              <Button type="button" variant="secondary" onClick={() => onGiveBack('return')}>
+                <Undo2 size={18} aria-hidden="true" />
+                {t.returns.returnItems}
+              </Button>
+            </>
+          )}
+        </div>
       )}
     </li>
   )
@@ -552,6 +601,11 @@ function SummaryBar({ sums, canSeeProfit, methodName }: { sums: SalesLogTotals; 
             <span>
               {t.tickets.discount}: <Price value={sums.discounts} />
             </span>
+            {!!sums.returns?.amount && (
+              <span className="font-semibold text-warn-ink">
+                {t.returns.total}: <Price value={-sums.returns.amount} />
+              </span>
+            )}
             {canSeeProfit && sums.profit !== null && (
               <span className="font-bold text-teal-dark">
                 {tt.profit}: <Price value={sums.profit} />

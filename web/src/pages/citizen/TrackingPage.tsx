@@ -93,6 +93,10 @@ function CodeCard({ r, status, now }: { r: Reservation; status: ReservationStatu
         <span className={`text-sm font-semibold ${active || status === 'collected' ? 'text-lime' : 'text-white'}`}>{t.tracking.status[status]}</span>
       </p>
 
+      {r.returned_at && (
+        <p className="relative mt-2 text-sm font-bold text-lime">{t.returns.returned}</p>
+      )}
+
       {status !== 'cancelled' && status !== 'rejected' && (
         <>
           <p className="relative mt-3.5 text-[13px] text-on-navy">{active ? t.tracking.showCode : t.tracking.codeLabel}</p>

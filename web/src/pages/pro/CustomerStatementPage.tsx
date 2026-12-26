@@ -90,6 +90,8 @@ function Statement({
       label:
         r.kind === 'payment'
           ? `${tp.journal.kinds.collection} · ${methodName(r.method ?? 'cash')}`
+          : r.kind === 'return'
+            ? t.returns.customerReturn
           : r.kind === 'gti'
             ? t.purchases.moves.gti
             : t.purchases.moves.sale,

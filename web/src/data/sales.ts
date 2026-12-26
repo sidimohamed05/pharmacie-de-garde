@@ -26,6 +26,9 @@ export type SaleSettings = {
   worker_max_discount: number
   /** 062: workers may sell on credit and record customers' payments. */
   worker_can_credit?: boolean
+  /** 067 (absent before it): workers may return their own sales, within so many hours. */
+  worker_can_return?: boolean
+  worker_return_hours?: number
   methods: SalePaymentMethod[]
 }
 
@@ -136,6 +139,22 @@ export type TicketLine = {
   unit_cost: number | null
   cost: number | null
   profit: number | null
+  /** 067: boxes of this line already given back. */
+  returned_quantity?: number
+}
+export type ReturnReason = 'changed_mind' | 'wrong_medicine' | 'wrong_quantity' | 'other'
+export const RETURN_REASONS: ReturnReason[] = ['changed_mind', 'wrong_medicine', 'wrong_quantity', 'other']
+export type ReturnRefund = { method: string; amount: number; customer?: string | null }
+export type TicketReturn = {
+  id: string
+  at: string
+  kind: 'cancel' | 'return'
+  reason: ReturnReason | null
+  total: number
+  by: string | null
+  in_period: boolean
+  lines: { sale_id: string; name: string; form: string | null; quantity: number; amount: number; cost: number | null; profit: number | null }[]
+  refunds: ReturnRefund[]
 }
 export type Ticket = {
   id: string
@@ -154,6 +173,14 @@ export type Ticket = {
   day_closed?: boolean
   /** Newest first. */
   payment_changes?: PaymentChange[]
+  /** 067 (absent before it). Where the card sits in the list: the sale's time, or its return's when the sale is older than the period. */
+  at?: string
+  returned?: 'partial' | 'full' | null
+  can_return?: boolean
+  /** The till of the sale's day, or today's, is closed: the manager confirms. */
+  return_needs_confirm?: boolean
+  /** Oldest first. */
+  returns?: TicketReturn[]
 }
 export type PaymentChange = {
   at: string
@@ -206,7 +233,9 @@ export type SalesLogTotals = {
   methods: { method: string; amount: number }[]
   /** 055 (absent before it): the medicines matching the search, alone. null without a search; profit null for a worker. */
   matched?: { medicines: number; boxes: number; amount: number; profit: number | null } | null
-  days: { day: string; operations: number; total: number }[]
+  /** 067: given back in the period, already taken off `total`. */
+  returns?: { count: number; amount: number }
+  days: { day: string; operations: number; total: number; returns?: number }[]
 }
 
 export async function getSalesLogTotals(pharmacyId: string, f: TicketFilter, ids: string[] | null = null): Promise<SalesLogTotals> {
@@ -230,7 +259,9 @@ export type PaymentSummary = {
   /** Money of sales made before 050: no payment method was recorded. */
   unrecorded: number
   methods: { method: string; amount: number; payments: number }[]
-  periods: { period: string; operations: number; total: number; discounts: number; methods: Record<string, number> }[]
+  /** 067: given back in the period, already taken off `total` and the methods. */
+  returns?: number
+  periods: { period: string; operations: number; total: number; discounts: number; returns?: number; methods: Record<string, number> }[]
 }
 
 export async function getPaymentSummary(pharmacyId: string, from: string, to: string, by: 'day' | 'month'): Promise<PaymentSummary> {
@@ -248,6 +279,8 @@ export type CashClose = {
   lines: { method: string; expected: number; counted: number; difference: number }[]
   /** 053 (absent before it): sales this closing counted whose payment was corrected afterwards. */
   changed_ids?: string[]
+  /** 067: sales this closing counted that were given back afterwards. */
+  returned_ids?: string[]
 }
 /** own_only: a worker, who counts and closes his own sales. */
 export type CashDay = {
@@ -257,6 +290,10 @@ export type CashDay = {
   supplier_cash_in?: number
   /** 062: what customers paid in cash that day. */
   customer_cash_in?: number
+  /** 067: returned that day (all methods / cash), and cash back from cancelled purchase invoices. */
+  returns_total?: number
+  returns_cash?: number
+  supplier_cash_void?: number
   expected: { method: string; amount: number }[]
   closes: CashClose[]
 }
@@ -298,4 +335,49 @@ export async function changeSalePayments(pharmacyId: string, ticketId: string, p
     p_confirm_closed: confirmClosed,
   })
   if (error) failServer('changeSalePayments', error)
+}
+
+// ---------------------------------------------------------------------------- returns (067)
+
+export type ReturnResult = { replayed: boolean; total: number; closes?: number; refunds: ReturnRefund[] }
+
+/**
+ * Gives boxes back: items null = everything left on the sale. refundMethod null = as it was paid; a sale on credit
+ * lowers the customer's debt first. `key` is chosen by the phone: sent twice, recorded once. Needs a connection.
+ * Errors: return_not_allowed, not_your_sale, return_too_late, day_closed, day_closed_confirm, already_returned,
+ * invalid_quantity (details = sale line id), invalid_payment, method_not_enabled, sale_not_found, viewer_read_only,
+ * subscription_inactive.
+ */
+export async function returnSale(
+  pharmacyId: string,
+  input: {
+    key: string
+    ticketId: string
+    items: { sale_id: string; quantity: number }[] | null
+    reason: ReturnReason | null
+    refundMethod: string | null
+    confirmClosed: boolean
+  },
+): Promise<ReturnResult> {
+  const { data, error } = await client().rpc('return_sale', {
+    p_pharmacy_id: pharmacyId,
+    p_key: input.key,
+    p_ticket_id: input.ticketId,
+    p_items: input.items,
+    p_reason: input.reason,
+    p_refund_method: input.refundMethod,
+    p_confirm_closed: input.confirmClosed,
+  })
+  if (error) failServer('returnSale', error)
+  return data as ReturnResult
+}
+
+/** Owner / co-owner. Errors: not_owner, invalid_input. */
+export async function setReturnSettings(pharmacyId: string, workerCanReturn: boolean, hours: number): Promise<void> {
+  const { error } = await client().rpc('set_return_settings', {
+    p_pharmacy_id: pharmacyId,
+    p_worker_can_return: workerCanReturn,
+    p_hours: hours,
+  })
+  if (error) failServer('setReturnSettings', error)
 }

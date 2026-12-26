@@ -19,7 +19,7 @@ import {
 const COLUMNS =
   'id, code, effective_status, pharmacy_id, pharmacy_name, pharmacy_phone, pharmacy_quartier, pharmacy_lat, pharmacy_lng, pharmacy_maps_url, ' +
   'medicine_id, medicine_name, medicine_dci, medicine_form, medicine_holder, quantity, customer_name, customer_phone, note, reject_reason, ' +
-  'created_at, accepted_at, expires_at, rejected_at, cancelled_at, collected_at'
+  'created_at, accepted_at, expires_at, rejected_at, cancelled_at, collected_at, returned_at'
 
 type Row = {
   id: string
@@ -48,6 +48,8 @@ type Row = {
   rejected_at: string | null
   cancelled_at: string | null
   collected_at: string | null
+  /** 067: collected, then given back (all or part of it). */
+  returned_at?: string | null
 }
 
 function toReservation(r: Row): Reservation {
@@ -76,6 +78,7 @@ function toReservation(r: Row): Reservation {
     rejected_at: r.rejected_at,
     cancelled_at: r.cancelled_at,
     collected_at: r.collected_at,
+    returned_at: r.returned_at,
   }
 }
 

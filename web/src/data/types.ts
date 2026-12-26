@@ -172,6 +172,8 @@ export type Reservation = {
   rejected_at: string | null
   cancelled_at: string | null
   collected_at: string | null
+  /** 067: collected, then given back (all or part of it). */
+  returned_at?: string | null
 }
 
 export type NewReservation = {

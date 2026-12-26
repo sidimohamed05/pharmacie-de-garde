@@ -21,13 +21,23 @@ export async function downloadTickets(
     const known = r.lines.filter((l) => l.profit !== null)
     return known.length ? Math.round(known.reduce((sum, l) => sum + l.profit!, 0) * 100) / 100 : null
   }
+  // A return is its own line, negative, dated the day it was made (only those of the period).
+  const back = tickets.flatMap((r) => (r.returns ?? []).filter((x) => x.in_period).map((x) => ({ sale: r, entry: x })))
+  const sum = (values: (number | null)[]) => {
+    const known = values.filter((v): v is number => v !== null)
+    return known.length ? Math.round(known.reduce((a, b) => a + b, 0) * 100) / 100 : null
+  }
+  // A card listed only for its return was sold before the period: its sale belongs to that day's file.
+  const sold = tickets.filter((r) => !r.at || r.sold_at === r.at)
+  const methodsBack = back.flatMap((b) => b.entry.refunds.map((f) => f.method))
+  for (const code of methodsBack) if (!codes.includes(code)) codes.push(code)
   const blob = await buildWorkbook([
     {
       name: tt.sheet,
       rightToLeft: rtl,
       headers: [...tk.txHeaders, ...codes.map(methodName), tk.reference, ...(canSeeProfit ? [tt.profit] : [])],
       textColumns: [tk.txHeaders.length + codes.length],
-      rows: tickets.map((r) => [
+      rows: [...sold.map((r) => [
         ...when(r.sold_at),
         r.id.slice(0, 8),
         r.source === 'sale' ? tt.sale : tt.res,
@@ -39,12 +49,28 @@ export async function downloadTickets(
         r.payments.map((p) => p.reference).filter(Boolean).join(' / ') || null,
         ...(canSeeProfit ? [profit(r)] : []),
       ]),
+      ...back.map(({ sale, entry }) => [
+        ...when(entry.at),
+        sale.id.slice(0, 8),
+        t.returns.excelRow,
+        entry.by ?? tt.deletedAccount,
+        entry.lines.length,
+        -entry.total,
+        null,
+        ...codes.map((c) => {
+          const amount = sum(entry.refunds.filter((f) => f.method === c).map((f) => f.amount))
+          return amount === null ? null : -amount
+        }),
+        null,
+        ...(canSeeProfit ? [sum(entry.lines.map((l) => l.profit))] : []),
+      ]),
+      ],
     },
     {
       name: tk.drugSheet,
       rightToLeft: rtl,
       headers: [...tk.drugHeaders, ...(canSeeProfit ? tt.headersMoney : [])],
-      rows: tickets.flatMap((r) =>
+      rows: [...sold.flatMap((r) =>
         r.lines.map((l) => [
           ...when(r.sold_at),
           r.id.slice(0, 8),
@@ -60,6 +86,23 @@ export async function downloadTickets(
           ...(canSeeProfit ? [l.unit_cost, l.cost, l.profit] : []),
         ]),
       ),
+      ...back.flatMap(({ sale, entry }) =>
+        entry.lines.map((l) => [
+          ...when(entry.at),
+          sale.id.slice(0, 8),
+          `${t.returns.excelRow}: ${l.name}`,
+          l.form,
+          -l.quantity,
+          null,
+          null,
+          null,
+          -l.amount,
+          entry.by,
+          null,
+          ...(canSeeProfit ? [null, l.cost === null ? null : -l.cost, l.profit] : []),
+        ]),
+      ),
+      ],
     },
   ])
   downloadBlob(blob, opts.fileName)

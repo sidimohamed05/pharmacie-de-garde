@@ -34,7 +34,7 @@ function List({ pharmacyId }: { pharmacyId: string }) {
   const tp = t.purchases
   const [params, setParams] = useSearchParams()
   const supplier = params.get('supplier')
-  const status = (['draft', 'approved'] as const).find((s) => s === params.get('status')) ?? null
+  const status = (['draft', 'approved', 'cancelled'] as const).find((s) => s === params.get('status')) ?? null
   const [rights, setRights] = useState<PurchaseRights | null>(null)
   const [data, setData] = useState<{ key: string; total: number; invoices: PurchaseSummary[] } | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -103,7 +103,7 @@ function List({ pharmacyId }: { pharmacyId: string }) {
         </Link>
       </div>
       <ChipRow label={tp.statusLabel}>
-        {([null, 'draft', 'approved'] as const).map((s) => (
+        {([null, 'draft', 'approved', 'cancelled'] as const).map((s) => (
           <Chip key={s ?? 'all'} selected={status === s} onClick={() => choose(s)}>
             {s ? tp.status[s] : tp.all}
           </Chip>
@@ -150,7 +150,7 @@ function List({ pharmacyId }: { pharmacyId: string }) {
                 </span>
                 {i.total !== null && (
                   <span className="flex shrink-0 flex-col items-end gap-0.5">
-                    <span className="font-extrabold">
+                    <span className={`font-extrabold ${i.status === 'cancelled' ? 'text-slate line-through' : ''}`}>
                       <Price value={i.total} />
                     </span>
                     {!!i.outstanding && (

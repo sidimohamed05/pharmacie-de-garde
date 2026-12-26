@@ -399,6 +399,7 @@ export function RequestsPanel({ requests, compact = false }: { requests: Reserva
                   <span className={`inline-flex shrink-0 items-center gap-1 text-xs font-semibold ${className}`}>
                     <Icon size={14} aria-hidden="true" />
                     {t.tracking.short[status]}
+                    {r.returned_at && <span className="text-warn-ink"> · {t.returns.returned}</span>}
                   </span>
                 </li>
               )

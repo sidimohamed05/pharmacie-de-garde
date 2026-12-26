@@ -53,6 +53,8 @@ export type PharmacyStats = {
   period: { from: string; to: string; days: number }
   /** When sales started being recorded (027): scanned sales of before are unknown. */
   recorded_since: string
+  /** 067: given back in the period, already taken off every figure. */
+  returns?: { count: number; boxes: number; amount: number }
   totals: StatsTotals
   /** The period of the same length just before (yesterday for « today »). */
   previous: { from: string; to: string; revenue: number; sales: number; boxes: number }
@@ -89,7 +91,8 @@ export type SaleRow = {
   /** Null: sold without a price. */
   unit_price: number | null
   amount: number | null
-  source: 'sale' | 'reservation'
+  /** 'return' (067): negative boxes and amount, dated the day of the return. */
+  source: 'sale' | 'reservation' | 'return'
   seller: string | null
   /** Owner only (036): purchase price per box, cost and profit of the sale; null when unknown. */
   unit_cost: number | null
@@ -145,6 +148,8 @@ export type GroupRow = {
   expiring_soon: number | null
   expired: number | null
   present_now: number | null
+  /** 067: amount given back in the period, already taken off revenue. */
+  returns?: number | null
 }
 
 /** Every active pharmacy of the account, best profit first (the server sorts). Days: 'YYYY-MM-DD', 366 at most. */

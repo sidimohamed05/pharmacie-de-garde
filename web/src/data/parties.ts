@@ -81,7 +81,7 @@ export const setCreditSettings = (pharmacyId: string, workerCanCredit: boolean) 
   rpc<void>('setCreditSettings', 'set_credit_settings', { p_pharmacy_id: pharmacyId, p_worker_can_credit: workerCanCredit })
 
 export type CustomerStatementRow = {
-  kind: 'sale' | 'payment' | 'gti'
+  kind: 'sale' | 'payment' | 'return' | 'gti'
   day: string
   debit: number
   credit: number

@@ -20,7 +20,7 @@ export type PurchaseRights = {
 }
 
 export type PurchaseTerms = 'cash' | 'credit'
-export type PurchaseStatus = 'draft' | 'approved'
+export type PurchaseStatus = 'draft' | 'approved' | 'cancelled'
 export type DiscountKind = 'percent' | 'amount'
 
 export type Supplier = {
@@ -140,7 +140,12 @@ export type Purchase = {
   return_hours?: number | null
   return_until?: string | null
   lines: PurchaseLine[]
-  payments: { day: string; method: PaymentMethodCode; amount: number; reference: string | null; by: string | null }[]
+  /** voided (067): the automatic payment of a cancelled cash invoice. */
+  payments: { day: string; method: PaymentMethodCode; amount: number; reference: string | null; by: string | null; voided?: boolean }[]
+  /** 067: a cancelled invoice stays, with who cancelled it and why. */
+  cancelled_at?: string | null
+  cancelled_by?: string | null
+  cancel_reason?: string | null
   returns: {
     day: string
     total: number
@@ -409,6 +414,19 @@ export async function returnPurchase(
   if (error) failServer('returnPurchase', error)
   return data as { total: number; debt_reduction: number; refund_amount: number }
 }
+
+/**
+ * 067. Owner / co-owner: an invoice entered by mistake. The boxes leave the batches it created, the debt goes, and the
+ * previous prices come back. Errors: reason_required, has_returns, boxes_sold (details = JSON BoxesSold[]),
+ * already_cancelled, not_approved, invoice_not_found, not_owner, viewer_read_only.
+ */
+export async function cancelPurchase(pharmacyId: string, invoiceId: string, reason: string): Promise<{ boxes: number; cash_back: number }> {
+  const { data, error } = await client().rpc('cancel_purchase', { p_pharmacy_id: pharmacyId, p_invoice_id: invoiceId, p_reason: reason })
+  if (error) failServer('cancelPurchase', error)
+  return data as { boxes: number; cash_back: number }
+}
+
+export type BoxesSold = { name: string; boxes: number; missing: number }
 
 export type PurchaseAlerts = {
   count: number

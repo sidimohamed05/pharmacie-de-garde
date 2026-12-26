@@ -5,7 +5,7 @@ import { buildWorkbook, type Sheet } from '../lib/xlsx'
 export type BackupLabels = {
   stock: { sheet: string; headers: string[] }
   batches: { sheet: string; headers: string[]; expired: string; soon: string; ok: string }
-  sales: { sheet: string; headers: string[]; sale: string; reservation: string }
+  sales: { sheet: string; headers: string[]; sale: string; reservation: string; return: string }
   team: { sheet: string; headers: string[]; owner: string; coOwner: string; worker: string; active: string; pending: string }
   rightToLeft: boolean
 }
@@ -78,7 +78,7 @@ export async function buildBackup(pharmacyId: string, period: { from: string; to
         r.quantity,
         r.unit_price,
         r.amount,
-        r.source === 'sale' ? labels.sales.sale : labels.sales.reservation,
+        labels.sales[r.source],
         r.seller,
         r.unit_cost,
         r.cost,

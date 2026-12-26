@@ -152,6 +152,11 @@ function Dashboard({ rows, period, metric, setMetric, viewer }: { rows: GroupRow
               </div>
             )}
           </dl>
+          {withMoney.some((r) => r.returns) && (
+            <p className="text-sm font-semibold text-on-navy">
+              {t.returns.total}: <Price value={-withMoney.reduce((total, r) => total + (r.returns ?? 0), 0)} />
+            </p>
+          )}
           {(partialMoney || lockedCount > 0) && (
             <p className="text-xs text-on-navy-muted">
               {partialMoney && tg.totalNote} {lockedCount > 0 && <Template text={tg.lockedCount} values={{ n: <Num value={lockedCount} /> }} />}
@@ -218,6 +223,11 @@ function Dashboard({ rows, period, metric, setMetric, viewer }: { rows: GroupRow
                 <dl className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-3">
                   <Figure label={tg.revenue}>{r.revenue === null ? <span className="text-slate">—</span> : <Price value={r.revenue} />}</Figure>
                   <Figure label={tg.profit}>{r.profit === null ? <span className="text-slate">—</span> : <Price value={r.profit} />}</Figure>
+                  {!!r.returns && (
+                    <Figure label={t.returns.total}>
+                      <Price value={-r.returns} />
+                    </Figure>
+                  )}
                   <Figure label={tg.sales}>
                     <Num value={r.sales ?? 0} />
                   </Figure>
@@ -299,7 +309,7 @@ function ExportButton({ rows, period, rtl }: { rows: GroupRow[]; period: Period;
       const blob = await buildWorkbook([
         {
           name: tg.sheet,
-          headers: tg.headers,
+          headers: [...tg.headers, t.returns.total],
           rightToLeft: rtl,
           rows: rows.map((r) => [
             r.name,
@@ -318,6 +328,7 @@ function ExportButton({ rows, period, rtl }: { rows: GroupRow[]; period: Period;
             r.expiring_soon,
             r.expired,
             r.present_now,
+            r.returns ? -r.returns : null,
           ]),
         },
       ])
