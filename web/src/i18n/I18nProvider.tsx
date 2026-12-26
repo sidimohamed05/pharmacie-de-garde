@@ -1,15 +1,13 @@
-import { useCallback, useLayoutEffect, useMemo, useState, type ReactNode } from 'react'
-import { readStorage, writeStorage } from '../lib/storage'
+import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { writeStorage } from '../lib/storage'
 import ar from './ar'
-import en from './en'
-import fr from './fr'
-import { DEFAULT_LANG, I18nContext, LANG_STORAGE_KEY, dirOf, isLang, type Lang } from './context'
+import { I18nContext, LANG_STORAGE_KEY, dirOf, type Lang } from './context'
+import { loadMessages, messagesOf, savedLang } from './messages'
 
-const MESSAGES = { ar, fr, en }
-
+/** The saved language, if its texts are here (main.tsx loads them before the first screen); else Arabic. */
 function initialLang(): Lang {
-  const saved = readStorage(LANG_STORAGE_KEY)
-  return isLang(saved) ? saved : DEFAULT_LANG
+  const saved = savedLang()
+  return messagesOf(saved) ? saved : 'ar'
 }
 
 export function I18nProvider({ children }: { children: ReactNode }) {
@@ -22,12 +20,18 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     document.documentElement.dir = dir
   }, [lang, dir])
 
+  // The last choice wins, whichever file arrives first.
+  const wanted = useRef(lang)
   const setLang = useCallback((next: Lang) => {
-    setLangState(next)
+    wanted.current = next
     writeStorage(LANG_STORAGE_KEY, next)
+    loadMessages(next).then(
+      () => wanted.current === next && setLangState(next),
+      (error: unknown) => console.warn('[i18n]', error), // no connection and not saved yet: stays as it is
+    )
   }, [])
 
-  const value = useMemo(() => ({ lang, dir, t: MESSAGES[lang], setLang }), [lang, dir, setLang])
+  const value = useMemo(() => ({ lang, dir, t: messagesOf(lang) ?? ar, setLang }), [lang, dir, setLang])
 
   return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>
 }
