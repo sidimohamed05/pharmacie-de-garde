@@ -1141,7 +1141,7 @@ const fr: Messages = {
     defaultTerms: 'Conditions de paiement',
     creditDays: 'Délai de paiement (jours)',
     opening: 'Solde d’ouverture',
-    openingHint: 'Ce que la pharmacie devait à ce fournisseur quand elle a commencé à utiliser Dawaï. N’ajoutez pas ensuite de factures antérieures à cette date : elles y sont déjà comptées.',
+    openingHint: 'Ce que la pharmacie devait à ce fournisseur quand elle a commencé à utiliser Dawaï. Les factures datées de ce jour ou d’avant y sont déjà comptées : vous pouvez les saisir pour l’historique, sans qu’elles s’ajoutent à la dette.',
     openingDate: 'À la date du',
     statement: 'Relevé de compte',
     balanceDue: 'Solde dû',

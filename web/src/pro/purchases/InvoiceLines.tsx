@@ -18,7 +18,7 @@ import { PriceHint } from './PriceHint'
  * cell, and from the last one of the last line back to the search box.
  */
 
-const columns = 'xl:grid-cols-[minmax(8rem,1fr)_4rem_4rem_5.5rem_5.5rem_6rem_7rem_6.5rem_6rem_2.5rem]'
+const columns = 'xl:grid-cols-[minmax(7rem,1fr)_3.5rem_3.5rem_5rem_5.25rem_5.5rem_6.25rem_5.75rem_5.75rem_2.5rem]'
 const inputClass =
   'h-10 w-full min-w-0 rounded-control border border-edge bg-white px-2 text-navy read-only:bg-mist focus-visible:border-navy focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-navy aria-invalid:border-danger'
 
@@ -175,7 +175,7 @@ function Row({
           onChange={(e) => onPatch({ supplierCode: e.target.value })}
           className="h-8 w-40 max-w-full rounded-control border border-edge bg-white px-2 text-xs text-navy"
         />
-        {seesCosts && free > 0 && unit !== null && (
+        {seesCosts && free > 0 && !!unit && (
           <p className="text-xs text-slate">
             {tp.boxCost}: <Money value={unit} />
           </p>

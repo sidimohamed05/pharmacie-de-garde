@@ -1141,7 +1141,7 @@ const en: Messages = {
     defaultTerms: 'Payment terms',
     creditDays: 'Days to pay',
     opening: 'Opening balance',
-    openingHint: 'What the pharmacy already owed this supplier when it started using Dawai. Do not add invoices older than this date afterwards: they are already in it.',
+    openingHint: 'What the pharmacy already owed this supplier when it started using Dawai. Invoices dated on this day or before are already in it: you can enter them for the record without adding to the debt.',
     openingDate: 'As of',
     statement: 'Account statement',
     balanceDue: 'Balance due',
