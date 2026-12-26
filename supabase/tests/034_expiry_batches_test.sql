@@ -95,9 +95,10 @@ begin
     names := array_append(names, 'an anonymous citizen: refused'::text); oks := array_append(oks, got = 'anonymous_not_allowed'); details := array_append(details, got);
 
     perform set_config('request.jwt.claims', as_o, true);
-    begin perform public.add_stock_batch(ph, m1, 5, null); got := 'no error'; exception when others then got := sqlerrm; end;
+    -- 049: the date is optional; a refused call adds nothing.
+    begin perform public.add_stock_batch(ph, m1, 0, null); got := 'no error'; exception when others then got := sqlerrm; end;
     begin perform public.add_stock_batch(ph, m1, 5, today - 1); got2 := 'no error'; exception when others then got2 := sqlerrm; end;
-    names := array_append(names, 'date required, and not in the past'::text); oks := array_append(oks, got = 'expiry_required' and got2 = 'expiry_in_past'); details := array_append(details, got || ' / ' || got2);
+    names := array_append(names, 'a date is optional (049) but never in the past'::text); oks := array_append(oks, got = 'invalid_quantity' and got2 = 'expiry_in_past'); details := array_append(details, got || ' / ' || got2);
     begin perform public.add_stock_batch(ph, m1, 5, today + 365 * 25); got := 'no error'; exception when others then got := sqlerrm; end;
     begin perform public.add_stock_batch(ph, m1, 5, today + 30, repeat('x', 41)); got2 := 'no error'; exception when others then got2 := sqlerrm; end;
     names := array_append(names, 'date too far (20 years) and batch number too long refused'::text); oks := array_append(oks, got = 'invalid_expiry' and got2 = 'invalid_batch_no'); details := array_append(details, got || ' / ' || got2);

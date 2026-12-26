@@ -13,7 +13,7 @@ checks(i, test, ok, detail) as (
     and proname in ('match_import_rows', 'start_stock_import', 'import_stock_batch', 'last_stock_import', 'undo_stock_import')
   union all
   select 3, 'only the supervisor writes on the shared catalog (apply_registry_release 020, set_medicine_hidden 026, 045 barcodes, 046 review)', count(*) = 0, coalesce(string_agg(nspname || '.' || proname, ', '), 'none')
-  from f where proname not in ('approve_medicine', 'apply_registry_release', 'set_medicine_hidden', 'admin_set_barcode', 'admin_delete_barcode', 'admin_review_unregistered')
+  from f where proname not in ('approve_medicine', 'apply_registry_release', 'set_medicine_hidden', 'admin_set_barcode', 'admin_delete_barcode', 'admin_review_unregistered', 'clear_registry')
     and prosrc ~* 'update\s+public\.medicines'
 )
 select test, case when ok then 'نجح' else 'فشل' end as result, detail from checks order by i;

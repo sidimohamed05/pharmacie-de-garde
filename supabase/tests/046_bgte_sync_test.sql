@@ -633,7 +633,7 @@ begin
     perform set_config('role', 'postgres', true);
     names := array_append(names, 'the new functions are closed to anon, open to authenticated; private tables have no client privilege'::text);
     oks := array_append(oks, not has_function_privilege('anon', 'public.bgte_match(uuid,jsonb)', 'execute')
-                        and not has_function_privilege('anon', 'public.bgte_sync_chunk(uuid,jsonb)', 'execute')
+                        and not has_function_privilege('anon', 'public.bgte_sync_chunk(uuid,jsonb,integer)', 'execute')
                         and not has_function_privilege('anon', 'public.admin_set_pricing(numeric,numeric,numeric,numeric)', 'execute')
                         and has_function_privilege('authenticated', 'public.bgte_start_sync(uuid,text,boolean,boolean)', 'execute')
                         and not has_table_privilege('authenticated', 'private.bgte_links', 'select')

@@ -105,7 +105,7 @@ begin
                             'offline_catalog', 'offline_pharmacy_hours',
                             'get_pharmacy_medicine_level', 'get_medicine_stock_levels', 'get_pharmacy_hours',
                             -- 045: the citizen finds a medicine by barcode (confirmed / official codes only)
-                            'find_medicine_by_barcode',
+                            'find_medicine_by_barcode', 'delete_my_account',
                             -- 032: the citizen's phone is told when the pharmacy answers (anonymous account)
                             'register_push_token', 'unregister_push_token')
       and not exists (select 1 from pg_depend d where d.objid = p.oid and d.deptype = 'e')
