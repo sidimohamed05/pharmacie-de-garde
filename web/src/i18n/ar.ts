@@ -1240,6 +1240,9 @@ const ar = {
     headersMoney: ['سعر الشراء', 'التكلفة', 'الربح'],
     download: 'تنزيل Excel',
     downloadPeriod: 'تنزيل Excel للفترة كلها',
+    summary: 'الملخص',
+    salesCount: 'عمليات البيع: {n}',
+    reservationsCount: 'الحجوزات: {n}',
   },
   bgte: {
     adminLink: 'استيراد ملف نيابةً عن الصيدلية',

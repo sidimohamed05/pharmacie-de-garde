@@ -8,12 +8,13 @@ import { BottomSheet } from '../../components/ui/BottomSheet'
 import {
   changeSalePayments,
   getAllSaleTickets,
-  getPaymentSummary,
+  getSalesLogTotals,
   getSaleTickets,
   getSellers,
   TICKETS_PAGE,
   type CartPayment,
   type SalePaymentMethod,
+  type SalesLogTotals,
   type Seller,
   type Ticket,
   type TicketFilter,
@@ -27,7 +28,7 @@ import { useMembership } from '../../pro/membership'
 import { PeriodPicker, usePeriod } from '../../pro/period'
 import { ProPage } from '../../pro/ProPage'
 import { downloadTickets } from '../../pro/sales/export'
-import { useMethods } from '../../pro/sales/methods'
+import { methodTone, useMethods } from '../../pro/sales/methods'
 
 const field =
   'h-11 w-full rounded-control border border-edge bg-white px-3 text-navy focus-visible:border-navy focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-navy'
@@ -63,20 +64,10 @@ function Log({ pharmacyId, canSeeProfit }: { pharmacyId: string; canSeeProfit: b
   const ids = useSearchParams()[0].get('ids')
   const [version, setVersion] = useState(0)
 
-  // Totals of each day from the server (the list is paged); only true while nothing narrows the list.
-  const [days, setDays] = useState<Map<string, { operations: number; total: number }> | null>(null)
-  const narrowed = Boolean(seller || query.trim() || ids)
-
-  useEffect(() => {
-    let active = true
-    setDays(null)
-    getPaymentSummary(pharmacyId, period.from, period.to, 'day')
-      .then((d) => active && setDays(new Map(d.periods.map((p) => [p.period, p]))))
-      .catch(() => undefined)
-    return () => {
-      active = false
-    }
-  }, [pharmacyId, period.from, period.to, version])
+  // Summary and day totals: the server's figures for these filters, whatever is loaded below.
+  const [sums, setSums] = useState<SalesLogTotals | null>(null)
+  // A corrected payment moves money between methods: the totals are read again.
+  const [corrected, setCorrected] = useState(0)
 
   // The search waits for a pause in typing.
   useEffect(() => {
@@ -121,6 +112,17 @@ function Log({ pharmacyId, canSeeProfit }: { pharmacyId: string; canSeeProfit: b
     }
   }, [pharmacyId, period.from, period.to, seller, query, ids, version, t])
 
+  useEffect(() => {
+    let active = true
+    setSums(null)
+    getSalesLogTotals(pharmacyId, { from: period.from, to: period.to, seller: seller || null, query }, ids ? ids.split(',') : null)
+      .then((d) => active && setSums(d))
+      .catch((e) => active && setError(proErrorMessage(e, t)))
+    return () => {
+      active = false
+    }
+  }, [pharmacyId, period.from, period.to, seller, query, ids, corrected, t])
+
   const loadMore = async () => {
     if (!rows) return
     setMore(true)
@@ -138,6 +140,7 @@ function Log({ pharmacyId, canSeeProfit }: { pharmacyId: string; canSeeProfit: b
   // The corrected sale is read again where it is in the list: the list does not jump back to its start.
   const changed = async (id: string) => {
     setEditing(null)
+    setCorrected((v) => v + 1)
     if (ids) return setVersion((v) => v + 1)
     const at = rows?.findIndex((r) => r.id === id) ?? -1
     if (at < 0) return
@@ -171,14 +174,6 @@ function Log({ pharmacyId, canSeeProfit }: { pharmacyId: string; canSeeProfit: b
     if (last?.day === day) last.tickets.push(r)
     else groups.push({ day, tickets: [r] })
   }
-  // The oldest day on screen may go on in the next page.
-  const totalsOf = (index: number) => {
-    const group = groups[index]
-    if (!narrowed) return days?.get(group.day) ?? null
-    if (rows && rows.length < total && index === groups.length - 1) return null
-    return { operations: group.tickets.length, total: Math.round(group.tickets.reduce((sum, r) => sum + r.total, 0) * 100) / 100 }
-  }
-
   return (
     <>
       <Link to="/pro/cash" className="inline-flex h-11 items-center gap-2 self-start rounded-control border border-edge bg-white px-4 font-semibold hover:bg-mist">
@@ -223,6 +218,7 @@ function Log({ pharmacyId, canSeeProfit }: { pharmacyId: string; canSeeProfit: b
       </div>
 
       {error && <Alert kind="error">{error}</Alert>}
+      {sums && sums.operations > 0 && <SummaryBar sums={sums} canSeeProfit={canSeeProfit} methodName={name} />}
       {!rows ? (
         !error && (
           <p role="status" className="inline-flex items-center gap-2 text-slate">
@@ -234,14 +230,13 @@ function Log({ pharmacyId, canSeeProfit }: { pharmacyId: string; canSeeProfit: b
         <p className="rounded-card bg-white p-4 text-slate">{tt.empty}</p>
       ) : (
         <>
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-sm text-slate">
-              <Template text={tt.count} values={{ n: <Num value={total} /> }} />
-            </p>
-            {!ids && <ExcelButton label={tt.downloadPeriod} run={() => exportRange(period.from, period.to)} />}
-          </div>
-          {groups.map((g, index) => {
-            const totals = totalsOf(index)
+          {!ids && (
+            <div className="flex justify-end">
+              <ExcelButton label={tt.downloadPeriod} run={() => exportRange(period.from, period.to)} />
+            </div>
+          )}
+          {groups.map((g) => {
+            const totals = sums?.days.find((d) => d.day === g.day)
             return (
               <section key={g.day} className="flex flex-col gap-2">
                 <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
@@ -486,6 +481,57 @@ function TicketCard({
         </Button>
       )}
     </li>
+  )
+}
+
+/** Two bands on a phone: the figures, then the methods on one line that scrolls sideways. */
+function SummaryBar({ sums, canSeeProfit, methodName }: { sums: SalesLogTotals; canSeeProfit: boolean; methodName: (code: string) => string }) {
+  const { t } = useI18n()
+  const tt = t.transactions
+  const parts = [
+    ...sums.methods.map((m) => ({ code: m.method, label: methodName(m.method), amount: m.amount })),
+    { code: '', label: t.till.unrecorded, amount: sums.unrecorded },
+  ].filter((p) => p.amount > 0)
+  return (
+    <section aria-label={tt.summary} className="flex flex-col gap-2 rounded-card border border-edge bg-white p-3">
+      <div className="flex items-center justify-between gap-3">
+        <p className="text-2xl font-extrabold sm:text-3xl">
+          <span className="sr-only">{t.till.total}: </span>
+          <Price value={sums.total} />
+        </p>
+        <div className="flex flex-col items-end text-sm sm:flex-row sm:gap-4">
+          <p className="flex gap-2 font-bold">
+            <span>
+              <Template text={tt.salesCount} values={{ n: <Num value={sums.sales} /> }} />
+            </span>
+            {sums.reservations > 0 && (
+              <span>
+                <Template text={tt.reservationsCount} values={{ n: <Num value={sums.reservations} /> }} />
+              </span>
+            )}
+          </p>
+          <p className="flex flex-wrap justify-end gap-x-3 text-slate">
+            <span>
+              {t.tickets.discount}: <Price value={sums.discounts} />
+            </span>
+            {canSeeProfit && sums.profit !== null && (
+              <span className="font-bold text-teal-dark">
+                {tt.profit}: <Price value={sums.profit} />
+              </span>
+            )}
+          </p>
+        </div>
+      </div>
+      {parts.length > 0 && (
+        <ul aria-label={t.till.byMethod} className="flex gap-2 overflow-x-auto">
+          {parts.map((p) => (
+            <li key={p.code} className={`shrink-0 rounded-full px-3 py-1 text-sm font-semibold whitespace-nowrap ${methodTone(p.code)}`}>
+              {p.label} <Price value={p.amount} />
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   )
 }
 

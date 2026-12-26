@@ -182,6 +182,34 @@ export async function getAllSaleTickets(pharmacyId: string, f: TicketFilter): Pr
   }
 }
 
+/** 054: the log's totals, computed by the server with the filters of the list (never from the loaded cards). */
+export type SalesLogTotals = {
+  operations: number
+  sales: number
+  reservations: number
+  total: number
+  discounts: number
+  /** Money with no recorded payment method. */
+  unrecorded: number
+  /** null for a worker. */
+  profit: number | null
+  methods: { method: string; amount: number }[]
+  days: { day: string; operations: number; total: number }[]
+}
+
+export async function getSalesLogTotals(pharmacyId: string, f: TicketFilter, ids: string[] | null = null): Promise<SalesLogTotals> {
+  const { data, error } = await client().rpc('sales_log_totals', {
+    p_pharmacy_id: pharmacyId,
+    p_from: f.from,
+    p_to: f.to,
+    p_seller: f.seller ?? null,
+    p_query: f.query?.trim() || null,
+    p_ids: ids,
+  })
+  if (error) failServer('getSalesLogTotals', error)
+  return data as SalesLogTotals
+}
+
 export type PaymentSummary = {
   by: 'day' | 'month'
   operations: number

@@ -1242,6 +1242,9 @@ const en: Messages = {
     headersMoney: ['Purchase price', 'Cost', 'Profit'],
     download: 'Download Excel',
     downloadPeriod: 'Excel for the whole period',
+    summary: 'Summary',
+    salesCount: 'Sales: {n}',
+    reservationsCount: 'Reservations: {n}',
   },
   bgte: {
     adminLink: 'Import a file for this pharmacy',
