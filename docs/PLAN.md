@@ -455,3 +455,9 @@ Tout est collé dans Supabase, testé (toutes les lignes « نجح »), le code 
 - `056_suppliers_purchases.sql` (اختبار 37)، `057_supplier_debts_returns.sql` (20)، `058_barcode_reference.sql` (18)، ثم مرجع BDPM: `supabase/manual/bdpm_reference_part1..5.sql` (20925 رمزاً، يولّدها `scripts/make_bdpm_reference.py`)، وEdge Function `lookup-product` (Open Beauty Facts).
 - اختبار 037 عُدّل (دوال القراءة الجديدة، يبقى 25). 015 يصير 193 بعد 056، ثم 197 بعد 057، ثم 199 بعد 058.
 - الواجهة: `/pro/suppliers`، `/pro/purchases`، `/pro/purchases/:id`؛ PriceTrio بخانتي الإجمالي؛ استيراد فاتورة المورد؛ «اسم من مرجع» في التعرّف على الباركود؛ تنبيه الاستحقاق، إحصائيات المشتريات، نقد الموردين في الصندوق.
+
+### 2026-12-26 — 059 «البيع داخل الصيدلية فقط» — محلي، **لم يُدفع** (بانتظار لصق 059 بعد 056–058 وتأكيد المستخدم)
+- `059_sale_location.sql` (اختبار 33): إعداد لكل صيدلية (مطفأ، 50–300 م)، أجهزة معتمدة، `private.sale_locations` (موقع كل بيع ومحاولات التزييف). التواقيع القديمة (`sell_cart`، `mark_reservation_collected`، `sell_medicine`) باقية وتخضع للقاعدة؛ الواجهة تستدعي `sell_cart_here` و`mark_reservation_collected_here`. البيع دون اتصال لا يُرفض بل يُعلَّم.
+- 015 يصير 209 (كان 199 بعد 058)؛ لا يتغير غيره.
+- الواجهة: صفحة البيع، تسليم الحجز، `SaleLocationPanel` في الإعدادات، علامة في سجل المعاملات؛ إضافة أندرويد `DawaiLocation` (لم تُترجم محلياً).
+- التفاصيل والحدود: `docs/REPORT-sale-location.md`. ملاحظة: استعلام التواقيع في `015_clock_wrappers` يجد فروقاً سابقة لـ059 (`sell_cart`، `get_pricing_rules`، `admin_*`).
