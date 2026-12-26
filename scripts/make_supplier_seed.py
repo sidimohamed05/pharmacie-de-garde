@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""supabase/manual/fournisseurs_annuaire.csv -> supabase/manual/fournisseurs_seed.sql (pasted by the supervisor).
+"""private_data/directory/fournisseurs_annuaire.csv -> fournisseurs_seed.sql beside it (pasted by the supervisor).
+
+Both carry bank accounts and phone numbers: they stay in private_data, never in git.
 
 The seed only adds: an entry already there (same name or alias) is left as the supervisor keeps it.
 """
@@ -7,7 +9,7 @@ import csv
 import pathlib
 import re
 
-ROOT = pathlib.Path(__file__).resolve().parent.parent / "supabase" / "manual"
+ROOT = pathlib.Path(__file__).resolve().parent.parent / "private_data" / "directory"
 
 
 def text(value):

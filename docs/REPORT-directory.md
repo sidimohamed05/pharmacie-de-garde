@@ -1,6 +1,6 @@
 # تقرير 064–066: تاريخ الفاتورة، دليل الموردين، فواتير الموردين
 
-26 دجمبر 2026. كل شيء في commits محلية ولم يُدفع شيء.
+26 دجمبر 2026. لُصق كل شيء ونجح، ثم دُفع.
 
 ## ترتيب اللصق في SQL Editor
 
@@ -16,7 +16,7 @@
 | 8 | `supabase/migrations/066_invoice_free_codes_payments.sql` | دون خطأ |
 | 9 | `supabase/tests/066_invoice_free_codes_payments_test.sql` | 16 |
 | 10 | `015` ثم `037` | 234، 25 |
-| 11 | `supabase/manual/fournisseurs_seed.sql` | `entries = 15` إن كان الدليل فارغاً |
+| 11 | `private_data/directory/fournisseurs_seed.sql` (خارج git) | `entries = 15` إن كان الدليل فارغاً |
 
 اختياري بعد 066: `056` = 37، `057` = 20، `059` = 33، `061` = 37، `062` = 30، `063` = 28.
 
