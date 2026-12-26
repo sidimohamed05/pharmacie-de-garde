@@ -5,7 +5,7 @@ import { client, failServer } from './client'
  * Refusals (DataError 'rejected'): not_admin, group_not_found, invalid_decision, not_registry_medicine, invalid_state.
  */
 
-export type UnregisteredState = 'pending' | 'preparation' | 'excluded'
+export type UnregisteredState = 'pending' | 'preparation' | 'excluded' | 'unnamed'
 
 export type UnregisteredGroup = {
   /** `c:<barcode>` or `n:<cleaned name>`. */

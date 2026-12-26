@@ -94,6 +94,7 @@ function buildRows(items: Item[], onlyInStock: boolean): BgteSyncRow[] {
       price: row.price,
       barcodes: row.barcodes,
       batches: row.batches,
+      old_keys: row.oldKeys,
     }
     if (isAuto(match) && match.medicine_id) {
       out.push({ ...common, medicine_id: match.medicine_id })
@@ -273,7 +274,10 @@ export function BgteSync({ pharmacyId, pharmacyName, onBehalf = false }: { pharm
             key: r.key,
             barcode: r.barcode || null,
             cip13: [...new Set([...r.cip13, ...r.barcodes.filter((b) => b !== r.barcode && b.length > 7)])],
-            name: r.name,
+            // A nameless line is never matched by its « صنف بلا اسم » label: only by its links and barcodes.
+            name: r.needsName ? '' : r.name,
+            needs_name: r.needsName,
+            old_keys: r.oldKeys,
             link_only: onlyInStock && (r.stock ?? 0) === 0,
           })),
           (done) => setStep({ kind: 'matching', done, total: rows.length }),
@@ -464,6 +468,8 @@ export function BgteSync({ pharmacyId, pharmacyName, onBehalf = false }: { pharm
     const blocked = zeroMissing && finish.tooMany && !confirmMany
     const rows = parsed.rows
     const count = (test: (r: BgteRow) => boolean) => rows.filter(test).length
+    // Nameless lines that no barcode named.
+    const unnamed = items.filter((i) => i.row.needsName && !(isAuto(i.match) && i.match.medicine_id)).length
     return (
       <div className="flex flex-col gap-4">
         {error && <Alert kind="error">{error}</Alert>}
@@ -485,6 +491,20 @@ export function BgteSync({ pharmacyId, pharmacyName, onBehalf = false }: { pharm
           {parsed.badDates > 0 && <Count label={tb.cBadDates} value={parsed.badDates} tone="bg-warn-soft" />}
           {count((r) => r.stock === null) > 0 && <Count label={tb.cNoStock} value={count((r) => r.stock === null)} tone="bg-warn-soft" />}
         </dl>
+        {(parsed.swapped > 0 || unnamed > 0) && (
+          <ul className="list-disc ps-5 text-sm">
+            {parsed.swapped > 0 && (
+              <li>
+                <Template text={tb.swappedNote} values={{ n: <Num value={parsed.swapped} /> }} />
+              </li>
+            )}
+            {unnamed > 0 && (
+              <li>
+                <Template text={tb.unnamedNote} values={{ n: <Num value={unnamed} /> }} />
+              </li>
+            )}
+          </ul>
+        )}
         <h3 className="font-bold">{tb.stockTitle}</h3>
         <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3">
           <Count label={tb.cLinked} value={totals.linked} tone="bg-teal-soft" />

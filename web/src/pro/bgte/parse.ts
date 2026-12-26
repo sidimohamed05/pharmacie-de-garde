@@ -4,6 +4,8 @@
  * texts with spaces / non-breaking spaces / « .000 », codes with trailing spaces, scientific codes, a footer line.
  * Cleaning rules (applied without asking, counted for the preview):
  *   - damaged lines out: empty name, « 0 » or fewer than 2 characters; the « GTI-Palm » footer;
+ *   - THEN name and code swapped back: a name without a letter (digits, a barcode) next to a code with words (051);
+ *   - a name still without a letter: the item is kept, « صنف بلا اسم — code » (the barcode may still name it);
  *   - lines with the SAME cleaned name (upper case, single spaces — never a similarity) are one item: stocks added,
  *     prices of the line with the most stock (else the first non-zero one), every barcode kept;
  *   - negative stock → 0; a code in scientific notation (E+) is not a barcode; 7 digits = CIP7,
@@ -215,9 +217,24 @@ const TOTAL = /^(sous ?)?(totaux|total|totals|subtotal)( |$)/
 /** The cleaned name: upper case, single spaces. Equal names are the same item (same rule as private.import_key, 049). */
 export const nameKey = (name: string): string => `n:${cleanCell(name).toUpperCase()}`.slice(0, 200)
 
+/** How an item without a name is called. The server knows this beginning too (private.is_unnamed_label, 051). */
+export const UNNAMED_PREFIX = 'صنف بلا اسم — '
+
+/** Digits, punctuation or a destroyed barcode (« 6.29E+12 »): not a name. */
+export const isNameless = (name: string): boolean => !/\p{L}/u.test(name) || /^\d+([.,]\d+)?e\+?\d+$/i.test(name)
+
+/** A code column holding the name: two letters at least (« 853-f » is still a code). */
+const isWords = (text: string): boolean => !isNameless(text) && (text.match(/\p{L}/gu)?.length ?? 0) >= 2
+
 type Line = {
   line: number
   name: string
+  /** What the items are keyed and merged by: the name; for a nameless line, its digits. */
+  key: string
+  /** The key an import before 051 used, when the line was swapped. */
+  oldKey: string | null
+  needsName: boolean
+  extraCode: string
   code: string
   kind: CodeKind
   family: string
@@ -239,6 +256,7 @@ export function toBgteRows(table: Table, headerRow: number, columns: BgteColumns
   let negative = 0
   let brokenCodes = 0
   let badDates = 0
+  let swapped = 0
   for (let i = headerRow + 1; i < table.rows.length; i++) {
     const row = table.rows[i]
     const cells = row.map(cleanCell)
@@ -256,11 +274,22 @@ export function toBgteRows(table: Table, headerRow: number, columns: BgteColumns
       damaged++
       continue
     }
+    // Name and code typed in each other's column (before merging by name).
+    const typedCode = get(row, 'code')
+    let code = cleanCode(typedCode)
+    let oldKey: string | null = null
+    if (isNameless(name) && isWords(typedCode)) {
+      oldKey = nameKey(name)
+      code = cleanCode(name)
+      name = typedCode
+      swapped++
+    }
+    const needsName = isNameless(name)
+
     // A file with the dose or the form in their own columns: two doses are two items.
     for (const extra of [get(row, 'dosage'), get(row, 'form')])
       if (extra && !normalize(name).includes(normalize(extra))) name = `${name} ${extra}`
 
-    const code = cleanCode(get(row, 'code'))
     const kind = codeKind(code)
     if (kind === 'scientific') brokenCodes++
 
@@ -278,9 +307,16 @@ export function toBgteRows(table: Table, headerRow: number, columns: BgteColumns
     const badDate = dateText !== '' && expiry === null
     if (badDate) badDates++
 
+    const key = nameKey(name)
+    // A nameless line may be a barcode typed as the name: it finds the item too.
+    const digits = needsName ? cleanCode(name) : ''
     const line: Line = {
       line: i + 1,
-      name,
+      name: needsName ? `${UNNAMED_PREFIX}${code || digits}` : name,
+      key,
+      oldKey,
+      needsName,
+      extraCode: digits !== code && (codeKind(digits) === 'gtin' || codeKind(digits) === 'cip7') ? digits : '',
       code,
       kind,
       family: get(row, 'family'),
@@ -291,7 +327,6 @@ export function toBgteRows(table: Table, headerRow: number, columns: BgteColumns
       expiry,
       badDate,
     }
-    const key = nameKey(name)
     const same = groups.get(key)
     if (same) same.push(line)
     else groups.set(key, [line])
@@ -312,10 +347,13 @@ export function toBgteRows(table: Table, headerRow: number, columns: BgteColumns
     const barcodes = new Set<string>()
     const cip13 = new Set<string>()
     for (const l of lines) {
-      if (l.kind === 'gtin') barcodes.add(l.code)
-      if (l.kind === 'cip7') {
-        barcodes.add(l.code)
-        for (const c of cip7ToCip13(l.code)) cip13.add(c)
+      for (const code of [l.code, l.extraCode]) {
+        const kind = codeKind(code)
+        if (kind === 'gtin') barcodes.add(code)
+        if (kind === 'cip7') {
+          barcodes.add(code)
+          for (const c of cip7ToCip13(code)) cip13.add(c)
+        }
       }
     }
     const dates = new Map<string, number>()
@@ -347,6 +385,9 @@ export function toBgteRows(table: Table, headerRow: number, columns: BgteColumns
       price: pick((l) => l.price),
       batches: [...dates].sort().map(([expires_on, quantity]) => ({ expires_on, quantity })),
       hasDate: lines.some((l) => l.expiry !== null),
+      needsName: first.needsName,
+      // A key that is still the key of another item (a nameless line with the same digits) stays with that item.
+      oldKeys: [...new Set(lines.map((l) => l.oldKey).filter((k): k is string => k !== null && k !== key && !groups.has(k)))],
       flags,
     })
   }
@@ -362,7 +403,7 @@ export function toBgteRows(table: Table, headerRow: number, columns: BgteColumns
     }
   }
   const isBgte = columns.pump !== undefined && columns.price !== undefined && (announced !== null || ignored > 0)
-  return { headerRow, columns, rows, ignored, damaged, merged, negative, brokenCodes, badDates, announced, isBgte }
+  return { headerRow, columns, rows, ignored, damaged, merged, negative, brokenCodes, badDates, swapped, announced, isBgte }
 }
 
 /** One call: header detection + rows. `columns` given = the user's manual mapping (saved for the pharmacy). */

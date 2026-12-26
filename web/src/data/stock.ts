@@ -260,3 +260,17 @@ export async function discardBatch(pharmacyId: string, batchId: number): Promise
   if (error) failServer('discardBatch', error)
   return data as number
 }
+
+/** Medicine ids of the pharmacy's items that still wait for a name (051): kept and sold, hidden from citizens. */
+export async function getUnnamedItems(pharmacyId: string): Promise<Set<string>> {
+  const { data, error } = await client().rpc('stock_unnamed', { p_pharmacy_id: pharmacyId })
+  if (error) failServer('getUnnamedItems', error)
+  return new Set((data as string[] | null) ?? [])
+}
+
+/** Owner / co-owner: names an unnamed item. Returns the name kept. Errors: invalid_name, item_not_found, not_owner. */
+export async function nameItem(pharmacyId: string, medicineId: string, name: string): Promise<string> {
+  const { data, error } = await client().rpc('name_item', { p_pharmacy_id: pharmacyId, p_medicine_id: medicineId, p_name: name })
+  if (error) failServer('nameItem', error)
+  return data as string
+}

@@ -20,6 +20,7 @@ import {
   getStockCosts,
   getStock,
   getStockExpirySummary,
+  getUnnamedItems,
   linkBarcode,
   removeFromStock,
   setSalePrice,
@@ -39,6 +40,7 @@ import { MedicineSuggestBox } from './MedicineSuggestBox'
 import { BatchesSheet } from './BatchesSheet'
 import { ExpiryField } from './ExpiryField'
 import { ExpiryDate } from './ExpiryDate'
+import { UnnamedForm } from './UnnamedForm'
 import { expiryProblem } from '../lib/expiry'
 
 /** At or below this quantity a medicine is shown as "low". */
@@ -48,13 +50,14 @@ const MAX_QUANTITY = 100000
 const STOCK_PAGE = 50
 
 type Medicine = CatalogMedicine
-export type StockFilter = 'all' | 'low' | 'out' | 'noprice'
+export type StockFilter = 'all' | 'low' | 'out' | 'noprice' | 'unnamed'
 type Filter = StockFilter
 
 // Errors are logged by the data layer; the list stays as it was (empty on first load).
 const fetchStock = (pharmacyId: string): Promise<StockItem[]> => getStock(pharmacyId).catch(() => [])
 const fetchCosts = (pharmacyId: string) => getStockCosts(pharmacyId).catch(() => new Map<string, number>())
 const fetchCatalog = (pharmacyId: string): Promise<Medicine[]> => getPharmacyCatalog(pharmacyId).catch(() => [])
+const fetchUnnamed = (pharmacyId: string) => getUnnamedItems(pharmacyId).catch(() => new Set<string>())
 const fetchSummary = (pharmacyId: string): Promise<Map<string, ExpirySummary>> => getStockExpirySummary(pharmacyId).catch(() => new Map())
 
 function matches(m: Medicine, query: string): boolean {
@@ -66,6 +69,9 @@ function levelOf(quantity: number): 'out' | 'low' | 'ok' {
   if (quantity <= LOW_STOCK_THRESHOLD) return 'low'
   return 'ok'
 }
+
+/** Default order: in stock, then « low », then « out » (by name inside each: the list comes sorted). */
+const LEVEL_ORDER = { ok: 0, low: 1, out: 2 }
 
 /** Stock status: word + icon, never color alone. Nothing shown when the stock is fine. */
 function StockBadge({ quantity }: { quantity: number }) {
@@ -84,7 +90,7 @@ function StockBadge({ quantity }: { quantity: number }) {
 function MedicineLabel({ m }: { m: Medicine }) {
   return (
     <span className="flex min-w-0 flex-col items-start">
-      <bdi dir="ltr" className="max-w-full font-medium leading-snug break-words">
+      <bdi dir="auto" className="max-w-full font-medium leading-snug break-words">
         {m.name}
         {m.form && <span className="font-normal text-slate"> · {m.form}</span>}
       </bdi>
@@ -749,11 +755,13 @@ export function StockPanel({
   const [costs, setCosts] = useState<Map<string, number>>(new Map())
   const [batchesItem, setBatchesItem] = useState<{ item: StockItem; adding: boolean; prefill?: { expiry: string | null; lot: string | null } } | null>(null)
   const [scanOpen, setScanOpen] = useState(false)
+  const [unnamed, setUnnamed] = useState<Set<string>>(new Set())
 
   useEffect(() => {
     let active = true
     const apply = (list: StockItem[]) => {
       if (active) setItems(list)
+      void fetchUnnamed(pharmacyId).then((ids) => active && setUnnamed(ids))
       void fetchSummary(pharmacyId).then((map) => active && setSummary(map))
       void fetchCosts(pharmacyId).then((map) => active && setCosts(map))
     }
@@ -786,6 +794,13 @@ export function StockPanel({
     setItems(await fetchStock(pharmacyId))
     setSummary(await fetchSummary(pharmacyId))
     setCosts(await fetchCosts(pharmacyId))
+    setUnnamed(await fetchUnnamed(pharmacyId))
+  }
+
+  const named = (medicineId: string, name: string) => {
+    setItems((list) => list?.map((i) => (i.medicine_id === medicineId ? { ...i, medicine: { ...i.medicine, name } } : i)) ?? null)
+    setUnnamed((ids) => new Set([...ids].filter((id) => id !== medicineId)))
+    setNotice(t.pro.stock.named.replace('{name}', name))
   }
 
   const setQuantityLocally = (medicineId: string, quantity: number) =>
@@ -883,19 +898,23 @@ export function StockPanel({
       low: list.filter((i) => levelOf(i.quantity) === 'low').length,
       out: list.filter((i) => levelOf(i.quantity) === 'out').length,
       noprice: list.filter((i) => i.sale_price === null).length,
+      unnamed: list.filter((i) => unnamed.has(i.medicine_id)).length,
     }
-  }, [items])
+  }, [items, unnamed])
   // The stock list only has shared barcodes; the catalog also has the pharmacy's own.
   const barcodes = useMemo(() => new Map(catalog.map((m) => [m.id, m.barcode])), [catalog])
   const searched = useDeferredValue(query)
   const visible = useMemo(
     () =>
-      (items ?? []).filter(
-        (i) =>
-          (filter === 'all' || (filter === 'noprice' ? i.sale_price === null : levelOf(i.quantity) === filter)) &&
-          matches({ ...i.medicine, barcode: i.medicine.barcode ?? barcodes.get(i.medicine_id) ?? null }, searched),
-      ),
-    [items, filter, searched, barcodes],
+      (items ?? [])
+        .filter(
+          (i) =>
+            (filter === 'all' ||
+              (filter === 'noprice' ? i.sale_price === null : filter === 'unnamed' ? unnamed.has(i.medicine_id) : levelOf(i.quantity) === filter)) &&
+            matches({ ...i.medicine, barcode: i.medicine.barcode ?? barcodes.get(i.medicine_id) ?? null }, searched),
+        )
+        .sort((a, b) => LEVEL_ORDER[levelOf(a.quantity)] - LEVEL_ORDER[levelOf(b.quantity)]),
+    [items, filter, searched, barcodes, unnamed],
   )
   // A big stock (after an import) is shown by pages: the rows have several controls each.
   const listKey = `${filter}|${searched}`
@@ -909,6 +928,7 @@ export function StockPanel({
     { key: 'out', label: t.pro.stock.filterOut },
     // Shown while some medicines have no price (or while it is the chosen filter).
     ...(counts.noprice > 0 || filter === 'noprice' ? [{ key: 'noprice' as const, label: t.pro.stock.filterNoPrice }] : []),
+    ...(counts.unnamed > 0 || filter === 'unnamed' ? [{ key: 'unnamed' as const, label: t.pro.stock.filterUnnamed }] : []),
   ]
 
   return (
@@ -997,6 +1017,8 @@ export function StockPanel({
           ))}
         </div>
 
+        {filter === 'unnamed' && <p className="text-sm text-slate">{t.pro.stock.unnamedHint}</p>}
+
         {items === null ? (
           <p className="text-sm text-slate">{t.common.loading}</p>
         ) : items.length === 0 ? (
@@ -1022,6 +1044,9 @@ export function StockPanel({
                     <StockBadge quantity={item.quantity} />
                   </span>
                   <ExpiryLine summary={summary.get(item.medicine_id)} quantity={item.quantity} onOpen={() => setBatchesItem({ item, adding: false })} name={item.medicine.name} />
+                  {canEdit && filter === 'unnamed' && (
+                    <UnnamedForm pharmacyId={pharmacyId} medicineId={item.medicine_id} label={item.medicine.name} onNamed={(name) => named(item.medicine_id, name)} />
+                  )}
                 </div>
                 {canEdit ? (
                   <div className="flex items-center gap-2">

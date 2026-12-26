@@ -58,6 +58,10 @@ export type BgteRow = {
   /** Boxes by expiry date, when the file gives dates. */
   batches: { expires_on: string; quantity: number }[]
   hasDate: boolean
+  /** No name anywhere in the file: imported as « صنف بلا اسم — code » until the pharmacist names it (051). */
+  needsName: boolean
+  /** Keys an earlier import used for this item (the digits of a swapped line), to correct it instead of adding another. */
+  oldKeys: string[]
   flags: RowFlag[]
 }
 
@@ -76,6 +80,8 @@ export type ParsedFile = {
   /** Codes in scientific notation (E+). */
   brokenCodes: number
   badDates: number
+  /** Lines whose name and code were typed in each other's column, put back (051). */
+  swapped: number
   /** Number of items the title block announces (« Nombre d'articles »), when readable. */
   announced: number | null
   /** The export of the BGTE software: a full stock, so what disappeared may go to 0. */

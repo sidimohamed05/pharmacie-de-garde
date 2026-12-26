@@ -79,6 +79,10 @@ export type BgteMatchRow = {
   cip13: string[]
   name: string
   link_only?: boolean
+  /** Keys an earlier import used for this item (swapped lines, 051). */
+  old_keys?: string[]
+  /** No name in the file: an item already imported is looked up by its barcode again (051). */
+  needs_name?: boolean
 }
 
 const MATCH_SIZE = 250
@@ -131,6 +135,7 @@ export type BgteSyncRow = {
   label?: string
   /** Every code of the item: each one finds it at the till. */
   barcodes?: string[]
+  old_keys?: string[]
   /** Boxes by expiry date, when the file gives dates. */
   batches?: { expires_on: string; quantity: number }[]
 }
