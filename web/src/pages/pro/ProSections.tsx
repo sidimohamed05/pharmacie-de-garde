@@ -21,6 +21,7 @@ import { PushSettings } from '../../pro/PushSettings'
 import { ProPage } from '../../pro/ProPage'
 import { RequestsPanel } from '../../pro/RequestsPanel'
 import { BackupPanel } from '../../pro/BackupPanel'
+import { SaleSettingsPanel } from '../../pro/SaleSettingsPanel'
 import { SettingsPanel } from '../../pro/SettingsPanel'
 import { PricingPanel } from '../../pro/bgte/PricingPanel'
 import { useRequests } from '../../pro/shell'
@@ -201,6 +202,7 @@ function PharmacistSettingsPage() {
           <div className="flex min-w-0 flex-col gap-4">
             <PharmacyDetailsPanel membership={membership} onSaved={() => void refresh()} />
             <SettingsPanel membership={membership} onSaved={() => void refresh()} />
+            <SaleSettingsPanel key={membership.pharmacy_id} pharmacyId={membership.pharmacy_id} />
             <PricingPanel pharmacyId={membership.pharmacy_id} />
             <BackupPanel membership={membership} />
           </div>
