@@ -449,3 +449,9 @@ Tout est collé dans Supabase, testé (toutes les lignes « نجح »), le code 
 - `055_sales_log_matched.sql`: `sales_log_totals` تعيد أيضاً `matched` (عدد الأدوية المطابقة، العلب، المبلغ، الربح = null للعامل) عند البحث باسم دواء؛ الإجماليات لا تتغير. اختبار 12 صفاً.
 - الواجهة: سطر في شريط ملخص `/pro/transactions`. Excel دون تغيير (ورقة «الأدوية» تكفي).
 - محلياً: 055=12، 054=13، 037=25، 015=181. لم تُجرَّب الشاشة في المتصفح. ترتيب: لصق 055 ← اختباره (12) ← 054 (13) ← push.
+
+### 2026-12-26 — 056–058: الموردون والمشتريات والتعرّف بالباركود — محلي، **لم يُدفع** (بانتظار اللصق وتأكيد المستخدم)
+- التفاصيل وترتيب اللصق والحدود: `docs/REPORT-purchases.md`.
+- `056_suppliers_purchases.sql` (اختبار 37)، `057_supplier_debts_returns.sql` (20)، `058_barcode_reference.sql` (18)، ثم مرجع BDPM: `supabase/manual/bdpm_reference_part1..5.sql` (20925 رمزاً، يولّدها `scripts/make_bdpm_reference.py`)، وEdge Function `lookup-product` (Open Beauty Facts).
+- اختبار 037 عُدّل (دوال القراءة الجديدة، يبقى 25). 015 يصير 193 بعد 056، ثم 197 بعد 057، ثم 199 بعد 058.
+- الواجهة: `/pro/suppliers`، `/pro/purchases`، `/pro/purchases/:id`؛ PriceTrio بخانتي الإجمالي؛ استيراد فاتورة المورد؛ «اسم من مرجع» في التعرّف على الباركود؛ تنبيه الاستحقاق، إحصائيات المشتريات، نقد الموردين في الصندوق.
