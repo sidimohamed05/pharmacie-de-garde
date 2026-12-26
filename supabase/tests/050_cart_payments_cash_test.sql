@@ -48,7 +48,7 @@ begin
     perform set_config('request.jwt.claims', as_w, true);
     j := public.get_sale_settings(a);
     names := array_append(names, 'default: a worker may not change prices; only cash is accepted'::text);
-    oks := array_append(oks, not (j ->> 'can_edit_price')::boolean and jsonb_array_length(j -> 'methods') = 5
+    oks := array_append(oks, not (j ->> 'can_edit_price')::boolean and jsonb_array_length(j -> 'methods') = 6
       and (select count(*) from jsonb_array_elements(j -> 'methods') e where (e.value ->> 'enabled')::boolean) = 1);
     details := array_append(details, j ->> 'can_edit_price');
     begin perform public.set_sale_settings(a, true, 100, null); got := 'ok'; exception when others then got := sqlerrm; end;
