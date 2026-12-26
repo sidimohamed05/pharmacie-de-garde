@@ -492,7 +492,7 @@ const en: Messages = {
       group_not_found: 'This group no longer exists (another supervisor may have decided it).',
       invalid_decision: 'Invalid decision.',
       invalid_state: 'Invalid state.',
-      too_many_private_products: 'A pharmacy cannot hold more than 20,000 pharmacy products.',
+      too_many_private_products: 'A pharmacy cannot hold more than 100,000 pharmacy products.',
       private_product_name_clash: 'A product with this name could not be created. Rename it in the file.',
       invalid_role: 'Invalid role.',
       viewer_account: 'A viewer account cannot do this.',

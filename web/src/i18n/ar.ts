@@ -490,7 +490,7 @@ const ar = {
       group_not_found: 'هذه المجموعة لم تعد موجودة (ربما قرّرها مشرف آخر).',
       invalid_decision: 'قرار غير صالح.',
       invalid_state: 'حالة غير صالحة.',
-      too_many_private_products: 'لا يمكن أن تحمل الصيدلية أكثر من 20000 منتج خاص.',
+      too_many_private_products: 'لا يمكن أن تحمل الصيدلية أكثر من 100000 منتج خاص.',
       private_product_name_clash: 'تعذّر إنشاء منتج بهذا الاسم. غيّر اسمه في الملف.',
       invalid_role: 'دور غير صالح.',
       viewer_account: 'حساب المراقب لا يمكنه هذه العملية.',

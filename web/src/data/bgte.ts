@@ -4,7 +4,7 @@ import { client, failServer } from './client'
  * BGTE stock synchronisation (046) and the margin rule.
  * Refusals (DataError 'rejected', server key as message): not_owner, subscription_inactive, invalid_quantity,
  * medicine_not_found, import_too_many_rows, sync_not_found, sync_closed, too_many_missing, invalid_rate, not_admin,
- * too_many_private_products (a pharmacy cannot hold more than 20000 pharmacy products).
+ * too_many_private_products (a pharmacy cannot hold more than 100000 pharmacy products).
  * « row N » is in DataError.details for a bad row of a chunk.
  */
 
