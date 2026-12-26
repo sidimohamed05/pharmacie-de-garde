@@ -34,6 +34,8 @@ import { useMembership, type Membership } from '../../pro/membership'
 import { costOk, parseCost, parsePrice } from '../../pro/price'
 import { PriceTrio } from '../../pro/PriceTrio'
 import { ProPage } from '../../pro/ProPage'
+import { SaleLocationNotice } from '../../pro/SaleLocationNotice'
+import { useSaleLocation } from '../../pro/useSaleLocation'
 import { BarcodeScanner } from '../../sell/BarcodeScanner'
 import { isValidBarcode, normalizeBarcode, scanFeedback, unlockFeedback, couldBeCode, startsAsCode } from '../../sell/scan'
 
@@ -255,6 +257,8 @@ function Seller({ membership }: { membership: Membership }) {
   const [busy, setBusy] = useState(false)
   const [done, setDone] = useState<Done | null>(null)
   const cart = useCart(pharmacyId)
+  // 059: the position is read when the page opens, and checked again at each confirmation.
+  const where = useSaleLocation(pharmacyId, data?.location)
 
   const reload = useCallback(() => setVersion((v) => v + 1), [])
   useEffect(() => {
@@ -332,6 +336,8 @@ function Seller({ membership }: { membership: Membership }) {
   const sell = async (payments: CartPayment[], cashReceived: number | null) => {
     setBusy(true)
     setError(null)
+    const checked = await where.check()
+    if (!checked.ok) return setBusy(false)
     const sale = {
       key: cart.cart.key,
       pharmacyId,
@@ -343,6 +349,8 @@ function Seller({ membership }: { membership: Membership }) {
       discount: sum.discount,
       payments,
       cashReceived,
+      location: checked.location,
+      device: checked.device,
     }
     try {
       const sent = await sellOrQueue(sale, { total: sum.total, lines: sum.lines.map((l) => ({ name: l.item.name, quantity: l.quantity })) })
@@ -356,7 +364,7 @@ function Seller({ membership }: { membership: Membership }) {
       // A refusal about one medicine names it.
       const id = (e as { details?: string | null }).details
       const name = id ? items.get(id)?.name : undefined
-      setError(name ? `${name}: ${proErrorMessage(e, t)}` : proErrorMessage(e, t))
+      if (!where.refused(e)) setError(name ? `${name}: ${proErrorMessage(e, t)}` : proErrorMessage(e, t))
       reload()
     } finally {
       setBusy(false)
@@ -434,6 +442,7 @@ function Seller({ membership }: { membership: Membership }) {
         </p>
       )}
       <PendingSales pharmacyId={pharmacyId} onSent={reload} />
+      <SaleLocationNotice rule={data.location} state={where} />
 
       {done && (
         <section role="status" className="flex flex-col items-start gap-1 rounded-card border border-teal bg-teal-soft p-4">

@@ -1,4 +1,5 @@
-import { channelName, client, fail, failRpc, isInvalidId } from './client'
+import type { SalePosition } from '../lib/saleLocation'
+import { channelName, client, fail, failRpc, failServer, isInvalidId } from './client'
 import {
   DataError,
   RESERVATION_ERROR_CODES,
@@ -257,7 +258,12 @@ export async function rejectReservation(id: string, reason: string): Promise<voi
 }
 
 /** Member: the citizen picked it up. The boxes leave the stock (same rule as a sale). */
-export async function markReservationCollected(id: string): Promise<void> {
-  const { error } = await client().rpc('mark_reservation_collected', { p_reservation_id: id })
-  if (error) failRpc('markReservationCollected', error, RESERVATION_ERROR_CODES)
+export async function markReservationCollected(id: string, location: SalePosition | null, device: string | null): Promise<void> {
+  const { error } = await client().rpc('mark_reservation_collected_here', { p_reservation_id: id, p_location: location, p_device: device })
+  if (!error) return
+  // 059: the position rule answers with its own keys.
+  if (/^(sale_location_required|location_stale|location_inaccurate|mock_location|outside_pharmacy)$/.test(error.message)) {
+    failServer('markReservationCollected', error)
+  }
+  failRpc('markReservationCollected', error, RESERVATION_ERROR_CODES)
 }

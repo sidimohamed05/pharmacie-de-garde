@@ -1,5 +1,7 @@
+import { registerPlugin } from '@capacitor/core'
 import type { LatLng } from './geo'
 import { isNativeApp } from './native'
+import type { SaleFix } from './saleLocation'
 
 export type PositionFix = { ok: true; pos: LatLng; accuracy: number }
 export type PositionFailure = { ok: false; reason: 'denied' | 'timeout' | 'unavailable' }
@@ -80,4 +82,40 @@ export function watchPosition(onFix: (fix: PositionFix | PositionFailure) => voi
     { enableHighAccuracy: true, timeout: 20000, maximumAge: 5000 },
   )
   return () => navigator.geolocation.clearWatch(id)
+}
+
+// ---------------------------------------------------------------------------- the position of a sale (059)
+
+/** Local plugin (SaleLocationPlugin.java): the geolocation plugin does not tell a mock position apart. */
+const saleLocationPlugin = registerPlugin<{
+  current(): Promise<{ lat: number; lng: number; accuracy: number; ageMs: number; mock: boolean }>
+  openSettings(options: { app: boolean }): Promise<void>
+}>('DawaiLocation')
+
+/** One fresh, high accuracy fix for a sale. Never rejects. No tracking: one reading per call. */
+export async function saleFix(): Promise<SaleFix> {
+  if (!isNativeApp) {
+    const fix = await currentPosition({ timeout: 15_000, maximumAge: 0 })
+    return fix.ok ? { ok: true, ...fix.pos, accuracy: fix.accuracy, at: Date.now(), mock: false } : fix
+  }
+  try {
+    const { Geolocation } = await import('@capacitor/geolocation')
+    let perm = await Geolocation.checkPermissions()
+    if (perm.location !== 'granted' && perm.coarseLocation !== 'granted') perm = await Geolocation.requestPermissions()
+    if (perm.location !== 'granted' && perm.coarseLocation !== 'granted') return { ok: false, reason: 'denied' }
+  } catch {
+    return { ok: false, reason: 'off' } // the geolocation plugin throws when location is turned off
+  }
+  try {
+    const { ageMs, ...fix } = await saleLocationPlugin.current()
+    return { ok: true, ...fix, at: Date.now() - ageMs }
+  } catch (error) {
+    const code = (error as { code?: string }).code
+    return { ok: false, reason: code === 'off' || code === 'denied' || code === 'timeout' ? code : 'unavailable' }
+  }
+}
+
+/** Android app only: the phone's location settings (`off`), or this app's page (permission refused). */
+export function openLocationSettings(reason: 'off' | 'denied'): Promise<void> {
+  return saleLocationPlugin.openSettings({ app: reason === 'denied' }).catch(() => {})
 }

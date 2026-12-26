@@ -1,14 +1,15 @@
-import { ArrowRightLeft, Download, History, LoaderCircle, Receipt, Search, TriangleAlert, Wallet } from 'lucide-react'
+import { ArrowRightLeft, Download, History, LoaderCircle, Receipt, Search, TriangleAlert, Wallet, MapPinOff } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, Navigate, useSearchParams } from 'react-router'
 import { Alert, Button } from '../../components/Form'
-import { DateText, Num, Price, TimeOfDay } from '../../components/Numbers'
+import { DateText, Num, Price, TimeOfDay, Distance } from '../../components/Numbers'
 import { Plural, Template } from '../../components/Template'
 import { BottomSheet } from '../../components/ui/BottomSheet'
 import {
   changeSalePayments,
   getAllSaleTickets,
   getSalesLogTotals,
+  getSaleLocationFlags,
   getSaleTickets,
   getSellers,
   TICKETS_PAGE,
@@ -16,6 +17,7 @@ import {
   type SalePaymentMethod,
   type SalesLogTotals,
   type Seller,
+  type SaleLocationFlag,
   type Ticket,
   type TicketFilter,
 } from '../../data'
@@ -68,6 +70,18 @@ function Log({ pharmacyId, canSeeProfit }: { pharmacyId: string; canSeeProfit: b
   const [sums, setSums] = useState<SalesLogTotals | null>(null)
   // A corrected payment moves money between methods: the totals are read again.
   const [corrected, setCorrected] = useState(0)
+  // 059: the sales made outside the pharmacy (or without a position), for the cards shown.
+  const [flags, setFlags] = useState<Map<string, SaleLocationFlag>>(new Map())
+  useEffect(() => {
+    let active = true
+    if (!rows?.length) return
+    getSaleLocationFlags(pharmacyId, rows.slice(-500).map((r) => r.id))
+      .then((found) => active && setFlags((old) => new Map([...old, ...found.map((f) => [f.ticket_id, f] as const)])))
+      .catch(() => {}) // a viewer does not sell: no flags
+    return () => {
+      active = false
+    }
+  }, [pharmacyId, rows])
 
   // The search waits for a pause in typing.
   useEffect(() => {
@@ -258,7 +272,7 @@ function Log({ pharmacyId, canSeeProfit }: { pharmacyId: string; canSeeProfit: b
                 </div>
                 <ul className="flex flex-col gap-2">
                   {g.tickets.map((r) => (
-                    <TicketCard key={r.id} ticket={r} canSeeProfit={canSeeProfit} methodName={name} onChangePayment={() => setEditing(r)} />
+                    <TicketCard key={r.id} ticket={r} flag={flags.get(r.id)} canSeeProfit={canSeeProfit} methodName={name} onChangePayment={() => setEditing(r)} />
                   ))}
                 </ul>
               </section>
@@ -343,11 +357,13 @@ function ChangePayment({
 
 function TicketCard({
   ticket,
+  flag,
   canSeeProfit,
   methodName,
   onChangePayment,
 }: {
   ticket: Ticket
+  flag?: SaleLocationFlag
   canSeeProfit: boolean
   methodName: (code: string) => string
   onChangePayment: () => void
@@ -377,6 +393,21 @@ function TicketCard({
           )}
         </div>
       </div>
+
+      {flag && (
+        <p className="flex items-center gap-2 rounded-control bg-warn-soft px-3 py-2 text-sm font-semibold">
+          <MapPinOff size={16} aria-hidden="true" className="shrink-0 text-warn-ink" />
+          <span>
+            {t.saleLocation.status[flag.status]}
+            {flag.status === 'outside' && flag.distance_m !== null && (
+              <>
+                {' · '}
+                <Distance meters={flag.distance_m} />
+              </>
+            )}
+          </span>
+        </p>
+      )}
 
       <ul className="flex flex-col divide-y divide-edge border-y border-edge">
         {ticket.lines.map((l) => (

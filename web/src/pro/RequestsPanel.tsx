@@ -1,4 +1,4 @@
-import { useId, useState, type FormEvent } from 'react'
+import { useEffect, useId, useState, type FormEvent } from 'react'
 import { Check, CircleX, Clock, PackageCheck, Phone as PhoneIcon, Search, StickyNote, type LucideIcon } from 'lucide-react'
 import { HolderLine } from '../citizen/HolderLine'
 import { Alert, Button, Form } from '../components/Form'
@@ -7,8 +7,10 @@ import { Ltr, Phone, TimeOfDay } from '../components/Numbers'
 import { Plural, Template } from '../components/Template'
 import {
   acceptReservation,
+  getSaleLocationRule,
   markReservationCollected,
   rejectReservation,
+  type SaleLocationRule,
   reservationStatusAt,
   type Reservation,
   type ReservationStatus,
@@ -19,6 +21,9 @@ import { reservationErrorMessage } from '../lib/reservationErrors'
 import { ExpiryCountdown } from './ExpiryCountdown'
 import { isStaleError, type ReservationRequests } from './requests'
 import { useRequests } from './shell'
+import { saleDeviceToken } from '../lib/saleDevice'
+import { SaleLocationNotice } from './SaleLocationNotice'
+import { useSaleLocation } from './useSaleLocation'
 
 export type Feedback = { kind: 'success' | 'error' | 'info'; text: string } | null
 
@@ -110,17 +115,33 @@ function CollectConfirm({ r, onDone, onCancel }: { r: Reservation; onDone: (f: F
   const { act } = useRequests()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  // 059: collecting is selling. undefined: the rule is being read.
+  const [rule, setRule] = useState<SaleLocationRule | null | undefined>(undefined)
+  const [version, setVersion] = useState(0)
+  const where = useSaleLocation(r.pharmacy.id, rule)
+  useEffect(() => {
+    let active = true
+    getSaleLocationRule(r.pharmacy.id, saleDeviceToken())
+      .then((next) => active && setRule(next))
+      .catch(() => active && setRule(null)) // the server still checks
+    return () => {
+      active = false
+    }
+  }, [r.pharmacy.id, version])
   const confirm = async () => {
     setBusy(true)
     setError(null)
+    const checked = await where.check()
+    if (!checked.ok) return setBusy(false)
     try {
-      await act(() => markReservationCollected(r.id))
+      await act(() => markReservationCollected(r.id, checked.location, checked.device))
       onDone({ kind: 'success', text: t.requests.collectedDone })
     } catch (e) {
       const text = reservationErrorMessage(e, t)
       // Already handled elsewhere: the list has just been reloaded, close this form.
       if (isStaleError(e)) return onDone({ kind: 'info', text })
-      setError(text)
+      if (!where.refused(e)) setError((e as { message?: string }).message === 'sale_location_required' ? t.pro.errors.sale_location_required : text)
+      setVersion((v) => v + 1) // the rule may have changed
       setBusy(false)
     }
   }
@@ -138,9 +159,10 @@ function CollectConfirm({ r, onDone, onCancel }: { r: Reservation; onDone: (f: F
       </p>
       {r.medicine.holder && <HolderLine holder={r.medicine.holder} />}
       <p className="text-sm text-slate">{t.requests.stockNote}</p>
+      <SaleLocationNotice rule={rule} state={where} />
       {error && <Alert kind="error">{error}</Alert>}
       <div className="flex gap-2">
-        <Button onClick={confirm} loading={busy}>
+        <Button onClick={confirm} loading={busy} disabled={rule === undefined}>
           <PackageCheck size={18} aria-hidden="true" />
           {t.requests.collected}
         </Button>

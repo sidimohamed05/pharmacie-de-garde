@@ -1,3 +1,4 @@
+import type { SalePosition } from '../lib/saleLocation'
 import { client, failServer } from './client'
 
 /*
@@ -84,16 +85,20 @@ export type CartSale = {
   discount: number
   payments: CartPayment[]
   cashReceived: number | null
+  /** 059, when the pharmacy sells inside only: the position read at confirm time, and this device. */
+  location?: SalePosition | null
+  device?: string | null
 }
 export type CartResult = { ticket_id: string; total: number; change: number; stock: { medicine_id: string; quantity: number }[] }
 
 /**
  * Any writing member. soldAt: a sale made earlier without a connection (7 days at most).
  * Errors: insufficient_stock, not_in_stock_list, price_required, price_not_allowed, discount_too_high,
- * method_not_enabled, payment_mismatch, invalid_cart, invalid_quantity, invalid_price, invalid_cash.
+ * method_not_enabled, payment_mismatch, invalid_cart, invalid_quantity, invalid_price, invalid_cash,
+ * sale_location_required, location_stale, location_inaccurate, mock_location, outside_pharmacy (details = metres).
  */
 export async function sellCart(sale: CartSale, soldAt?: string): Promise<CartResult> {
-  const { data, error } = await client().rpc('sell_cart', {
+  const { data, error } = await client().rpc('sell_cart_here', {
     p_pharmacy_id: sale.pharmacyId,
     p_key: sale.key,
     p_items: sale.items,
@@ -101,6 +106,8 @@ export async function sellCart(sale: CartSale, soldAt?: string): Promise<CartRes
     p_payments: sale.payments,
     p_cash_received: sale.cashReceived,
     p_sold_at: soldAt ?? null,
+    p_location: sale.location ?? null,
+    p_device: sale.device ?? null,
   })
   if (error) failServer('sellCart', error)
   return data as CartResult

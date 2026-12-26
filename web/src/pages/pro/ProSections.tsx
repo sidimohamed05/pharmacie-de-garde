@@ -21,6 +21,7 @@ import { PushSettings } from '../../pro/PushSettings'
 import { ProPage } from '../../pro/ProPage'
 import { RequestsPanel } from '../../pro/RequestsPanel'
 import { BackupPanel } from '../../pro/BackupPanel'
+import { SaleLocationPanel } from '../../pro/SaleLocationPanel'
 import { SaleSettingsPanel } from '../../pro/SaleSettingsPanel'
 import { PurchaseSettingsPanel } from '../../pro/purchases/PurchaseSettingsPanel'
 import { SettingsPanel } from '../../pro/SettingsPanel'
@@ -204,6 +205,7 @@ function PharmacistSettingsPage() {
             <PharmacyDetailsPanel membership={membership} onSaved={() => void refresh()} />
             <SettingsPanel membership={membership} onSaved={() => void refresh()} />
             <SaleSettingsPanel key={membership.pharmacy_id} pharmacyId={membership.pharmacy_id} />
+            <SaleLocationPanel key={`location-${membership.pharmacy_id}`} pharmacyId={membership.pharmacy_id} />
             <PurchaseSettingsPanel key={`purchases-${membership.pharmacy_id}`} pharmacyId={membership.pharmacy_id} />
             <PricingPanel pharmacyId={membership.pharmacy_id} />
             <BackupPanel membership={membership} />
