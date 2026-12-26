@@ -1,5 +1,5 @@
-import { CircleCheck, CircleX, CloudOff, LoaderCircle, PackagePlus, Pill, Plus, ScanBarcode, Search, TriangleAlert } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
+import { CircleCheck, CircleX, CloudOff, LoaderCircle, PackagePlus, Pill, ScanBarcode, Search, TriangleAlert, X } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type RefObject } from 'react'
 import { Alert, Button, Form, TextField } from '../../components/Form'
 import { Ago, Ltr, Num, Price } from '../../components/Numbers'
 import { Plural, Template } from '../../components/Template'
@@ -37,7 +37,6 @@ import { BarcodeScanner } from '../../sell/BarcodeScanner'
 import { isValidBarcode, normalizeBarcode, scanFeedback, unlockFeedback } from '../../sell/scan'
 
 type Medicine = CatalogMedicine
-type Mode = 'scan' | 'name'
 /** A code that is not in this pharmacy's list: what the dictionary says about it. */
 type Unknown = { code: string; medicine: Medicine | null; resolution: SuggestedBarcode | DisputedBarcode | UnknownBarcode | null }
 
@@ -123,31 +122,92 @@ function NotStocked({ pharmacyId, medicine, isOwner, onAdded }: { pharmacyId: st
   )
 }
 
-/** Search this pharmacy's stock by brand name or active ingredient; a pick puts one box in the cart. */
-function NameSearch({ pharmacyId, items, onPick }: { pharmacyId: string; items: SellItem[]; onPick: (item: SellItem) => void }) {
+/** Text that is a barcode (typed, or sent by a hand scanner) rather than a medicine name. */
+const startsAsCode = (text: string) => /^(\][A-Za-z]\d)?\(?\d{6}/.test(text)
+const couldBeCode = (text: string) => /^[0-9A-Za-z-]*\d{4}[0-9A-Za-z-]*$/.test(text)
+
+/** Focus without moving the page: the box is already on screen (sticky). */
+const focusBox = (ref: RefObject<HTMLInputElement | null>) => ref.current?.focus({ preventScroll: true })
+
+/**
+ * The one box of the sale: a name (this pharmacy's stock; a pick puts one box in the cart) or a barcode
+ * (Enter), with the camera button inside.
+ */
+function AddBox({
+  pharmacyId,
+  items,
+  inputRef,
+  query,
+  onQuery,
+  onPick,
+  onCode,
+  scanning,
+  onToggleScan,
+}: {
+  pharmacyId: string
+  items: SellItem[]
+  inputRef: RefObject<HTMLInputElement | null>
+  query: string
+  onQuery: (text: string) => void
+  onPick: (item: SellItem) => void
+  onCode: (code: string) => void
+  scanning: boolean
+  onToggleScan: () => void
+}) {
   const { t } = useI18n()
-  const [query, setQuery] = useState('')
   const medicines = useMemo(() => items.map(asMedicine), [items])
   const byId = useMemo(() => new Map(items.map((i) => [i.medicine_id, i])), [items])
   const stockIds = useMemo(() => new Set(byId.keys()), [byId])
-  if (items.length === 0) return <p className="text-sm text-slate">{t.sell.nameSearchEmptyStock}</p>
+  // Ready for typing when the page opens, and again after the payment step.
+  useEffect(() => {
+    focusBox(inputRef)
+  }, [inputRef])
+  const text = query.trim()
   return (
     <MedicineSuggestBox
       pharmacyId={pharmacyId}
       items={medicines}
       stockIds={stockIds}
       value={query}
-      onChange={setQuery}
+      onChange={onQuery}
       onPick={(m) => {
         const item = byId.get(m.id)
         if (!item || item.quantity <= 0) return
-        setQuery('')
         onPick(item)
       }}
-      placeholder={t.sell.nameSearchPlaceholder}
-      size="lg"
-      idleHint={t.sell.nameSearchHint}
-      noMatch={t.sell.nameSearchNoMatch}
+      placeholder={t.cart.searchPlaceholder}
+      prominent
+      inputRef={inputRef}
+      onSubmitText={(value) => {
+        // A name that matches nothing but looks like a code (letters and digits) is looked up as one.
+        const code = startsAsCode(value) || (couldBeCode(value) && !medicines.some((m) => m.name.toLowerCase().includes(value.toLowerCase())))
+        if (code) onCode(value)
+        return code
+      }}
+      noMatch={
+        startsAsCode(text) || couldBeCode(text) ? (
+          <button type="button" className="flex min-h-11 w-full items-center gap-2 font-semibold text-teal-dark" onClick={() => onCode(text)}>
+            <Search size={18} aria-hidden="true" />
+            {t.cart.lookupCode} <Ltr>{text}</Ltr>
+          </button>
+        ) : items.length === 0 ? (
+          t.sell.nameSearchEmptyStock
+        ) : (
+          t.sell.nameSearchNoMatch
+        )
+      }
+      end={
+        <button
+          type="button"
+          aria-pressed={scanning}
+          aria-label={scanning ? t.pro.stock.stopScan : t.pro.stock.scanWithCamera}
+          title={scanning ? t.pro.stock.stopScan : t.pro.stock.scanWithCamera}
+          onClick={onToggleScan}
+          className="flex size-11 items-center justify-center rounded-control bg-navy text-white hover:bg-navy/90 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-teal"
+        >
+          {scanning ? <X size={20} aria-hidden="true" /> : <ScanBarcode size={20} aria-hidden="true" />}
+        </button>
+      }
       renderEnd={(m) => {
         const item = byId.get(m.id)
         const quantity = item?.quantity ?? 0
@@ -173,11 +233,6 @@ function NameSearch({ pharmacyId, items, onPick }: { pharmacyId: string; items: 
   )
 }
 
-const modeButton = (active: boolean) =>
-  `inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-control border px-3 text-sm font-medium ${
-    active ? 'border-teal bg-teal-soft text-navy' : 'border-edge bg-white text-slate hover:border-teal'
-  }`
-
 type Done = { queued: boolean; total: number; change: number }
 
 function Seller({ membership }: { membership: Membership }) {
@@ -188,9 +243,11 @@ function Seller({ membership }: { membership: Membership }) {
   const [data, setData] = useState<SellData | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [version, setVersion] = useState(0)
-  const [mode, setMode] = useState<Mode>('scan')
-  const [scanning, setScanning] = useState(true)
-  const [manual, setManual] = useState('')
+  const [scanning, setScanning] = useState(false)
+  const [query, setQuery] = useState('')
+  const searchRef = useRef<HTMLInputElement>(null)
+  const scannerRef = useRef<HTMLDivElement>(null)
+  const unknownRef = useRef<HTMLElement>(null)
   const [added, setAdded] = useState<string | null>(null)
   const [unknown, setUnknown] = useState<Unknown | null>(null)
   const [looking, setLooking] = useState(false)
@@ -240,6 +297,8 @@ function Seller({ membership }: { membership: Membership }) {
     }
     cart.add(item.medicine_id)
     setAdded(item.name)
+    setQuery('')
+    focusBox(searchRef)
   }
 
   const open = async (raw: string, fromCamera: boolean) => {
@@ -250,7 +309,7 @@ function Seller({ membership }: { membership: Membership }) {
     setUnknown(null)
     setError(null)
     setDone(null)
-    setManual('')
+    setQuery('')
     if (!isValidBarcode(code)) return setError(t.pro.errors.invalid_barcode)
     const known = byCode.get(code)
     if (known) return put(known)
@@ -305,15 +364,50 @@ function Seller({ membership }: { membership: Membership }) {
     }
   }
 
-  const choose = (next: Mode) => {
+  const toggleScan = () => {
     unlockFeedback()
-    setMode(next)
     setUnknown(null)
     setAdded(null)
     setError(null)
     setDone(null)
-    setScanning(true)
+    setScanning((open) => !open)
   }
+
+  const openPayment = () => {
+    setError(null)
+    setScanning(false)
+    setPaying(true)
+    window.scrollTo(0, 0)
+  }
+
+  // Computer: « / » or F2 goes to the search box, F9 to the payment.
+  const canPay = data !== null && !paying && !busy && sum.problem === null
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return
+      // A « / » typed in a field is part of the text (« 500/30 »).
+      const typing = e.target instanceof HTMLElement && e.target.closest('input, textarea, select, [contenteditable]') !== null
+      if (e.key === 'F2' || (e.key === '/' && !typing)) {
+        e.preventDefault()
+        if (busy) return
+        setPaying(false)
+        searchRef.current?.focus()
+      } else if (e.key === 'F9') {
+        e.preventDefault()
+        if (canPay) openPayment()
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  })
+
+  // What asks for an answer is brought into view, and the phone keyboard gets out of its way.
+  useEffect(() => {
+    const target = unknown ? unknownRef.current : scanning ? scannerRef.current : null
+    if (!target) return
+    searchRef.current?.blur()
+    target.scrollIntoView({ block: 'center', behavior: 'smooth' })
+  }, [unknown, scanning])
 
   if (!data) {
     return loadError ? (
@@ -367,52 +461,35 @@ function Seller({ membership }: { membership: Membership }) {
         <PaymentStep total={sum.total} methods={methods} busy={busy} error={error} onBack={() => setPaying(false)} onConfirm={(p, c) => void sell(p, c)} />
       ) : (
         <>
-          <div role="group" aria-label={t.sell.modeLabel} className="flex gap-2">
-            <button type="button" aria-pressed={mode === 'scan'} className={modeButton(mode === 'scan')} onClick={() => choose('scan')}>
-              <ScanBarcode size={18} aria-hidden="true" />
-              {t.sell.modeScan}
-            </button>
-            <button type="button" aria-pressed={mode === 'name'} className={modeButton(mode === 'name')} onClick={() => choose('name')}>
-              <Search size={18} aria-hidden="true" />
-              {t.sell.modeName}
-            </button>
-          </div>
+          {/* Stays at the top while the cart scrolls; above the bottom bar only while its list is open. */}
+          <section aria-label={tc.add} className="sticky top-0 z-30 -mx-4 flex flex-col gap-2 bg-mist px-4 py-2 focus-within:z-50 lg:-mx-8 lg:px-8">
+            <AddBox
+              pharmacyId={pharmacyId}
+              items={data.items}
+              inputRef={searchRef}
+              query={query}
+              onQuery={setQuery}
+              onPick={put}
+              onCode={(code) => void open(code, false)}
+              scanning={scanning}
+              onToggleScan={toggleScan}
+            />
+            {added && (
+              <p role="status" className="flex items-center gap-2 text-sm font-semibold text-teal-dark">
+                <CircleCheck size={16} aria-hidden="true" className="shrink-0" />
+                <span className="min-w-0 truncate">
+                  <Template text={tc.added} values={{ name: <bdi dir="ltr">{added}</bdi> }} />
+                </span>
+              </p>
+            )}
+            {error && <Alert kind="error">{error}</Alert>}
+            <p className="hidden text-xs text-slate lg:block">{tc.shortcuts}</p>
+          </section>
 
-          {mode === 'name' && <NameSearch pharmacyId={pharmacyId} items={data.items} onPick={put} />}
-
-          {mode === 'scan' && (
-            <section className="flex flex-col gap-3">
-              {scanning ? (
-                <BarcodeScanner onScan={(text) => void open(text, true)} />
-              ) : (
-                <Button variant="secondary" className="h-12 w-full" onClick={() => choose('scan')}>
-                  <Plus size={20} aria-hidden="true" />
-                  {tc.scanNext}
-                </Button>
-              )}
-              <Form
-                className="flex items-end gap-2"
-                onSubmit={(e) => {
-                  e.preventDefault()
-                  void open(manual, false)
-                }}
-              >
-                <div className="flex-1">
-                  <TextField
-                    label={t.sell.manualLabel}
-                    inputMode="numeric"
-                    dir="ltr"
-                    autoComplete="off"
-                    placeholder="6118000000017"
-                    value={manual}
-                    onChange={(e) => setManual(e.target.value)}
-                  />
-                </div>
-                <Button type="submit" variant="secondary" disabled={manual.trim() === ''}>
-                  {t.sell.search}
-                </Button>
-              </Form>
-            </section>
+          {scanning && (
+            <div ref={scannerRef}>
+              <BarcodeScanner onScan={(text) => void open(text, true)} />
+            </div>
           )}
 
           {looking && (
@@ -421,16 +498,8 @@ function Seller({ membership }: { membership: Membership }) {
               {t.common.loading}
             </p>
           )}
-          {added && (
-            <p role="status" className="inline-flex items-center gap-2 text-sm font-semibold text-teal-dark">
-              <CircleCheck size={16} aria-hidden="true" />
-              <Template text={tc.added} values={{ name: <bdi dir="ltr">{added}</bdi> }} />
-            </p>
-          )}
-          {error && <Alert kind="error">{error}</Alert>}
-
           {unknown && (
-            <section className="flex flex-col gap-3 rounded-card border border-edge bg-white p-4">
+            <section ref={unknownRef} className="flex flex-col gap-3 rounded-card border border-edge bg-white p-4">
               <p className="text-xs text-slate">
                 {t.sell.code} <Ltr className="font-medium text-navy">{unknown.code}</Ltr>
               </p>
@@ -444,6 +513,7 @@ function Seller({ membership }: { membership: Membership }) {
                     onAdded={() => {
                       setUnknown(null)
                       reload()
+                      focusBox(searchRef)
                     }}
                   />
                 </>
@@ -461,7 +531,14 @@ function Seller({ membership }: { membership: Membership }) {
                       onResolved={() => void open(unknown.code, false)}
                     />
                   )}
-                  <Button variant="secondary" onClick={() => choose('name')} className="w-full">
+                  <Button
+                    variant="secondary"
+                    onClick={() => {
+                      setUnknown(null)
+                      focusBox(searchRef)
+                    }}
+                    className="w-full"
+                  >
                     <Search size={18} aria-hidden="true" />
                     {t.sell.searchByNameAndSell}
                   </Button>
@@ -493,12 +570,28 @@ function Seller({ membership }: { membership: Membership }) {
               >
                 {tc.quickCash} · <Price value={sum.total} />
               </Button>
-              <Button variant="secondary" className="h-12 w-full" disabled={sum.problem !== null || busy} onClick={() => setPaying(true)}>
+              <Button variant="secondary" className="h-12 w-full" disabled={sum.problem !== null || busy} onClick={openPayment}>
                 {tc.pay}
               </Button>
               <Button variant="secondary" className="self-center" disabled={busy} onClick={() => window.confirm(tc.clearConfirm) && cart.clear()}>
                 {tc.clear} (<Num value={sum.lines.length} />)
               </Button>
+
+              {/* Phone: the total and the payment stay in reach, above the bottom bar. */}
+              <div aria-hidden="true" className="h-16 lg:hidden" />
+              <div className="fixed inset-x-3 bottom-[calc(122px+env(safe-area-inset-bottom))] z-40 mx-auto flex max-w-[454px] items-center gap-3 rounded-[20px] border border-edge bg-white p-2 ps-4 shadow-float lg:hidden">
+                <div className="min-w-0 flex-1 leading-tight">
+                  <p className="text-xs text-slate">
+                    <Plural n={sum.lines.length} forms={tc.itemCount} />
+                  </p>
+                  <p className="text-xl font-extrabold">
+                    <Price value={sum.total} />
+                  </p>
+                </div>
+                <Button className="h-12 min-w-32" loading={busy} loadingLabel={tc.selling} disabled={sum.problem !== null} onClick={openPayment}>
+                  {tc.payTitle}
+                </Button>
+              </div>
             </>
           )}
         </>

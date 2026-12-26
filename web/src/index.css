@@ -88,6 +88,11 @@
   background-color: var(--color-mist);
   border-color: transparent;
 }
+/* The main search box of a screen keeps its white field and teal frame. */
+.pro-v2 input.search-prominent {
+  background-color: white;
+  border-color: var(--color-teal);
+}
 
 /*
  * Room under the content of a page with the floating BottomNav, so nothing ends hidden behind it:
