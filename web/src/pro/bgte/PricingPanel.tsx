@@ -8,6 +8,7 @@ import { adminSetPricing, getPricingRules, recomputePrices, setPharmacyPricing, 
 import { useI18n } from '../../i18n/context'
 import { proErrorMessage } from '../errors'
 import { resetPricingRules } from '../pricingRules'
+import { ROUNDING_MODES, type RoundingMode } from './rule'
 
 const toRate = (text: string): number | null => {
   const s = text.trim().replace(',', '.')
@@ -17,8 +18,8 @@ const toRate = (text: string): number | null => {
 }
 
 /**
- * The margin rule (046). `pharmacyId` = the pharmacy's own rates (owner / co-owner; an empty field means « the general
- * rate »). `null` = the general rule (supervisor): threshold, both rates and the rounding step.
+ * The margin rule (046, 061): threshold, both rates, rounding method. `pharmacyId` = the pharmacy's own values (owner /
+ * co-owner; an empty field means « the general one »). `null` = the general rule (supervisor).
  */
 export function PricingPanel({ pharmacyId }: { pharmacyId: string | null }) {
   return (
@@ -114,18 +115,20 @@ function RuleForm({ pharmacyId }: { pharmacyId: string | null }) {
   const [threshold, setThreshold] = useState('')
   const [low, setLow] = useState('')
   const [high, setHigh] = useState('')
-  const [rounding, setRounding] = useState('')
+  /** '' = the general method (pharmacy form only). */
+  const [rounding, setRounding] = useState<RoundingMode | ''>('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [saved, setSaved] = useState(false)
 
   const show = (r: PricingRulesData) => {
     setRules(r)
-    setThreshold(String(r.threshold))
-    setRounding(String(r.rounding))
-    // A pharmacy field is empty while it follows the general rate.
-    setLow(pharmacyId && r.low_rate === r.default_low_rate && !r.custom ? '' : String(r.low_rate))
-    setHigh(pharmacyId && r.high_rate === r.default_high_rate && !r.custom ? '' : String(r.high_rate))
+    // A pharmacy field is empty while it follows the general value.
+    const own = <T,>(value: T, general: T): T | '' => (pharmacyId && value === general ? '' : value)
+    setThreshold(String(own(r.threshold, r.default_threshold)))
+    setRounding(own(r.rounding_mode, r.default_rounding_mode))
+    setLow(String(own(r.low_rate, r.default_low_rate)))
+    setHigh(String(own(r.high_rate, r.default_high_rate)))
   }
   useEffect(() => {
     let live = true
@@ -158,22 +161,22 @@ function RuleForm({ pharmacyId }: { pharmacyId: string | null }) {
     event.preventDefault()
     const lowN = toRate(low)
     const highN = toRate(high)
+    const thresholdN = parseAmount(threshold)
+    const badThreshold = threshold.trim() !== '' && !(thresholdN !== null && thresholdN > 0)
     if (pharmacyId) {
-      if ((low.trim() !== '' && lowN === null) || (high.trim() !== '' && highN === null)) return setError(tp.invalid)
-      void run(() => setPharmacyPricing(pharmacyId, low.trim() === '' ? null : lowN, high.trim() === '' ? null : highN))
+      if ((low.trim() !== '' && lowN === null) || (high.trim() !== '' && highN === null) || badThreshold) return setError(tp.invalid)
+      void run(() =>
+        setPharmacyPricing(pharmacyId, {
+          lowRate: low.trim() === '' ? null : lowN,
+          highRate: high.trim() === '' ? null : highN,
+          threshold: threshold.trim() === '' ? null : thresholdN,
+          rounding: rounding || null,
+        }),
+      )
       return
     }
-    const thresholdN = parseAmount(threshold)
-    const roundingN = parseAmount(rounding)
-    if (lowN === null || highN === null || thresholdN === null || !(thresholdN > 0) || roundingN === null) return setError(tp.invalid)
-    void run(() =>
-      adminSetPricing({
-        threshold: thresholdN,
-        lowRate: lowN,
-        highRate: highN,
-        rounding: roundingN,
-      }),
-    )
+    if (lowN === null || highN === null || thresholdN === null || !(thresholdN > 0) || !rounding) return setError(tp.invalid)
+    void run(() => adminSetPricing({ threshold: thresholdN, lowRate: lowN, highRate: highN, rounding }))
   }
 
   return (
@@ -189,14 +192,21 @@ function RuleForm({ pharmacyId }: { pharmacyId: string | null }) {
             values={{
               low: <Num value={rules.default_low_rate} />,
               high: <Num value={rules.default_high_rate} />,
-              threshold: <Num value={rules.threshold} />,
+              threshold: <Num value={rules.default_threshold} />,
+              rounding: tp.roundings[rules.default_rounding_mode],
             }}
           />
         </p>
       )}
-      {!pharmacyId && (
-        <TextField label={tp.threshold} inputMode="decimal" dir="ltr" value={threshold} onChange={(e) => setThreshold(e.target.value)} hint={<AmountEcho text={threshold} />} />
-      )}
+      <TextField
+        label={tp.threshold}
+        inputMode="decimal"
+        dir="ltr"
+        value={threshold}
+        placeholder={pharmacyId && rules ? String(rules.default_threshold) : undefined}
+        onChange={(e) => setThreshold(e.target.value)}
+        hint={<AmountEcho text={threshold} />}
+      />
       <div className="grid grid-cols-2 gap-3">
         <TextField
           label={tp.low}
@@ -215,9 +225,25 @@ function RuleForm({ pharmacyId }: { pharmacyId: string | null }) {
           onChange={(e) => setHigh(e.target.value)}
         />
       </div>
-      {!pharmacyId && (
-        <TextField label={tp.rounding} inputMode="decimal" dir="ltr" value={rounding} onChange={(e) => setRounding(e.target.value)} hint={<AmountEcho text={rounding} />} />
-      )}
+      <label className="flex flex-col gap-1.5 text-sm font-medium">
+        {tp.rounding}
+        <select
+          value={rounding}
+          onChange={(e) => setRounding(e.target.value as RoundingMode | '')}
+          className="h-11 w-full rounded-control border border-edge bg-white px-3 font-normal text-navy"
+        >
+          {pharmacyId && rules && (
+            <option value="">
+              {tp.general}: {tp.roundings[rules.default_rounding_mode]}
+            </option>
+          )}
+          {ROUNDING_MODES.map((mode) => (
+            <option key={mode} value={mode}>
+              {tp.roundings[mode]}
+            </option>
+          ))}
+        </select>
+      </label>
       {error && <Alert kind="error">{error}</Alert>}
       {saved && <Alert kind="success">{tp.saved}</Alert>}
       <div className="flex flex-wrap gap-2">
@@ -229,7 +255,7 @@ function RuleForm({ pharmacyId }: { pharmacyId: string | null }) {
             type="button"
             variant="secondary"
             disabled={busy}
-            onClick={() => void run(() => setPharmacyPricing(pharmacyId, null, null))}
+            onClick={() => void run(() => setPharmacyPricing(pharmacyId, { lowRate: null, highRate: null, threshold: null, rounding: null }))}
           >
             {tp.reset}
           </Button>

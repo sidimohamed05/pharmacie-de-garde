@@ -1,3 +1,4 @@
+import { parseAmount } from '../../lib/amount.ts'
 import { parseCost, parsePrice } from '../price.ts'
 
 /*
@@ -28,6 +29,25 @@ export function costTotalOf(quantity: number | null, cost: Typed): number | null
   const value = parseCost(cost.text)
   if (value === null || quantity === null) return null
   return cost.per === 'total' ? value : round2(value * quantity)
+}
+
+export type Discount = { kind: 'percent' | 'amount'; text: string }
+export const noDiscount: Discount = { kind: 'percent', text: '' }
+
+/**
+ * The line's discount (« remise ») taken off `gross`, as the server does it: a percentage rounded to the cent, or an
+ * amount for the whole line. `invalid`: typed but impossible (above 100 % or above the line).
+ */
+export function lineDiscount(gross: number | null, discount: Discount): { value: number | null; net: number | null; invalid: boolean } {
+  const text = discount.text.trim()
+  const value = text === '' ? 0 : parseAmount(text)
+  if (value === null || (discount.kind === 'percent' && value > 100) || (discount.kind === 'amount' && gross !== null && value > gross))
+    return { value: null, net: gross, invalid: true }
+  if (gross === null || value === 0) return { value: value || null, net: gross, invalid: false }
+  // In cents: 2809.40 at 5 % is exactly 140.47 off.
+  const cents = Math.round(gross * 100)
+  const off = discount.kind === 'amount' ? Math.round(value * 100) : Math.round((cents * Math.round(value * 100)) / 10_000)
+  return { value, net: (cents - off) / 100, invalid: false }
 }
 
 /** Sale price of one box, or null. */

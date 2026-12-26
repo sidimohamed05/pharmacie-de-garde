@@ -96,6 +96,7 @@ export const router = createBrowserRouter([
               { path: '/pro/transactions', lazy: lazyDefault(() => import('./pages/pro/TransactionsPage')) },
               { path: '/pro/cash', lazy: lazyDefault(() => import('./pages/pro/CashPage')) },
               { path: '/pro/suppliers', lazy: lazyDefault(() => import('./pages/pro/SuppliersPage')) },
+              { path: '/pro/suppliers/:id', lazy: lazyDefault(() => import('./pages/pro/StatementPage')) },
               { path: '/pro/purchases', lazy: lazyDefault(() => import('./pages/pro/PurchasesPage')) },
               { path: '/pro/purchases/:id', lazy: lazyDefault(() => import('./pages/pro/PurchasePage')) },
               { path: '/pro/stats', lazy: lazyDefault(() => import('./pages/pro/StatsPage')) },

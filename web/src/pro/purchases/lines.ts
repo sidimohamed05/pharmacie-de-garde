@@ -1,5 +1,5 @@
 import type { Purchase, PurchaseDraftLine, PurchaseLine } from '../../data'
-import { costTotalOf, parseQuantity, saleUnitOf, type Figures, type Typed } from './calc'
+import { costTotalOf, lineDiscount, noDiscount, parseQuantity, saleUnitOf, type Discount, type Figures, type Typed } from './calc'
 
 /** A line of a draft as the editor holds it: the prices as they were typed (per box or for the line). */
 export type EditLine = {
@@ -10,7 +10,9 @@ export type EditLine = {
   form: string
   barcode: string
   quantity: string
+  /** The price on the paper, before the line's discount. */
   cost: Typed
+  discount: Discount
   sale: Typed
   expiry: string
   lot: string
@@ -29,6 +31,7 @@ export function newLine(product: { medicineId: string | null; name: string; form
     barcode: '',
     quantity: '',
     cost: emptyPrice,
+    discount: noDiscount,
     sale: product.price ? { text: String(product.price), per: 'unit' } : emptyPrice,
     expiry: '',
     lot: '',
@@ -45,7 +48,8 @@ export function fromServer(l: PurchaseLine): EditLine {
     barcode: l.barcode ?? '',
     quantity: String(l.quantity),
     // The line total is what the server keeps.
-    cost: l.cost_total === null ? emptyPrice : { text: String(l.cost_total), per: 'total' },
+    cost: l.gross_total === null ? emptyPrice : { text: String(l.gross_total), per: 'total' },
+    discount: l.discount_kind && l.discount_value !== null ? { kind: l.discount_kind, text: String(l.discount_value) } : noDiscount,
     sale: l.sale_price === null ? emptyPrice : { text: String(l.sale_price), per: 'unit' },
     expiry: l.expires_on ?? '',
     lot: l.batch_no ?? '',
@@ -55,11 +59,14 @@ export function fromServer(l: PurchaseLine): EditLine {
 
 export function figuresOf(line: EditLine): Figures {
   const quantity = parseQuantity(line.quantity)
-  return { quantity: quantity ?? 0, costTotal: costTotalOf(quantity, line.cost), saleUnit: saleUnitOf(quantity, line.sale) }
+  const { net } = lineDiscount(costTotalOf(quantity, line.cost), line.discount)
+  return { quantity: quantity ?? 0, costTotal: net, saleUnit: saleUnitOf(quantity, line.sale) }
 }
 
 export function toServer(line: EditLine): PurchaseDraftLine {
   const f = figuresOf(line)
+  const gross = costTotalOf(parseQuantity(line.quantity), line.cost)
+  const { value } = lineDiscount(gross, line.discount)
   return {
     id: line.id,
     medicine_id: line.medicineId,
@@ -67,7 +74,9 @@ export function toServer(line: EditLine): PurchaseDraftLine {
     new_form: line.medicineId ? null : line.form.trim() || null,
     barcode: line.barcode || null,
     quantity: f.quantity,
-    cost_total: f.costTotal,
+    cost_total: gross,
+    discount_kind: value ? line.discount.kind : null,
+    discount_value: value,
     sale_price: f.saleUnit,
     expires_on: line.expiry || null,
     batch_no: line.lot.trim() || null,

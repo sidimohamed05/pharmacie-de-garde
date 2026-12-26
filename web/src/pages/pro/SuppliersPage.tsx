@@ -1,8 +1,8 @@
-import { Archive, ArchiveRestore, Banknote, LoaderCircle, Pencil, Plus, Receipt, Search, Trash2, Truck } from 'lucide-react'
+import { Archive, ArchiveRestore, Banknote, LoaderCircle, Pencil, Plus, Receipt, ScrollText, Search, Trash2, Truck } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { Link, Navigate } from 'react-router'
 import { Alert, Button } from '../../components/Form'
-import { DateText, Phone, Price } from '../../components/Numbers'
+import { DateText, Money, Phone } from '../../components/Numbers'
 import { Plural } from '../../components/Template'
 import { BottomSheet } from '../../components/ui/BottomSheet'
 import { archiveSupplier, deleteSupplier, getPurchaseRights, getSuppliers, type PurchaseRights, type Supplier } from '../../data'
@@ -82,7 +82,9 @@ function List({ pharmacyId }: { pharmacyId: string }) {
   const { rights } = data
   const needle = fold(query.trim())
   const hasArchived = data.suppliers.some((s) => s.archived)
-  const shown = data.suppliers.filter((s) => s.archived === archived && (!needle || fold(`${s.name} ${s.phone ?? ''}`).includes(needle)))
+  const shown = data.suppliers.filter(
+    (s) => s.archived === archived && (!needle || fold([s.name, s.phone, ...s.other_phones, s.rep_name, s.customer_no].join(' ')).includes(needle)),
+  )
   const debt = data.suppliers.reduce((sum, s) => sum + (s.debt ?? 0), 0)
 
   return (
@@ -91,7 +93,7 @@ function List({ pharmacyId }: { pharmacyId: string }) {
         <p className="flex flex-wrap justify-between gap-2 rounded-card bg-navy p-4 font-display text-xl font-extrabold text-white">
           <span>{tp.totalDebt}</span>
           <span className="text-lime">
-            <Price value={Math.round(debt * 100) / 100} />
+            <Money value={Math.round(debt * 100) / 100} />
           </span>
         </p>
       )}
@@ -138,11 +140,35 @@ function List({ pharmacyId }: { pharmacyId: string }) {
                   <p className="font-bold break-words">
                     <bdi>{s.name}</bdi>
                   </p>
-                  {s.phone && (
-                    <a href={`tel:${s.phone.replace(/\s/g, '')}`} className="text-sm text-teal-dark underline">
-                      <Phone value={s.phone} />
-                    </a>
+                  <p className="flex flex-wrap gap-x-3">
+                    {[s.phone, ...s.other_phones].map(
+                      (phone) =>
+                        phone && (
+                          <a key={phone} href={`tel:${phone.replace(/\s/g, '')}`} className="text-sm text-teal-dark underline">
+                            <Phone value={phone} />
+                          </a>
+                        ),
+                    )}
+                  </p>
+                  {s.customer_no && (
+                    <p className="text-sm text-slate">
+                      {tp.customerNo}: <bdi dir="ltr">{s.customer_no}</bdi>
+                    </p>
                   )}
+                  {s.rep_name && (
+                    <p className="text-sm break-words text-slate">
+                      {tp.repName}: <bdi>{s.rep_name}</bdi>
+                    </p>
+                  )}
+                  <p className="text-sm text-slate">
+                    {tp.defaultTerms}: {tp.termsNames[s.terms]}
+                    {s.terms === 'credit' && s.credit_days && (
+                      <>
+                        {' · '}
+                        <Plural n={s.credit_days} forms={tp.days} />
+                      </>
+                    )}
+                  </p>
                   {[s.address, s.bank_account, s.note].filter(Boolean).map((line) => (
                     <p key={line} className="text-sm break-words text-slate">
                       <bdi>{line}</bdi>
@@ -153,7 +179,7 @@ function List({ pharmacyId }: { pharmacyId: string }) {
                   <p className="shrink-0 text-end">
                     <span className="block text-xs text-slate">{tp.owed}</span>
                     <span className={`font-extrabold ${s.debt > 0 ? 'text-warn-ink' : ''}`}>
-                      <Price value={s.debt} />
+                      <Money value={s.debt} />
                     </span>
                   </p>
                 )}
@@ -163,7 +189,7 @@ function List({ pharmacyId }: { pharmacyId: string }) {
                 {s.purchases_total !== null && (
                   <>
                     {' · '}
-                    {tp.purchasesTotal}: <Price value={s.purchases_total} />
+                    {tp.purchasesTotal}: <Money value={s.purchases_total} />
                   </>
                 )}
               </p>
@@ -177,6 +203,12 @@ function List({ pharmacyId }: { pharmacyId: string }) {
                 </p>
               )}
               <div className="flex flex-wrap gap-2">
+                {rights.sees_money && (
+                  <Link to={`/pro/suppliers/${s.id}`} className={action}>
+                    <ScrollText size={16} aria-hidden="true" />
+                    {tp.statement}
+                  </Link>
+                )}
                 <Link to={`/pro/purchases?supplier=${s.id}`} className={action}>
                   <Receipt size={16} aria-hidden="true" />
                   {tp.hisInvoices}
@@ -220,6 +252,7 @@ function List({ pharmacyId }: { pharmacyId: string }) {
           <SupplierForm
             pharmacyId={pharmacyId}
             supplier={sheet.supplier}
+            canSetOpening={rights.can_manage}
             onSaved={() => {
               setSheet(null)
               void load()

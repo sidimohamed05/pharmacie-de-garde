@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { costTotalOf, invoiceTotals, parseQuantity, priceSides, saleUnitOf } from './calc.ts'
+import { costTotalOf, invoiceTotals, lineDiscount, parseQuantity, priceSides, saleUnitOf } from './calc.ts'
 
 test('totals typed: 10 boxes, 4000 and 5000 give 400 and 500 a box', () => {
   assert.deepEqual(priceSides(10, { text: '4000', per: 'total' }), { unit: '400', total: '4000' })
@@ -41,4 +41,13 @@ test('the discount is shared into the profit; unpriced lines are counted apart',
   assert.equal(t.profit, 1400)
   assert.equal(t.unpriced, 1)
   assert.equal(t.boxes, 12)
+})
+
+test('line discount: percent or amount, to the cent', () => {
+  assert.equal(costTotalOf(10, { text: '280.94', per: 'unit' }), 2809.4)
+  assert.equal(lineDiscount(2809.4, { kind: 'percent', text: '5' }).net, 2668.93)
+  assert.equal(lineDiscount(601, { kind: 'amount', text: '1,50' }).net, 599.5)
+  assert.equal(lineDiscount(601, { kind: 'amount', text: '602' }).invalid, true)
+  assert.equal(lineDiscount(601, { kind: 'percent', text: '101' }).invalid, true)
+  assert.deepEqual(lineDiscount(601, { kind: 'percent', text: '' }), { value: null, net: 601, invalid: false })
 })

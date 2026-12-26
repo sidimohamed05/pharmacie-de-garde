@@ -1,12 +1,13 @@
 import { BadgeCheck, Banknote, Clock, Undo2 } from 'lucide-react'
 import { useState } from 'react'
 import { Alert, Button, Form, TextField } from '../../components/Form'
-import { DateText, Num, Price } from '../../components/Numbers'
+import { DateText, Money, Num } from '../../components/Numbers'
 import { BottomSheet } from '../../components/ui/BottomSheet'
 import { returnPurchase, type Purchase, type PurchaseRights } from '../../data'
 import { useI18n } from '../../i18n/context'
 import { proErrorMessage } from '../errors'
 import { useMethods } from '../sales/methods'
+import { InvoicePhotos } from './InvoicePhotos'
 import { MethodChoice } from './MethodChoice'
 import { PaymentForm } from './PaymentForm'
 
@@ -60,6 +61,14 @@ export function InvoiceView({
           <dd>
             <bdi dir="ltr">{purchase.ref}</bdi>
           </dd>
+          {purchase.reference && (
+            <>
+              <dt className="text-slate">{tp.reference2}</dt>
+              <dd>
+                <bdi dir="ltr">{purchase.reference}</bdi>
+              </dd>
+            </>
+          )}
           <dt className="text-slate">{tp.date}</dt>
           <dd>
             <DateText day={purchase.date} />
@@ -74,6 +83,10 @@ export function InvoiceView({
               </dd>
             </>
           )}
+          <dt className="text-slate">{tp.enteredOn}</dt>
+          <dd>
+            <DateText day={purchase.created_at.slice(0, 10)} />
+          </dd>
           {purchase.created_by && (
             <>
               <dt className="text-slate">{tp.createdBy}</dt>
@@ -103,17 +116,17 @@ export function InvoiceView({
           {!!purchase.discount && (
             <p className="flex justify-between gap-2 text-on-navy">
               <span>{tp.discount}</span>
-              <Price value={purchase.discount} />
+              <Money value={purchase.discount} />
             </p>
           )}
           <p className="flex justify-between gap-2 font-display text-2xl font-extrabold">
             <span>{tp.total}</span>
-            <Price value={purchase.total!} />
+            <Money value={purchase.total!} />
           </p>
           {purchase.status === 'approved' && (
             <p className="flex justify-between gap-2 font-bold text-lime">
               <span>{due > 0 ? tp.owed : tp.paidUp}</span>
-              {due > 0 && <Price value={due} />}
+              {due > 0 && <Money value={due} />}
             </p>
           )}
         </section>
@@ -147,10 +160,16 @@ export function InvoiceView({
                   {l.sale_price !== null && (
                     <>
                       {' · '}
-                      {tp.sellUnit}: <Price value={l.sale_price} />
+                      {tp.sellUnit}: <Money value={l.sale_price} />
                     </>
                   )}
                 </span>
+                {l.discount_kind && l.discount_value !== null && l.gross_total !== null && (
+                  <span className="text-sm text-slate">
+                    <Money value={l.gross_total} /> · {tp.lineDiscount}:{' '}
+                    {l.discount_kind === 'percent' ? <bdi dir="ltr">{l.discount_value}%</bdi> : <Money value={l.discount_value} />}
+                  </span>
+                )}
                 {(l.batch_no || l.expires_on) && (
                   <span className="text-sm text-slate">
                     {l.batch_no && <bdi dir="ltr">{l.batch_no}</bdi>}
@@ -167,13 +186,23 @@ export function InvoiceView({
               </span>
               {l.cost_total !== null && (
                 <span className="shrink-0 font-extrabold">
-                  <Price value={l.cost_total} />
+                  <Money value={l.cost_total} />
                 </span>
               )}
             </li>
           ))}
         </ul>
       </section>
+
+      {(rights.sees_money || rights.can_approve) && (
+        <InvoicePhotos
+          pharmacyId={pharmacyId}
+          invoiceId={purchase.id}
+          exists
+          canAdd={rights.can_write && rights.can_approve}
+          canRemove={rights.can_write && (rights.can_manage || (rights.can_approve && purchase.status === 'draft'))}
+        />
+      )}
 
       {purchase.payments.length > 0 && (
         <section className={card}>
@@ -196,7 +225,7 @@ export function InvoiceView({
                   )}
                 </span>
                 <span className="shrink-0 font-bold">
-                  <Price value={p.amount} />
+                  <Money value={p.amount} />
                 </span>
               </li>
             ))}
@@ -215,17 +244,17 @@ export function InvoiceView({
                     <DateText day={r.day} /> · × <Num value={r.boxes} />
                   </span>
                   <span className="font-bold">
-                    <Price value={r.total} />
+                    <Money value={r.total} />
                   </span>
                 </p>
                 {r.debt_reduction > 0 && (
                   <p className="text-slate">
-                    {tp.debtReduced}: <Price value={r.debt_reduction} />
+                    {tp.debtReduced}: <Money value={r.debt_reduction} />
                   </p>
                 )}
                 {r.refund_amount > 0 && (
                   <p className="text-slate">
-                    {tp.refunded}: <Price value={r.refund_amount} /> · {name(r.refund_method ?? 'cash')}
+                    {tp.refunded}: <Money value={r.refund_amount} /> · {name(r.refund_method ?? 'cash')}
                   </p>
                 )}
                 {r.note && (
@@ -341,10 +370,10 @@ function ReturnForm({ pharmacyId, purchase, onDone }: { pharmacyId: string; purc
       </ul>
       {valid && (
         <p className="rounded-control bg-mist p-2 font-bold">
-          {tp.returnValue}: <Price value={total} />
+          {tp.returnValue}: <Money value={total} />
           {refund > 0 && (
             <span className="block font-medium">
-              {tp.toReceive}: <Price value={refund} />
+              {tp.toReceive}: <Money value={refund} />
             </span>
           )}
         </p>

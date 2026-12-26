@@ -20,6 +20,7 @@ export type PurchaseRights = {
 
 export type PurchaseTerms = 'cash' | 'credit'
 export type PurchaseStatus = 'draft' | 'approved'
+export type DiscountKind = 'percent' | 'amount'
 
 export type Supplier = {
   id: string
@@ -29,13 +30,34 @@ export type Supplier = {
   note: string | null
   archived: boolean
   bank_account: string | null
+  /** The pharmacy's number at the supplier. */
+  customer_no: string | null
+  rep_name: string | null
+  other_phones: string[]
+  /** Default payment terms of its invoices. */
+  terms: PurchaseTerms
+  credit_days: number | null
+  /** Owed when the pharmacy started using the app; null for a worker. */
+  opening_balance: number | null
+  opening_date: string | null
   invoices: number
   purchases_total: number | null
   debt: number | null
   last_invoice: { id: string; ref: string; date: string; status: PurchaseStatus } | null
 }
 
-export type SupplierInput = { name: string; phone: string; address: string; bankAccount: string; note: string }
+export type SupplierInput = {
+  name: string
+  phone: string
+  address: string
+  bankAccount: string
+  note: string
+  customerNo: string
+  repName: string
+  otherPhones: string[]
+  terms: PurchaseTerms
+  creditDays: number | null
+}
 
 export type PurchaseSummary = {
   id: string
@@ -61,7 +83,11 @@ export type PurchaseLine = {
   is_new: boolean
   barcode: string | null
   quantity: number
-  /** Purchase price of the whole line (before the invoice discount). */
+  /** quantity × price as written on the paper, before the line's discount. */
+  gross_total: number | null
+  discount_kind: DiscountKind | null
+  discount_value: number | null
+  /** What the line costs: after its own discount, before the invoice discount. */
   cost_total: number | null
   net_total: number | null
   /** Sale price of one box. */
@@ -81,6 +107,10 @@ export type Purchase = {
   terms: PurchaseTerms
   due_date: string | null
   note: string | null
+  /** The supplier's « Référence », optional. */
+  reference: string | null
+  /** Entry date. */
+  created_at: string
   status: PurchaseStatus
   version: number
   sees_costs: boolean
@@ -110,7 +140,10 @@ export type PurchaseDraftLine = {
   new_form: string | null
   barcode: string | null
   quantity: number
+  /** Before the line's discount: the server takes it off. */
   cost_total: number | null
+  discount_kind: DiscountKind | null
+  discount_value: number | null
   sale_price: number | null
   expires_on: string | null
   batch_no: string | null
@@ -126,6 +159,7 @@ export type PurchaseDraft = {
   due_date: string | null
   discount: number
   note: string
+  reference: string
   /** 0 for a new invoice; then what the last save returned. */
   version: number
   lines: PurchaseDraftLine[]
@@ -157,9 +191,68 @@ export async function saveSupplier(pharmacyId: string, supplierId: string | null
     p_address: input.address,
     p_bank_account: input.bankAccount,
     p_note: input.note,
+    p_customer_no: input.customerNo,
+    p_rep_name: input.repName,
+    p_other_phones: input.otherPhones,
+    p_terms: input.terms,
+    p_credit_days: input.creditDays,
   })
   if (error) failServer('saveSupplier', error)
   return data as string
+}
+
+/** Owner / co-owner: what was already owed to the supplier on that day. 0 removes it. */
+export async function setSupplierOpening(pharmacyId: string, supplierId: string, amount: number, date: string | null): Promise<void> {
+  const { error } = await client().rpc('set_supplier_opening', {
+    p_pharmacy_id: pharmacyId,
+    p_supplier_id: supplierId,
+    p_amount: amount,
+    p_date: date,
+  })
+  if (error) failServer('setSupplierOpening', error)
+}
+
+export type StatementRow = {
+  kind: 'invoice' | 'payment' | 'return'
+  day: string
+  /** null for a payment of the opening balance or one covering several invoices. */
+  invoice_id: string | null
+  ref: string | null
+  debit: number
+  credit: number
+  method: PaymentMethodCode | null
+  reference: string | null
+  /** A return: its value, and the money received back (the rest lowered the debt). */
+  returned: number | null
+  refunded: number | null
+  balance: number
+  /** An invoice dated before the opening balance: probably counted twice. */
+  before_opening: boolean
+}
+
+export type SupplierStatement = {
+  supplier: {
+    id: string
+    name: string
+    customer_no: string | null
+    rep_name: string | null
+    phone: string | null
+    other_phones: string[]
+    address: string | null
+  }
+  opening_balance: number
+  opening_date: string | null
+  total_debit: number
+  total_credit: number
+  balance: number
+  rows: StatementRow[]
+}
+
+/** Owner, co-owner, viewer. */
+export async function getSupplierStatement(pharmacyId: string, supplierId: string): Promise<SupplierStatement> {
+  const { data, error } = await client().rpc('supplier_statement', { p_pharmacy_id: pharmacyId, p_supplier_id: supplierId })
+  if (error) failServer('getSupplierStatement', error)
+  return data as SupplierStatement
 }
 
 export async function archiveSupplier(pharmacyId: string, supplierId: string, archived: boolean): Promise<void> {

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { AmountEcho } from '../../components/AmountEcho'
 import { Alert, Button, Form, TextField } from '../../components/Form'
-import { Price } from '../../components/Numbers'
+import { Money } from '../../components/Numbers'
 import { paySupplier } from '../../data'
 import { useI18n } from '../../i18n/context'
 import { amountDraft, parseAmount } from '../../lib/amount'
@@ -54,7 +54,7 @@ export function PaymentForm({
       className="flex flex-col gap-3"
     >
       <p className="font-bold">
-        {tp.owed}: <Price value={due} />
+        {tp.owed}: <Money value={due} />
       </p>
       <TextField
         label={`${tp.amount} (${t.units.currency})`}

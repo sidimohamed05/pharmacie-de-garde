@@ -1,11 +1,13 @@
 import { Check, PackagePlus, Trash2, X } from 'lucide-react'
 import { useState } from 'react'
 import { Button, Form, TextField } from '../../components/Form'
-import { Price } from '../../components/Numbers'
+import { Money } from '../../components/Numbers'
+import { Chip, ChipRow } from '../../components/ui/Chip'
 import { useI18n } from '../../i18n/context'
+import { amountDraft } from '../../lib/amount'
 import { ExpiryField } from '../ExpiryField'
 import { PriceTrio } from '../PriceTrio'
-import { invoiceTotals, parseQuantity, priceSides } from './calc'
+import { costTotalOf, invoiceTotals, lineDiscount, parseQuantity, priceSides } from './calc'
 import { figuresOf, type EditLine } from './lines'
 
 /**
@@ -40,8 +42,10 @@ export function LineForm({
   const sale = priceSides(quantity, line.sale)
   const figures = figuresOf(line)
   const totals = invoiceTotals([figures], 0)
+  const gross = costTotalOf(quantity, line.cost)
+  const discount = lineDiscount(gross, line.discount)
   const isNew = line.medicineId === null
-  const valid = quantity !== null && (!isNew || line.name.trim().length >= 2)
+  const valid = quantity !== null && (!isNew || line.name.trim().length >= 2) && !discount.invalid
 
   return (
     <Form
@@ -96,11 +100,38 @@ export function LineForm({
           saleTotal: sale.total,
           onCostTotal: (text) => set({ cost: { text, per: 'total' } }),
           onSaleTotal: (text) => set({ sale: { text, per: 'total' } }),
+          netFactor: gross && discount.net !== null ? discount.net / gross : 1,
         }}
       />
+      {seesCosts && (
+        <div className="flex flex-col gap-1">
+          <TextField
+            label={`${tp.lineDiscount} (${line.discount.kind === 'percent' ? '%' : t.units.currency})`}
+            inputMode="decimal"
+            dir="ltr"
+            autoComplete="off"
+            value={line.discount.text}
+            aria-invalid={discount.invalid || undefined}
+            onChange={(e) => set({ discount: { ...line.discount, text: amountDraft(e.target.value) } })}
+            hint={discount.invalid ? <span className="font-medium text-danger">{tp.lineDiscountInvalid}</span> : undefined}
+          />
+          <ChipRow label={tp.lineDiscount}>
+            {(['percent', 'amount'] as const).map((kind) => (
+              <Chip key={kind} selected={line.discount.kind === kind} onClick={() => set({ discount: { ...line.discount, kind } })}>
+                {tp.discountKinds[kind]}
+              </Chip>
+            ))}
+          </ChipRow>
+          {!discount.invalid && !!discount.value && discount.net !== null && (
+            <p role="status" className="rounded-control bg-mist p-2 text-sm font-bold">
+              {tp.netLine}: <Money value={discount.net} />
+            </p>
+          )}
+        </div>
+      )}
       {seesCosts && quantity !== null && totals.unpriced === 0 && (
         <p role="status" className={`rounded-control p-2 font-bold ${totals.profit < 0 ? 'bg-danger-soft text-danger' : 'bg-teal-soft text-navy'}`}>
-          {totals.profit < 0 ? tp.loss : tp.lineProfit}: <Price value={Math.abs(totals.profit)} />
+          {totals.profit < 0 ? tp.loss : tp.lineProfit}: <Money value={Math.abs(totals.profit)} />
         </p>
       )}
       <TextField label={tp.lot} dir="ltr" autoComplete="off" maxLength={40} value={line.lot} onChange={(e) => set({ lot: e.target.value })} />

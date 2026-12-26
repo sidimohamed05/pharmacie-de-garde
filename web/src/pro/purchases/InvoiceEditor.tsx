@@ -3,7 +3,7 @@ import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRe
 import { useBlocker, useNavigate } from 'react-router'
 import { AmountEcho } from '../../components/AmountEcho'
 import { Alert, Button, Form, TextField } from '../../components/Form'
-import { DateText, Num, Price } from '../../components/Numbers'
+import { DateText, Money, Num } from '../../components/Numbers'
 import { Plural } from '../../components/Template'
 import { BottomSheet } from '../../components/ui/BottomSheet'
 import { Chip, ChipRow } from '../../components/ui/Chip'
@@ -11,8 +11,10 @@ import {
   approvePurchase,
   deletePurchaseDraft,
   getInternalInvoiceRef,
+  getInvoiceFiles,
   identifyBarcode,
   isResolved,
+  removeInvoiceFiles,
   savePurchaseDraft,
   type CatalogMedicine,
   type Purchase,
@@ -31,6 +33,7 @@ import { MedicineSuggestBox } from '../MedicineSuggestBox'
 import { useMethods } from '../sales/methods'
 import { invoiceTotals } from './calc'
 import { ImportLines, MAX_LINES } from './ImportLines'
+import { InvoicePhotos } from './InvoicePhotos'
 import { LineForm } from './LineForm'
 import { figuresOf, linesOf, newLine, toServer, type EditLine } from './lines'
 import { MethodChoice } from './MethodChoice'
@@ -42,7 +45,7 @@ const card = 'flex flex-col gap-3 rounded-card border border-edge bg-white p-4'
 const selectClass =
   'h-11 w-full rounded-control border border-edge bg-white px-3 text-navy focus-visible:border-navy focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-navy'
 
-type Head = { supplierId: string; ref: string; date: string; terms: PurchaseTerms; dueDate: string; discount: string; note: string }
+type Head = { supplierId: string; ref: string; date: string; terms: PurchaseTerms; dueDate: string; discount: string; note: string; reference: string }
 /** What a scan said about a code the app cannot name: the next line takes it. */
 type Pending = { barcode: string; expiry: string; lot: string }
 type Editing = { line: EditLine; editing: boolean; note: string | null }
@@ -55,7 +58,15 @@ const headOf = (p: Purchase | null, supplierId: string): Head => ({
   dueDate: p?.due_date ?? '',
   discount: p?.discount ? String(p.discount) : '',
   note: p?.note ?? '',
+  reference: p?.reference ?? '',
 })
+
+/** The supplier's usual terms, on a new invoice. */
+function termsOf(supplier: Supplier | undefined, date: string): Partial<Head> {
+  if (!supplier) return {}
+  const days = supplier.terms === 'credit' ? supplier.credit_days : null
+  return { terms: supplier.terms, dueDate: days ? addDays(date || nouakchottToday(), days) : '' }
+}
 
 /** A draft invoice: header, lines, save; approval puts the boxes into the stock, once. */
 export function InvoiceEditor({
@@ -94,7 +105,10 @@ export function InvoiceEditor({
 
   const [invoiceId] = useState(() => initial?.id ?? crypto.randomUUID())
   const [version, setVersion] = useState(initial?.version ?? 0)
-  const [head, setHead] = useState<Head>(() => headOf(initial, startSupplierId))
+  const [head, setHead] = useState<Head>(() => {
+    const start = headOf(initial, startSupplierId)
+    return initial ? start : { ...start, ...termsOf(suppliers.find((s) => s.id === startSupplierId), start.date) }
+  })
   const [lines, setLines] = useState<EditLine[]>(() => (initial ? linesOf(initial) : []))
   const snapshot = JSON.stringify([head, lines])
   // What was last saved: anything else is a change that would be lost.
@@ -214,6 +228,7 @@ export function InvoiceEditor({
     due_date: head.terms === 'credit' ? head.dueDate || null : null,
     discount,
     note: head.note,
+    reference: head.reference,
     version,
     lines: lines.map(toServer),
   })
@@ -278,7 +293,11 @@ export function InvoiceEditor({
   const remove = async () => {
     setBusy(true)
     try {
-      if (version > 0) await deletePurchaseDraft(pharmacyId, invoiceId)
+      if (version > 0) {
+        // The photos first: they cannot be reached once the invoice is gone.
+        if (rights.can_approve) await removeInvoiceFiles((await getInvoiceFiles(pharmacyId, invoiceId)).map((f) => f.path))
+        await deletePurchaseDraft(pharmacyId, invoiceId)
+      }
       dirty.current = false
       navigate('/pro/purchases', { replace: true })
     } catch (e) {
@@ -299,7 +318,11 @@ export function InvoiceEditor({
             {tp.supplier}
           </label>
           <div className="flex gap-2">
-            <select id="purchase-supplier" className={selectClass} value={head.supplierId} onChange={(e) => set({ supplierId: e.target.value })}>
+            <select id="purchase-supplier" className={selectClass} value={head.supplierId} onChange={(e) => {
+                const supplier = suppliers.find((s) => s.id === e.target.value)
+                set({ supplierId: e.target.value, ...(version === 0 ? termsOf(supplier, head.date) : {}) })
+              }}
+            >
               <option value="">{tp.chooseSupplier}</option>
               {active.map((s) => (
                 <option key={s.id} value={s.id}>
@@ -330,6 +353,18 @@ export function InvoiceEditor({
           </div>
           <TextField label={tp.date} type="date" dir="ltr" max={nouakchottToday()} value={head.date} onChange={(e) => set({ date: e.target.value })} />
         </div>
+        <TextField label={tp.reference2} dir="ltr" autoComplete="off" maxLength={60} value={head.reference} onChange={(e) => set({ reference: e.target.value })} />
+        {initial && (
+          <p className="text-sm text-slate">
+            {tp.enteredOn}: <DateText day={initial.created_at.slice(0, 10)} />
+            {initial.created_by && (
+              <>
+                {' · '}
+                {tp.createdBy}: <bdi>{initial.created_by}</bdi>
+              </>
+            )}
+          </p>
+        )}
         <ChipRow label={tp.terms}>
           {(['cash', 'credit'] as const).map((terms) => (
             <Chip
@@ -480,7 +515,7 @@ export function InvoiceEditor({
                         {f.saleUnit !== null && (
                           <>
                             {' · '}
-                            {tp.sellUnit}: <Price value={f.saleUnit} />
+                            {tp.sellUnit}: <Money value={f.saleUnit} />
                           </>
                         )}
                       </span>
@@ -496,14 +531,14 @@ export function InvoiceEditor({
                       {seesCosts &&
                         (f.costTotal !== null ? (
                           <span className="font-extrabold">
-                            <Price value={f.costTotal} />
+                            <Money value={f.costTotal} />
                           </span>
                         ) : (
                           <span className="text-sm font-semibold text-danger">{tp.noCost}</span>
                         ))}
                       {seesCosts && one.unpriced === 0 && (
                         <span className={`text-sm ${one.profit < 0 ? 'text-danger' : 'text-teal-dark'}`}>
-                          {one.profit < 0 ? tp.loss : tp.profit}: <Price value={Math.abs(one.profit)} />
+                          {one.profit < 0 ? tp.loss : tp.profit}: <Money value={Math.abs(one.profit)} />
                         </span>
                       )}
                       <Pencil size={16} aria-hidden="true" className="text-slate" />
@@ -530,16 +565,16 @@ export function InvoiceEditor({
             {discount > 0 && (
               <p className="flex justify-between gap-2 text-on-navy">
                 <span>{tp.beforeDiscount}</span>
-                <Price value={totals.subtotal} />
+                <Money value={totals.subtotal} />
               </p>
             )}
             <p className="flex justify-between gap-2 font-display text-2xl font-extrabold">
               <span>{tp.total}</span>
-              <Price value={totals.total} />
+              <Money value={totals.total} />
             </p>
             <p className="flex justify-between gap-2 font-bold text-lime">
               <span>{totals.profit < 0 ? tp.loss : tp.expectedProfit}</span>
-              <Price value={Math.abs(totals.profit)} />
+              <Money value={Math.abs(totals.profit)} />
             </p>
             {totals.unpriced > 0 && (
               <p className="text-sm text-on-navy">
@@ -549,6 +584,22 @@ export function InvoiceEditor({
           </>
         )}
       </section>
+
+      {rights.can_approve && (
+        <InvoicePhotos
+          pharmacyId={pharmacyId}
+          invoiceId={invoiceId}
+          exists={version > 0}
+          canAdd={rights.can_write}
+          canRemove={rights.can_write}
+          ensureSaved={async () => {
+            if (version > 0 && !dirty.current) return true
+            if ((await save()) === null) return false
+            onSaved(invoiceId)
+            return true
+          }}
+        />
+      )}
 
       {error && <Alert kind="error">{error}</Alert>}
       {message && <Alert kind="success">{message}</Alert>}
@@ -586,6 +637,7 @@ export function InvoiceEditor({
           <SupplierForm
             pharmacyId={pharmacyId}
             supplier={null}
+            canSetOpening={rights.can_manage}
             onSaved={async (id) => {
               await onSuppliersChanged()
               set({ supplierId: id })
@@ -620,7 +672,7 @@ export function InvoiceEditor({
             <p>{tp.approveText}</p>
             <p className="flex justify-between gap-2 font-display text-xl font-extrabold">
               <span>{tp.total}</span>
-              <Price value={totals.total} />
+              <Money value={totals.total} />
             </p>
             {head.terms === 'cash' ? (
               <MethodChoice methods={methods} name={methodLabel} value={method} onChange={setMethod} />

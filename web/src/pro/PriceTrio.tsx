@@ -1,5 +1,5 @@
 import { TriangleAlert, WandSparkles } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { AmountEcho } from '../components/AmountEcho'
 import { TextField } from '../components/Form'
 import { Price } from '../components/Numbers'
@@ -47,6 +47,8 @@ export function PriceTrio({
     saleTotal: string
     onCostTotal: (value: string) => void
     onSaleTotal: (value: string) => void
+    /** What a box really costs after the line's discount, as a share of `cost` (1 = no discount). */
+    netFactor?: number
   }
   /** No purchase price at all (a worker who does not approve invoices and may not read it). */
   hideCost?: boolean
@@ -66,11 +68,21 @@ export function PriceTrio({
 
   const saleN = parsePrice(sale)
   const costN = parseCost(cost)
-  const worked = saleN !== null && costN !== null ? String(markupPercent(saleN, costN)) : ''
+  // Profit and the margin rule are about what is really paid.
+  const factor = line?.netFactor ?? 1
+  const paid = (unit: number | null) => (unit === null ? null : factor === 1 ? unit : round2(unit * factor))
+  const paidN = paid(costN)
+  const worked = saleN !== null && paidN !== null && paidN > 0 ? String(markupPercent(saleN, paidN)) : ''
   const percentShown = driven.includes('percent') ? percentText : worked
   const saleInvalid = sale.trim() !== '' && saleN === null
   const costInvalid = cost.trim() !== '' && costN === null
-  const ruleSale = suggestSalePrice(costN, rules)
+  const ruleSale = suggestSalePrice(paidN, rules)
+  // A discount typed after the price was filled: the rule's price follows it.
+  useEffect(() => {
+    if (ruleFilled && ruleSale !== null && sale !== String(ruleSale)) onSale(String(ruleSale))
+    // Only the rule's own result moves the price.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ruleSale])
   const aboveRule = ruleSale !== null && saleN !== null && saleN > ruleSale
   const applyRule = () => {
     if (ruleSale === null) return
@@ -94,14 +106,14 @@ export function PriceTrio({
     const other = touch('cost')
     const p = percentNumber(percentText)
     if (showPercent && other === 'percent' && p !== null) {
-      const c = unit
+      const c = paid(unit)
       if (c !== null) {
         const s = round2(c * (1 + p / 100))
         onSale(parsePrice(String(s)) !== null ? String(s) : '')
       }
     } else if (sale.trim() === '' || ruleFilled) {
       // The margin rule fills an empty sale price (and keeps following the purchase price while it is the rule's).
-      const suggested = suggestSalePrice(unit, rules)
+      const suggested = suggestSalePrice(paid(unit), rules)
       if (suggested !== null) {
         onSale(String(suggested))
         setRuleFilled(true)
@@ -122,7 +134,7 @@ export function PriceTrio({
     const p = percentNumber(percentText)
     if (showPercent && other === 'percent' && p !== null) {
       const c = s === null ? null : costFromMarkup(s, p)
-      if (c !== null) onCost(String(c))
+      if (c !== null && factor > 0) onCost(String(round2(c / factor)))
     }
   }
   const changeSale = (text: string) => {
@@ -152,18 +164,18 @@ export function PriceTrio({
     const other = touch('percent') ?? (saleN !== null ? 'sale' : costN !== null ? 'cost' : undefined)
     const p = percentNumber(text)
     if (p === null) return
-    if (other === 'cost' && costN !== null) {
-      const s = round2(costN * (1 + p / 100))
+    if (other === 'cost' && paidN !== null) {
+      const s = round2(paidN * (1 + p / 100))
       if (parsePrice(String(s)) !== null) onSale(String(s))
     } else if (other === 'sale' && saleN !== null) {
       const c = costFromMarkup(saleN, p)
-      if (c !== null) onCost(String(c))
+      if (c !== null && factor > 0) onCost(String(round2(c / factor)))
     }
   }
 
   return (
     <div className="flex flex-col gap-3">
-      <div className={hideCost ? 'grid grid-cols-1 gap-3' : 'grid grid-cols-2 gap-3'}>
+      <div className={hideCost ? 'grid grid-cols-1 gap-3' : 'grid grid-cols-2 items-start gap-3'}>
         {!hideCost && (
         <TextField
           label={line ? tc.unitLabel : tc.label}

@@ -304,3 +304,21 @@
   background: #2f7cf6;
   box-shadow: 0 0 0 10px rgba(47, 124, 246, 0.2);
 }
+
+/* Printing a page (the supplier's statement): the content only, without the navigation and the header buttons. */
+@media print {
+  nav,
+  aside,
+  header button {
+    display: none !important;
+  }
+}
+
+/* Printing a page (the supplier's statement): the content only, without the navigation and the header buttons. */
+@media print {
+  nav,
+  aside,
+  header button {
+    display: none !important;
+  }
+}

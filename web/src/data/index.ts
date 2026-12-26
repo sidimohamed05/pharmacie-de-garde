@@ -53,6 +53,7 @@ export * from './sales'
 export * from './saleLocation'
 // Suppliers, purchases, supplier debts (056, 057).
 export * from './purchases'
+export * from './purchaseFiles'
 export * from './adminMedicines'
 export * from './presence'
 export * from './stats'

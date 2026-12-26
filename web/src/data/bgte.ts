@@ -8,15 +8,27 @@ import { client, failServer } from './client'
  * « row N » is in DataError.details for a bad row of a chunk.
  */
 
+export type PricingRounding = 'nearest' | 'up5' | 'up10' | 'none'
+
 export type PricingRulesData = {
   threshold: number
   low_rate: number
   high_rate: number
-  rounding: number
+  rounding_mode: PricingRounding
+  default_threshold: number
   default_low_rate: number
   default_high_rate: number
-  /** The pharmacy has its own rates. */
+  default_rounding_mode: PricingRounding
+  /** The pharmacy has values of its own. */
   custom: boolean
+}
+
+/** A pharmacy's own values; null = the general one. */
+export type PharmacyPricing = {
+  lowRate: number | null
+  highRate: number | null
+  threshold: number | null
+  rounding: PricingRounding | null
 }
 
 /** The rules of a pharmacy (members), or the global ones (null). */
@@ -28,12 +40,14 @@ export async function getPricingRules(pharmacyId: string | null): Promise<Pricin
   return data as PricingRulesData
 }
 
-/** Owner / co-owner: the pharmacy's own rates; null + null = back to the global ones. */
-export async function setPharmacyPricing(pharmacyId: string, lowRate: number | null, highRate: number | null): Promise<PricingRulesData> {
+/** Owner / co-owner: the pharmacy's own values; all null = back to the general rule. */
+export async function setPharmacyPricing(pharmacyId: string, own: PharmacyPricing): Promise<PricingRulesData> {
   const { data, error } = await client().rpc('set_pharmacy_pricing', {
     p_pharmacy_id: pharmacyId,
-    p_low_rate: lowRate,
-    p_high_rate: highRate,
+    p_low_rate: own.lowRate,
+    p_high_rate: own.highRate,
+    p_threshold: own.threshold,
+    p_rounding_mode: own.rounding,
   })
   if (error) failServer('setPharmacyPricing', error)
   return data as PricingRulesData
@@ -44,13 +58,13 @@ export async function adminSetPricing(rules: {
   threshold: number
   lowRate: number
   highRate: number
-  rounding: number
+  rounding: PricingRounding
 }): Promise<PricingRulesData> {
   const { data, error } = await client().rpc('admin_set_pricing', {
     p_threshold: rules.threshold,
     p_low_rate: rules.lowRate,
     p_high_rate: rules.highRate,
-    p_rounding: rules.rounding,
+    p_rounding_mode: rules.rounding,
   })
   if (error) failServer('adminSetPricing', error)
   return data as PricingRulesData

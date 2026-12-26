@@ -1,3 +1,4 @@
+import { toJpeg } from '../lib/jpeg'
 import { client, fail, failServer } from './client'
 
 /*
@@ -44,26 +45,12 @@ const RECEIPT_SIDE = 1600
 const RECEIPT_QUALITY = 0.82
 export const RECEIPT_MAX_BYTES = 2 * 1024 * 1024
 
-/** Re-encodes the image as JPEG (also drops its metadata, e.g. the GPS position of the photo). */
-async function toJpeg(file: Blob): Promise<Blob> {
-  const bitmap = await createImageBitmap(file)
-  const scale = Math.min(1, RECEIPT_SIDE / Math.max(bitmap.width, bitmap.height))
-  const canvas = document.createElement('canvas')
-  canvas.width = Math.round(bitmap.width * scale)
-  canvas.height = Math.round(bitmap.height * scale)
-  canvas.getContext('2d')?.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
-  bitmap.close()
-  return new Promise((resolve, reject) =>
-    canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('receipt_unreadable'))), 'image/jpeg', RECEIPT_QUALITY),
-  )
-}
-
 /** Owner, right after createPaymentRequest; once per request, while it waits. */
 export async function uploadPaymentReceipt(receiptFolder: string, file: File): Promise<void> {
   if (!file.type.startsWith('image/')) throw new Error('receipt_not_image')
   let blob: Blob
   try {
-    blob = await toJpeg(file)
+    blob = await toJpeg(file, RECEIPT_SIDE, RECEIPT_QUALITY)
   } catch {
     throw new Error('receipt_unreadable')
   }
