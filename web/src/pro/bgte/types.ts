@@ -1,10 +1,13 @@
 /** What a column of the BGTE « Suivi du stock » export holds. */
-export type BgteRole = 'code' | 'ref' | 'name' | 'family' | 'pump' | 'stock' | 'price' | 'totIn' | 'totOut' | 'min' | 'stockPer' | 'margin'
+export type BgteRole = 'code' | 'ref' | 'name' | 'form' | 'dosage' | 'family' | 'pump' | 'stock' | 'price' | 'expiry' | 'totIn' | 'totOut' | 'min' | 'stockPer' | 'margin'
 
 export const BGTE_ROLES: BgteRole[] = [
   'code',
   'ref',
   'name',
+  'form',
+  'dosage',
+  'expiry',
   'family',
   'pump',
   'stock',
@@ -22,24 +25,27 @@ export const REQUIRED_ROLES: BgteRole[] = ['name', 'stock']
 export type BgteColumns = Partial<Record<BgteRole, number>>
 
 export type CodeKind =
-  | 'gtin' // EAN-8 / EAN-13 / CIP13 / GTIN-14 with a valid check digit
+  | 'gtin' // 8 or 12–14 digits
   | 'cip7' // French CIP7 (7 digits)
   | 'scientific' // « 6.29E+12 »: Excel destroyed it, not a barcode
   | 'internal' // the software's own code
   | 'none'
 
-export type RowFlag = 'negative' | 'fraction' | 'tooBig' | 'noStock' | 'duplicate' | 'badPrice'
+export type RowFlag = 'negative' | 'noStock' | 'duplicate'
 
+/** One item of the pharmacy (the lines of the same cleaned name, merged). */
 export type BgteRow = {
-  /** Line of the file (1-based, as Excel shows it); for a merged duplicate, the first one. */
+  /** Line of the file (1-based, as Excel shows it); for a merged item, the first one. */
   line: number
-  /** What the pharmacy's links are keyed by (stable across exports). */
+  /** The cleaned name: what the pharmacy's links are keyed by (stable across exports). */
   key: string
   code: string
   codeKind: CodeKind
-  /** A real barcode (GTIN), or ''. */
+  /** The first real barcode, or ''. */
   barcode: string
-  /** The CIP13 candidates of a CIP7 (the two prefixes of French codes). */
+  /** Every code that must find this item when scanned. */
+  barcodes: string[]
+  /** The CIP13 candidates of the CIP7 codes (the two prefixes of French codes). */
   cip13: string[]
   name: string
   family: string
@@ -49,6 +55,9 @@ export type BgteRow = {
   pump: number | null
   /** Sale price (Pu.Vente); null when absent or 0. */
   price: number | null
+  /** Boxes by expiry date, when the file gives dates. */
+  batches: { expires_on: string; quantity: number }[]
+  hasDate: boolean
   flags: RowFlag[]
 }
 
@@ -56,10 +65,19 @@ export type ParsedFile = {
   headerRow: number
   columns: BgteColumns
   rows: BgteRow[]
-  /** Lines left out: empty, footer (GTI-Palm), repeated titles, totals. */
+  /** Footer (GTI-Palm), repeated titles, totals. */
   ignored: number
-  /** Same key twice in the file, merged. */
-  duplicates: number
+  /** Lines with an empty name, « 0 » or one character. */
+  damaged: number
+  /** Items made of several lines of the same name. */
+  merged: number
+  /** Lines with a negative stock (set to 0). */
+  negative: number
+  /** Codes in scientific notation (E+). */
+  brokenCodes: number
+  badDates: number
   /** Number of items the title block announces (« Nombre d'articles »), when readable. */
   announced: number | null
+  /** The export of the BGTE software: a full stock, so what disappeared may go to 0. */
+  isBgte: boolean
 }

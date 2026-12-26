@@ -129,7 +129,10 @@ export type BgteSyncRow = {
   pump?: number | null
   price?: number | null
   label?: string
-  barcode?: string | null
+  /** Every code of the item: each one finds it at the till. */
+  barcodes?: string[]
+  /** Boxes by expiry date, when the file gives dates. */
+  batches?: { expires_on: string; quantity: number }[]
 }
 
 export type BgteChange = {
@@ -158,12 +161,14 @@ export type BgteChunkResult = {
   changes: BgteChange[]
 }
 
-export const BGTE_CHUNK = 300
+export const BGTE_CHUNK = 500
 
-export async function bgteSyncChunk(syncId: string, rows: BgteSyncRow[]): Promise<BgteChunkResult> {
+/** `chunk` numbers the call inside the upload: sent twice (lost answer, resume), it is applied once. */
+export async function bgteSyncChunk(syncId: string, rows: BgteSyncRow[], chunk: number): Promise<BgteChunkResult> {
   const { data, error } = await client().rpc('bgte_sync_chunk', {
     p_sync_id: syncId,
     p_rows: rows,
+    p_chunk: chunk,
   })
   if (error) failServer('bgteSyncChunk', error)
   return data as BgteChunkResult
@@ -178,11 +183,15 @@ export type BgteFinishResult = {
   private?: number
 }
 
-/** Closes the upload: what disappeared from the file goes to 0. `confirmMany` = « yes, most of the pharmacy is meant to go to 0 ». */
-export async function bgteFinishSync(syncId: string, confirmMany = false): Promise<BgteFinishResult> {
+/**
+ * Closes the upload. `zeroMissing` = the file is the whole stock: what disappeared from it goes to 0;
+ * `confirmMany` = « yes, most of the pharmacy is meant to go to 0 ».
+ */
+export async function bgteFinishSync(syncId: string, confirmMany = false, zeroMissing = true): Promise<BgteFinishResult> {
   const { data, error } = await client().rpc('bgte_finish_sync', {
     p_sync_id: syncId,
     p_confirm_many: confirmMany,
+    p_zero_missing: zeroMissing,
   })
   if (error) failServer('bgteFinishSync', error)
   return data as BgteFinishResult

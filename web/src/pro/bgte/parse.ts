@@ -1,9 +1,16 @@
 /*
- * BGTE export (« Suivi du stock » → Exporter la liste) → rows.
+ * Stock file → rows: the ONE reader of the importer (BGTE « Suivi du stock » export, any Excel or CSV).
  * Everything is tolerant: header found by NAMES (not by line number), several spellings per column, values that are
  * texts with spaces / non-breaking spaces / « .000 », codes with trailing spaces, scientific codes, a footer line.
+ * Cleaning rules (applied without asking, counted for the preview):
+ *   - damaged lines out: empty name, « 0 » or fewer than 2 characters; the « GTI-Palm » footer;
+ *   - lines with the SAME cleaned name (upper case, single spaces — never a similarity) are one item: stocks added,
+ *     prices of the line with the most stock (else the first non-zero one), every barcode kept;
+ *   - negative stock → 0; a code in scientific notation (E+) is not a barcode; 7 digits = CIP7,
+ *     8 or 12–14 digits = barcode, anything else = the software's own code.
  */
-import { checkDigit, isGtin, latinDigits, normalize } from '../import/text'
+import { parseExpiry } from '../../lib/expiry'
+import { checkDigit, latinDigits, normalize } from '../import/text'
 import type { Table } from '../import/types'
 import {
   BGTE_ROLES,
@@ -56,6 +63,27 @@ export const HEADER_SYNONYMS: Record<BgteRole, string[]> = {
     'التسمية',
     'اسم الدواء',
     'البيان',
+  ],
+  form: ['forme', 'forme galenique', 'form', 'الشكل', 'الشكل الصيدلاني'],
+  dosage: ['dosage', 'dose', 'الجرعة', 'العيار'],
+  expiry: [
+    'date pere',
+    'date peremption',
+    'date de peremption',
+    'peremption',
+    'perime le',
+    'date expiration',
+    'date d expiration',
+    'expiration',
+    'exp',
+    'expiry',
+    'expiry date',
+    'dlc',
+    'dluo',
+    'تاريخ الانتهاء',
+    'تاريخ انتهاء الصلاحية',
+    'انتهاء الصلاحية',
+    'الصلاحية',
   ],
   family: ['famille', 'categorie', 'classe', 'rayon', 'groupe', 'الفئة', 'العائلة'],
   pump: [
@@ -167,9 +195,9 @@ export const cleanCode = (text: unknown): string => cleanCell(text).replace(/\s+
 
 export function codeKind(code: string): CodeKind {
   if (!code) return 'none'
-  if (/^\d(\.\d+)?E\+?\d+$/i.test(code)) return 'scientific'
+  if (/E\+/i.test(code)) return 'scientific'
   if (/^\d{7}$/.test(code)) return 'cip7'
-  if (/^\d+$/.test(code) && isGtin(code)) return 'gtin'
+  if (/^(\d{8}|\d{12,14})$/.test(code)) return 'gtin'
   return 'internal'
 }
 
@@ -184,14 +212,33 @@ export function cip7ToCip13(cip7: string): string[] {
 const FOOTER = /gti[ -]?palm/i
 const TOTAL = /^(sous ?)?(totaux|total|totals|subtotal)( |$)/
 
-function normName(text: string): string {
-  return normalize(text)
+/** The cleaned name: upper case, single spaces. Equal names are the same item (same rule as private.import_key, 049). */
+export const nameKey = (name: string): string => `n:${cleanCell(name).toUpperCase()}`.slice(0, 200)
+
+type Line = {
+  line: number
+  name: string
+  code: string
+  kind: CodeKind
+  family: string
+  stock: number | null
+  negative: boolean
+  pump: number | null
+  price: number | null
+  expiry: string | null
+  badDate: boolean
 }
+
+const money = (n: number | null, max: number) => (n !== null && n > 0 && n <= max ? Math.round(n * 100) / 100 : null)
 
 export function toBgteRows(table: Table, headerRow: number, columns: BgteColumns): ParsedFile {
   const get = (row: string[], role: BgteRole): string => (columns[role] === undefined ? '' : cleanCell(row[columns[role]!]))
-  const out: BgteRow[] = []
+  const groups = new Map<string, Line[]>()
   let ignored = 0
+  let damaged = 0
+  let negative = 0
+  let brokenCodes = 0
+  let badDates = 0
   for (let i = headerRow + 1; i < table.rows.length; i++) {
     const row = table.rows[i]
     const cells = row.map(cleanCell)
@@ -200,78 +247,108 @@ export function toBgteRows(table: Table, headerRow: number, columns: BgteColumns
       ignored++
       continue
     }
-    const name = get(row, 'name')
-    if (!name || SYNONYM_INDEX.get(normalize(name)) === 'name') {
-      ignored++
+    let name = get(row, 'name')
+    if (SYNONYM_INDEX.get(normalize(name)) === 'name') {
+      ignored++ // a title line repeated on every page
       continue
     }
+    if (name === '0' || [...name].length < 2) {
+      damaged++
+      continue
+    }
+    // A file with the dose or the form in their own columns: two doses are two items.
+    for (const extra of [get(row, 'dosage'), get(row, 'form')])
+      if (extra && !normalize(name).includes(normalize(extra))) name = `${name} ${extra}`
+
     const code = cleanCode(get(row, 'code'))
     const kind = codeKind(code)
-    const flags: RowFlag[] = []
+    if (kind === 'scientific') brokenCodes++
 
-    let stock: number | null = null
-    const stockCell = get(row, 'stock')
-    const stockNumber = parseNumber(stockCell)
-    if (stockNumber === null) {
-      flags.push('noStock')
-    } else {
-      stock = Math.round(stockNumber)
-      if (stockNumber < 0) {
-        flags.push('negative')
-        stock = 0
-      } else if (!Number.isInteger(stockNumber)) {
-        flags.push('fraction')
-      }
-      if (stock > 100000) {
-        flags.push('tooBig')
-        stock = null
-      }
+    const stockNumber = parseNumber(get(row, 'stock'))
+    let stock = stockNumber === null ? null : Math.round(stockNumber)
+    const isNegative = stockNumber !== null && stockNumber < 0
+    if (isNegative) {
+      negative++
+      stock = 0
     }
-    const pumpNumber = parseNumber(get(row, 'pump'))
-    const priceNumber = parseNumber(get(row, 'price'))
-    if (priceNumber !== null && (priceNumber < 0 || priceNumber > 1_000_000)) flags.push('badPrice')
-    const pump = pumpNumber !== null && pumpNumber > 0 && pumpNumber <= 10_000_000 ? Math.round(pumpNumber * 100) / 100 : null
-    const price = priceNumber !== null && priceNumber > 0 && priceNumber <= 1_000_000 ? Math.round(priceNumber * 100) / 100 : null
+    if (stock !== null && stock > 100000) stock = null
 
-    out.push({
+    const dateText = get(row, 'expiry')
+    const expiry = dateText ? parseExpiry(dateText) : null
+    const badDate = dateText !== '' && expiry === null
+    if (badDate) badDates++
+
+    const line: Line = {
       line: i + 1,
-      key: kind === 'none' || kind === 'scientific' ? `n:${normName(name)}` : code,
-      code,
-      codeKind: kind,
-      barcode: kind === 'gtin' ? code : '',
-      cip13: kind === 'cip7' ? cip7ToCip13(code) : [],
       name,
+      code,
+      kind,
       family: get(row, 'family'),
       stock,
-      pump,
-      price,
-      flags,
-    })
+      negative: isNegative,
+      pump: money(parseNumber(get(row, 'pump')), 10_000_000),
+      price: money(parseNumber(get(row, 'price')), 1_000_000),
+      expiry,
+      badDate,
+    }
+    const key = nameKey(name)
+    const same = groups.get(key)
+    if (same) same.push(line)
+    else groups.set(key, [line])
   }
 
-  // The same key twice: same name → one item (stocks added); different names → two items.
-  const byKey = new Map<string, BgteRow[]>()
-  for (const r of out) byKey.set(r.key, [...(byKey.get(r.key) ?? []), r])
-  let duplicates = 0
+  let merged = 0
   const rows: BgteRow[] = []
-  for (const r of out) {
-    const same = byKey.get(r.key)!
-    if (same.length === 1) {
-      rows.push(r)
-      continue
+  for (const [key, lines] of groups) {
+    if (lines.length > 1) merged++
+    const first = lines[0]
+    // Prices: of the line with the most stock, else the first that has one.
+    const biggest = lines.reduce((a, b) => ((b.stock ?? 0) > (a.stock ?? 0) ? b : a), first)
+    const pick = (value: (l: Line) => number | null) =>
+      ((biggest.stock ?? 0) > 0 ? value(biggest) : null) ?? lines.map(value).find((v) => v !== null) ?? null
+    const stocks = lines.map((l) => l.stock).filter((s) => s !== null)
+    const stock = stocks.length > 0 ? Math.min(100000, stocks.reduce((a, b) => a + b, 0)) : null
+
+    const barcodes = new Set<string>()
+    const cip13 = new Set<string>()
+    for (const l of lines) {
+      if (l.kind === 'gtin') barcodes.add(l.code)
+      if (l.kind === 'cip7') {
+        barcodes.add(l.code)
+        for (const c of cip7ToCip13(l.code)) cip13.add(c)
+      }
     }
-    const names = new Set(same.map((x) => normName(x.name)))
-    if (names.size > 1) r.key = `${r.key}#${normName(r.name)}`
-    const first = rows.find((x) => x.key === r.key)
-    if (!first) {
-      rows.push(r)
-    } else {
-      duplicates++
-      first.stock = first.stock === null || r.stock === null ? (first.stock ?? r.stock) : first.stock + r.stock
-      first.pump ??= r.pump
-      first.price ??= r.price
-      if (!first.flags.includes('duplicate')) first.flags.push('duplicate')
+    const dates = new Map<string, number>()
+    let room = stock ?? 0
+    for (const l of lines) {
+      const quantity = Math.min(l.stock ?? 0, room)
+      if (l.expiry && quantity > 0) {
+        dates.set(l.expiry, (dates.get(l.expiry) ?? 0) + quantity)
+        room -= quantity
+      }
     }
+
+    const flags: RowFlag[] = []
+    if (stock === null) flags.push('noStock')
+    if (lines.length > 1) flags.push('duplicate')
+    if (lines.some((l) => l.negative)) flags.push('negative')
+    rows.push({
+      line: first.line,
+      key,
+      code: first.code,
+      codeKind: first.kind,
+      barcode: [...barcodes][0] ?? '',
+      barcodes: [...barcodes, ...cip13],
+      cip13: [...cip13],
+      name: first.name,
+      family: first.family,
+      stock,
+      pump: pick((l) => l.pump),
+      price: pick((l) => l.price),
+      batches: [...dates].sort().map(([expires_on, quantity]) => ({ expires_on, quantity })),
+      hasDate: lines.some((l) => l.expiry !== null),
+      flags,
+    })
   }
 
   let announced: number | null = null
@@ -279,14 +356,13 @@ export function toBgteRows(table: Table, headerRow: number, columns: BgteColumns
     const cells = table.rows[i].map(cleanCell)
     const at = cells.findIndex((c) => /nombre d.?articles/i.test(c))
     if (at >= 0) {
-      const n = cells
-        .slice(at + 1)
-        .map(parseNumber)
-        .find((v) => v !== null)
+      const value = cells[at].split(':')[1]
+      const n = [value ?? '', ...cells.slice(at + 1)].map(parseNumber).find((v) => v !== null)
       if (n != null) announced = n
     }
   }
-  return { headerRow, columns, rows, ignored, duplicates, announced }
+  const isBgte = columns.pump !== undefined && columns.price !== undefined && (announced !== null || ignored > 0)
+  return { headerRow, columns, rows, ignored, damaged, merged, negative, brokenCodes, badDates, announced, isBgte }
 }
 
 /** One call: header detection + rows. `columns` given = the user's manual mapping (saved for the pharmacy). */

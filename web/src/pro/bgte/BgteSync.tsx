@@ -1,5 +1,6 @@
-import { FileUp, TriangleAlert } from 'lucide-react'
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type ChangeEvent } from 'react'
+import { Download, FileUp, TriangleAlert } from 'lucide-react'
+import { useCallback, useEffect, useId, useRef, useState, type ChangeEvent } from 'react'
+import { Link } from 'react-router'
 import { Alert, Button } from '../../components/Form'
 import { DateText, Num } from '../../components/Numbers'
 import { Template } from '../../components/Template'
@@ -17,16 +18,24 @@ import {
   type BgteMatch,
   type BgteSummary,
   type BgteSyncRow,
+  DataError,
 } from '../../data'
 import { useI18n } from '../../i18n/context'
 import { proErrorMessage } from '../errors'
-import { extractTables } from '../import/extract'
+import { ACCEPTED_FILES, extractTables } from '../import/extract'
+import { buildTemplate, downloadBlob } from '../import/template'
 import { ImportFileError, type Table } from '../import/types'
 import { parseBgteTable } from './parse'
 import { REQUIRED_ROLES, type BgteColumns, type BgteRole, type BgteRow, type ParsedFile } from './types'
 
-const MAX_BGTE_ROWS = 20000
-const ROLE_LABEL: BgteRole[] = ['name', 'stock', 'code', 'pump', 'price', 'ref', 'family']
+const MAX_FILE_LINES = 50000
+const ROLE_LABEL: BgteRole[] = ['name', 'stock', 'code', 'pump', 'price', 'expiry', 'form', 'dosage', 'ref', 'family']
+
+/** Example lines of the empty template (name, DCI, form, barcode, stock, sale price). */
+const TEMPLATE_EXAMPLES: [string, string, string, string, number, number][] = [
+  ['Doliprane 500 mg', 'Paracétamol', 'Comprimé', '', 40, 60],
+  ['Augmentin 1 g', 'Amoxicilline + acide clavulanique', 'Sachet', '', 12, 350],
+]
 
 type Item = { row: BgteRow; match: BgteMatch }
 
@@ -55,6 +64,9 @@ const ZERO: Totals = {
   private: 0,
 }
 
+/** An upload being sent: what was already accepted by the server, so that a cut connection resumes where it stopped. */
+type Upload = { syncId: string | null; rows: BgteSyncRow[]; next: number; sum: Totals }
+
 type Step =
   | { kind: 'file' }
   | { kind: 'columns'; table: Table; fileName: string }
@@ -62,6 +74,7 @@ type Step =
   | { kind: 'preview'; done: number; total: number }
   | { kind: 'summary' }
   | { kind: 'apply'; done: number; total: number }
+  | { kind: 'stopped'; done: number; total: number }
   | { kind: 'done'; totals: Totals; zeroed: number }
 
 /** Matched with confidence: the saved link, the barcode, the CIP7, the automatic name. Everything else becomes a pharmacy product. */
@@ -72,14 +85,36 @@ function buildRows(items: Item[], onlyInStock: boolean): BgteSyncRow[] {
   const out: BgteSyncRow[] = []
   for (const { row, match } of items) {
     if (match.status === 'ignored' || row.stock === null) continue
-    const common = { key: row.key, label: row.name.slice(0, 200), stock: row.stock, pump: row.pump, price: row.price }
+    const common = {
+      key: row.key,
+      label: row.name.slice(0, 200),
+      stock: row.stock,
+      pump: row.pump,
+      price: row.price,
+      barcodes: row.barcodes,
+      batches: row.batches,
+    }
     if (isAuto(match) && match.medicine_id) {
       out.push({ ...common, medicine_id: match.medicine_id })
     } else if (!(onlyInStock && row.stock === 0)) {
-      out.push({ ...common, name: row.name.slice(0, 200), barcode: row.barcode || null })
+      out.push({ ...common, name: row.name.slice(0, 200) })
     }
   }
   return out
+}
+
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+
+/** A call that failed because of the connection is tried again, a little later each time. */
+async function retrying<T>(call: () => Promise<T>): Promise<T> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await call()
+    } catch (e) {
+      if (!(e instanceof DataError && e.code === 'network') || attempt >= 4) throw e
+      await wait(attempt * 2000)
+    }
+  }
 }
 
 function Bar({ done, total }: { done: number; total: number }) {
@@ -172,19 +207,23 @@ function ColumnsPicker({ table, onDone, onBack }: { table: Table; onDone: (colum
 }
 
 /**
- * BGTE stock synchronisation (046): file → rows → matching (saved links, barcode dictionary, CIP7, name) → preview (counts only)
- * → apply. Nobody is ever asked about an item: what is matched with confidence is tied to the registry, everything else becomes a
- * pharmacy product (with its name, code, prices and quantity; hidden from citizens until the supervisor reviews it).
- * The file itself never leaves the browser; only the lines are sent, in chunks.
+ * THE stock importer (046, 049), for every file: BGTE export, any Excel or CSV, a Word table. File → rows (columns found by
+ * their names, else mapped once by hand) → matching (saved links, barcode dictionary, CIP7, name) → preview (counts only) →
+ * one button. Nobody is ever asked about an item: what is matched with confidence is tied to the registry, everything else
+ * becomes a pharmacy product (with its name, codes, prices, quantity and dates).
+ * The file itself never leaves the browser; only the lines are sent, in chunks that can be resumed.
  */
 export function BgteSync({ pharmacyId, pharmacyName, onBehalf = false }: { pharmacyId: string; pharmacyName: string; onBehalf?: boolean }) {
-  const { t } = useI18n()
+  const { t, dir } = useI18n()
   const tb = t.bgte
   const fileInput = useRef<HTMLInputElement>(null)
   const [step, setStep] = useState<Step>({ kind: 'file' })
   const [summary, setSummary] = useState<BgteSummary | null>(null)
   const [log, setLog] = useState<BgteLogEntry[]>([])
-  const [onlyInStock, setOnlyInStock] = useState(true)
+  const [onlyInStock, setOnlyInStock] = useState(false)
+  const [zeroMissing, setZeroMissing] = useState(false)
+  const upload = useRef<Upload | null>(null)
+  const [templateBusy, setTemplateBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [fileName, setFileName] = useState('')
   const [parsed, setParsed] = useState<ParsedFile | null>(null)
@@ -202,7 +241,6 @@ export function BgteSync({ pharmacyId, pharmacyName, onBehalf = false }: { pharm
       const [s, l] = await Promise.all([getBgteSummary(pharmacyId), getBgteLog(pharmacyId, 5)])
       setSummary(s)
       setLog(l)
-      setOnlyInStock(s.syncs === 0)
     } catch (e) {
       setError(proErrorMessage(e, t))
     }
@@ -220,9 +258,11 @@ export function BgteSync({ pharmacyId, pharmacyName, onBehalf = false }: { pharm
   const run = useCallback(
     async (file: ParsedFile, name: string) => {
       setParsed(file)
+      setZeroMissing(file.isBgte)
       setFileName(name)
       setError(null)
       const rows = file.rows
+      upload.current = null
       setStep({ kind: 'matching', done: 0, total: rows.length })
       try {
         const matches = await bgteMatch(
@@ -231,7 +271,7 @@ export function BgteSync({ pharmacyId, pharmacyName, onBehalf = false }: { pharm
             i: i + 1,
             key: r.key,
             barcode: r.barcode || null,
-            cip13: r.cip13,
+            cip13: [...new Set([...r.cip13, ...r.barcodes.filter((b) => b !== r.barcode && b.length > 7)])],
             name: r.name,
             link_only: onlyInStock && (r.stock ?? 0) === 0,
           })),
@@ -258,7 +298,7 @@ export function BgteSync({ pharmacyId, pharmacyName, onBehalf = false }: { pharm
     if (!chosen) return
     setError(null)
     try {
-      const tables = await extractTables(chosen, MAX_BGTE_ROWS)
+      const tables = await extractTables(chosen, MAX_FILE_LINES)
       let saved: BgteColumns | undefined
       try {
         saved = ((await getBgteLayout(pharmacyId)) as BgteColumns | null) ?? undefined
@@ -278,7 +318,7 @@ export function BgteSync({ pharmacyId, pharmacyName, onBehalf = false }: { pharm
       setStep({ kind: 'columns', table: tables[0], fileName: chosen.name })
     } catch (err) {
       if (err instanceof ImportFileError)
-        setError(err.code === 'oldFormat' ? tb.oldXls : t.pro.import.fileErrors[err.code].replace('{max}', String(MAX_BGTE_ROWS)))
+        setError(err.code === 'oldFormat' ? tb.oldXls : t.pro.import.fileErrors[err.code].replace('{max}', String(MAX_FILE_LINES)))
       else setError(proErrorMessage(err, t))
     }
   }
@@ -297,43 +337,72 @@ export function BgteSync({ pharmacyId, pharmacyName, onBehalf = false }: { pharm
     await run(file, name)
   }
 
-  const invalid = useMemo(() => items.filter((it) => it.row.stock === null).length, [items])
-
   // ------------------------------------------------------------ preview / apply
-  async function send(list: Item[], name: string, dry: boolean, onProgress: (done: number, total: number) => void) {
-    const rows = buildRows(list, onlyInStock)
-    const start = await bgteStartSync(pharmacyId, name, onlyInStock, dry)
-    const sum = { ...ZERO }
-    onProgress(0, rows.length)
-    for (let i = 0; i < rows.length; i += BGTE_CHUNK) {
-      const r = await bgteSyncChunk(start.sync_id, rows.slice(i, i + BGTE_CHUNK))
-      for (const k of Object.keys(ZERO) as (keyof Totals)[]) sum[k] += r[k]
-      onProgress(Math.min(i + BGTE_CHUNK, rows.length), rows.length)
+  /** Sends what is left of an upload; `job` keeps the place, so calling it again resumes. */
+  async function send(job: Upload, name: string, dry: boolean, onProgress: (done: number, total: number) => void) {
+    job.syncId ??= (await retrying(() => bgteStartSync(pharmacyId, name, onlyInStock, dry))).sync_id
+    const syncId = job.syncId
+    const total = job.rows.length
+    onProgress(Math.min(job.next, total), total)
+    while (job.next < total) {
+      const from = job.next
+      const r = await retrying(() => bgteSyncChunk(syncId, job.rows.slice(from, from + BGTE_CHUNK), from / BGTE_CHUNK))
+      for (const k of Object.keys(ZERO) as (keyof Totals)[]) job.sum[k] += r[k]
+      job.next = from + BGTE_CHUNK
+      onProgress(Math.min(job.next, total), total)
     }
-    return { start, sum }
+    return syncId
   }
 
   async function preview(list: Item[], name: string) {
     setConfirmMany(false)
-    setStep({ kind: 'preview', done: 0, total: 1 })
-    const { start, sum } = await send(list, name, true, (done, total) => setStep({ kind: 'preview', done, total }))
-    const end = await bgteFinishSync(start.sync_id)
-    setTotals(sum)
+    const job: Upload = { syncId: null, rows: buildRows(list, onlyInStock), next: 0, sum: { ...ZERO } }
+    setStep({ kind: 'preview', done: 0, total: job.rows.length })
+    const syncId = await send(job, name, true, (done, total) => setStep({ kind: 'preview', done, total }))
+    const end = await retrying(() => bgteFinishSync(syncId))
+    setTotals(job.sum)
     setFinish({ missing: end.missing ?? 0, linked: end.linked_in_stock ?? 0, tooMany: Boolean(end.too_many) })
     setStep({ kind: 'summary' })
   }
 
-  async function startApply() {
+  /** « Approve all », and « resume » after a cut: the same job goes on from its first unaccepted chunk. */
+  async function apply() {
     setError(null)
-    setStep({ kind: 'apply', done: 0, total: 1 })
+    const job = (upload.current ??= { syncId: null, rows: buildRows(items, onlyInStock), next: 0, sum: { ...ZERO } })
+    const total = job.rows.length
+    setStep({ kind: 'apply', done: Math.min(job.next, total), total })
     try {
-      const { start, sum } = await send(items, fileName, false, (done, total) => setStep({ kind: 'apply', done, total }))
-      const end = await bgteFinishSync(start.sync_id, confirmMany)
-      setStep({ kind: 'done', totals: sum, zeroed: end.zeroed ?? 0 })
+      const syncId = await send(job, fileName, false, (done) => setStep({ kind: 'apply', done, total }))
+      let zeroed = 0
+      try {
+        zeroed = (await retrying(() => bgteFinishSync(syncId, confirmMany, zeroMissing))).zeroed ?? 0
+      } catch (e) {
+        // The answer of a first « finish » was lost: the upload is already closed, so it is done.
+        if (!(e instanceof DataError && e.message === 'sync_closed')) throw e
+      }
+      upload.current = null
+      setStep({ kind: 'done', totals: job.sum, zeroed })
       void reload()
     } catch (e) {
       setError(proErrorMessage(e, t))
-      setStep({ kind: 'summary' })
+      setStep({ kind: 'stopped', done: Math.min(job.next, total), total })
+    }
+  }
+
+  async function downloadTemplate() {
+    setTemplateBusy(true)
+    try {
+      const blob = await buildTemplate({
+        sheetName: t.pro.import.sheetName,
+        headers: t.pro.import.headers,
+        examples: TEMPLATE_EXAMPLES,
+        rightToLeft: dir === 'rtl',
+      })
+      downloadBlob(blob, 'dawai-stock.xlsx')
+    } catch (e) {
+      setError(proErrorMessage(e, t))
+    } finally {
+      setTemplateBusy(false)
     }
   }
 
@@ -357,6 +426,26 @@ export function BgteSync({ pharmacyId, pharmacyName, onBehalf = false }: { pharm
     )
   }
 
+  if (step.kind === 'stopped') {
+    return (
+      <div className="flex flex-col gap-3">
+        {error && <Alert kind="error">{error}</Alert>}
+        <p>
+          <Template text={tb.stopped} values={{ done: <Num value={step.done} />, total: <Num value={step.total} /> }} />
+        </p>
+        <Bar done={step.done} total={step.total} />
+        <div className="flex flex-wrap gap-2">
+          <Button type="button" onClick={() => void apply()}>
+            {tb.resume}
+          </Button>
+          <Button type="button" variant="secondary" onClick={() => setStep({ kind: 'file' })}>
+            {tb.abandon}
+          </Button>
+        </div>
+      </div>
+    )
+  }
+
   if (step.kind === 'columns') {
     return (
       <div className="flex flex-col gap-3">
@@ -370,38 +459,41 @@ export function BgteSync({ pharmacyId, pharmacyName, onBehalf = false }: { pharm
     )
   }
 
-  if (step.kind === 'summary') {
-    const blocked = finish.tooMany && !confirmMany
+  if (step.kind === 'summary' && parsed) {
+    const blocked = zeroMissing && finish.tooMany && !confirmMany
+    const rows = parsed.rows
+    const count = (test: (r: BgteRow) => boolean) => rows.filter(test).length
     return (
       <div className="flex flex-col gap-4">
         {error && <Alert kind="error">{error}</Alert>}
         <h2 className="text-lg font-bold">{tb.previewTitle}</h2>
-        {parsed && (
-          <p className="text-sm text-slate">
-            <Template
-              text={tb.readSummary}
-              values={{
-                rows: <Num value={parsed.rows.length} />,
-                ignored: <Num value={parsed.ignored} />,
-                dups: <Num value={parsed.duplicates} />,
-              }}
-            />
-          </p>
-        )}
-        <dl className="flex flex-wrap gap-2">
+        <h3 className="font-bold">{tb.fileTitle}</h3>
+        <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+          <Count label={tb.cItems} value={rows.length} tone="bg-teal-soft" />
+          <Count label={tb.cInStock} value={count((r) => (r.stock ?? 0) > 0)} />
+          <Count label={tb.cPump} value={count((r) => r.pump !== null)} />
+          <Count label={tb.cPrice} value={count((r) => r.price !== null)} />
+          <Count label={tb.cDated} value={count((r) => r.hasDate)} />
+        </dl>
+        <h3 className="font-bold">{tb.cleanTitle}</h3>
+        <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+          <Count label={tb.cDamaged} value={parsed.damaged} />
+          <Count label={tb.cMerged} value={parsed.merged} />
+          <Count label={tb.cNegative} value={parsed.negative} />
+          <Count label={tb.cBroken} value={parsed.brokenCodes} />
+          {parsed.badDates > 0 && <Count label={tb.cBadDates} value={parsed.badDates} tone="bg-warn-soft" />}
+          {count((r) => r.stock === null) > 0 && <Count label={tb.cNoStock} value={count((r) => r.stock === null)} tone="bg-warn-soft" />}
+        </dl>
+        <h3 className="font-bold">{tb.stockTitle}</h3>
+        <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3">
           <Count label={tb.cLinked} value={totals.linked} tone="bg-teal-soft" />
           <Count label={tb.cPrivate} value={totals.private} />
           <Count label={tb.cChanged} value={totals.created + totals.changed} tone="bg-warn-soft" />
           <Count label={tb.cUnchanged} value={totals.unchanged} />
-          <Count label={tb.cZero} value={finish.missing} tone={finish.tooMany ? 'bg-warn-soft' : 'bg-mist'} />
+          {zeroMissing && <Count label={tb.cZero} value={finish.missing} tone={finish.tooMany ? 'bg-warn-soft' : 'bg-mist'} />}
         </dl>
         <ul className="list-disc ps-5 text-sm text-slate">
           <li>{tb.privateNote}</li>
-          {invalid > 0 && (
-            <li>
-              <Template text={tb.invalidRows} values={{ n: <Num value={invalid} /> }} />
-            </li>
-          )}
           {totals.skipped > 0 && (
             <li>
               <Template text={tb.skippedNote} values={{ n: <Num value={totals.skipped} /> }} />
@@ -412,15 +504,11 @@ export function BgteSync({ pharmacyId, pharmacyName, onBehalf = false }: { pharm
               <Template text={tb.duplicateNote} values={{ n: <Num value={totals.duplicate} /> }} />
             </li>
           )}
-          <li>
-            <Template
-              text={tb.ruleOff}
-              values={{
-                n: <Num value={totals.off_rule} />,
-                above: <Num value={totals.above_rule} />,
-              }}
-            />
-          </li>
+          {totals.off_rule > 0 && (
+            <li>
+              <Template text={tb.ruleOff} values={{ n: <Num value={totals.off_rule} />, above: <Num value={totals.above_rule} /> }} />
+            </li>
+          )}
           {totals.rule_priced > 0 && (
             <li>
               <Template text={tb.ruleFilled} values={{ n: <Num value={totals.rule_priced} /> }} />
@@ -428,17 +516,18 @@ export function BgteSync({ pharmacyId, pharmacyName, onBehalf = false }: { pharm
           )}
           <li>{tb.noDate}</li>
         </ul>
-        {finish.tooMany && (
+        <label className="flex items-start gap-2">
+          <input type="checkbox" checked={zeroMissing} onChange={(e) => setZeroMissing(e.target.checked)} className="mt-1 size-5" />
+          <span>
+            <span className="font-medium">{tb.zeroMissing}</span>
+            <span className="block text-sm text-slate">{tb.zeroMissingHint}</span>
+          </span>
+        </label>
+        {zeroMissing && finish.tooMany && (
           <Alert kind="error">
             <p className="flex items-start gap-1 font-medium">
               <TriangleAlert size={18} aria-hidden className="mt-0.5 shrink-0" />
-              <Template
-                text={tb.tooMany}
-                values={{
-                  n: <Num value={finish.missing} />,
-                  linked: <Num value={finish.linked} />,
-                }}
-              />
+              <Template text={tb.tooMany} values={{ n: <Num value={finish.missing} />, linked: <Num value={finish.linked} /> }} />
             </p>
             <label className="mt-2 flex items-center gap-2 text-sm">
               <input type="checkbox" checked={confirmMany} onChange={(e) => setConfirmMany(e.target.checked)} className="size-5" />
@@ -447,7 +536,7 @@ export function BgteSync({ pharmacyId, pharmacyName, onBehalf = false }: { pharm
           </Alert>
         )}
         <div className="flex flex-wrap gap-2">
-          <Button type="button" disabled={blocked} onClick={() => void startApply()}>
+          <Button type="button" disabled={blocked} onClick={() => void apply()}>
             {tb.apply}
           </Button>
           <Button type="button" variant="secondary" onClick={() => setStep({ kind: 'file' })}>
@@ -473,7 +562,12 @@ export function BgteSync({ pharmacyId, pharmacyName, onBehalf = false }: { pharm
         </Alert>
         <p className="text-sm text-slate">{tb.privateNote}</p>
         <p className="text-sm text-slate">{tb.noDate}</p>
-        <div>
+        <div className="flex flex-wrap gap-2">
+          {!onBehalf && (
+            <Link to="/pro/stock" className="inline-flex h-11 items-center rounded-control bg-navy px-4 font-medium text-white hover:bg-navy/90">
+              {tb.toStock}
+            </Link>
+          )}
           <Button type="button" variant="secondary" onClick={() => setStep({ kind: 'file' })}>
             {tb.another}
           </Button>
@@ -519,7 +613,7 @@ export function BgteSync({ pharmacyId, pharmacyName, onBehalf = false }: { pharm
       <input
         ref={fileInput}
         type="file"
-        accept=".xlsx,.xls,.csv,.txt,.tsv"
+        accept={`${ACCEPTED_FILES},.xls`}
         onChange={(e) => void onFile(e)}
         className="sr-only"
         tabIndex={-1}
@@ -529,6 +623,13 @@ export function BgteSync({ pharmacyId, pharmacyName, onBehalf = false }: { pharm
           <FileUp size={18} aria-hidden /> {tb.pickFile}
         </Button>
         <p className="mt-1 text-sm text-slate">{tb.formats}</p>
+      </div>
+      <div className="flex flex-wrap items-center gap-3 text-sm text-slate">
+        {t.pro.import.templateHint}
+        <Button type="button" variant="secondary" loading={templateBusy} onClick={() => void downloadTemplate()}>
+          <Download size={18} aria-hidden />
+          {t.pro.import.downloadTemplate}
+        </Button>
       </div>
       {log.length > 0 && (
         <section>

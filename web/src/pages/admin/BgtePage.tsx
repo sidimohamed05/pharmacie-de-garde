@@ -11,7 +11,7 @@ export default function AdminBgtePage() {
   const state = useLocation().state as { name?: string } | null
   if (!id) return null
   return (
-    <ProPage title={t.bgte.title} subtitle={<bdi>{state?.name ?? id}</bdi>} icon={RefreshCw} back="/admin/pharmacies" width="narrow">
+    <ProPage title={t.pro.import.title} subtitle={<bdi>{state?.name ?? id}</bdi>} icon={RefreshCw} back="/admin/pharmacies" width="narrow">
       <BgteSync key={id} pharmacyId={id} pharmacyName={state?.name ?? id} onBehalf />
     </ProPage>
   )
