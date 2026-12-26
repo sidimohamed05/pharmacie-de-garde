@@ -1124,6 +1124,7 @@ const fr: Messages = {
     overdue: 'En retard',
     header: 'En-tête de la facture',
     ref: 'N° de facture du fournisseur',
+    noRef: 'Sans numéro',
     date: 'Date de la facture',
     terms: 'Règlement',
     dueDate: 'Échéance',

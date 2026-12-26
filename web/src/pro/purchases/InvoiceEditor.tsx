@@ -10,6 +10,7 @@ import { Chip, ChipRow } from '../../components/ui/Chip'
 import {
   approvePurchase,
   deletePurchaseDraft,
+  getInternalInvoiceRef,
   identifyBarcode,
   isResolved,
   savePurchaseDraft,
@@ -192,6 +193,18 @@ export function InvoiceEditor({
     focusSearch()
   }
 
+  // The supplier gave no number: an internal one, counted by the database.
+  const takeInternalRef = async () => {
+    setBusy(true)
+    setError(null)
+    try {
+      set({ ref: await getInternalInvoiceRef(pharmacyId) })
+    } catch (e) {
+      failure(e)
+    }
+    setBusy(false)
+  }
+
   const draft = (): PurchaseDraft => ({
     id: invoiceId,
     supplier_id: head.supplierId,
@@ -305,7 +318,16 @@ export function InvoiceEditor({
           </div>
         </div>
         <div className="grid grid-cols-2 gap-3">
-          <TextField label={tp.ref} dir="ltr" autoComplete="off" maxLength={60} value={head.ref} onChange={(e) => set({ ref: e.target.value })} />
+          <div className="flex min-w-0 flex-col items-start gap-1">
+            <div className="w-full">
+              <TextField label={tp.ref} dir="ltr" autoComplete="off" maxLength={60} value={head.ref} onChange={(e) => set({ ref: e.target.value })} />
+            </div>
+            {!head.ref.trim() && (
+              <button type="button" disabled={busy} onClick={() => void takeInternalRef()} className="min-h-11 rounded-control px-2 text-sm font-bold text-teal-dark hover:bg-mist disabled:opacity-50">
+                {tp.noRef}
+              </button>
+            )}
+          </div>
           <TextField label={tp.date} type="date" dir="ltr" max={nouakchottToday()} value={head.date} onChange={(e) => set({ date: e.target.value })} />
         </div>
         <ChipRow label={tp.terms}>

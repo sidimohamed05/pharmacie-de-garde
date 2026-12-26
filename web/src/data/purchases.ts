@@ -193,6 +193,13 @@ export async function getPurchase(pharmacyId: string, invoiceId: string): Promis
   return data as Purchase
 }
 
+/** An internal number for an invoice the supplier did not number: INT-2026-0001 (060). */
+export async function getInternalInvoiceRef(pharmacyId: string): Promise<string> {
+  const { data, error } = await client().rpc('next_invoice_ref', { p_pharmacy_id: pharmacyId })
+  if (error) failServer('getInternalInvoiceRef', error)
+  return data as string
+}
+
 /** Returns the new version. Errors include draft_conflict (saved elsewhere since it was read) and duplicate_invoice. */
 export async function savePurchaseDraft(pharmacyId: string, draft: PurchaseDraft): Promise<number> {
   const { data, error } = await client().rpc('save_purchase_draft', { p_pharmacy_id: pharmacyId, p_invoice: draft })

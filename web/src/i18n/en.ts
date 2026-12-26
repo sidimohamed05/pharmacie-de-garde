@@ -1124,6 +1124,7 @@ const en: Messages = {
     overdue: 'Overdue',
     header: 'Invoice header',
     ref: 'Supplier invoice number',
+    noRef: 'No number',
     date: 'Invoice date',
     terms: 'Terms',
     dueDate: 'Due date',
