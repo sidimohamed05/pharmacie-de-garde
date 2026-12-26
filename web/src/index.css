@@ -88,8 +88,14 @@
   background-color: var(--color-mist);
   border-color: transparent;
 }
+/* Data-entry screens (purchases, suppliers): white fields with a clear frame. */
+.pro-v2 .fields-clear :where(input:not([type='checkbox'], [type='radio'], [type='file'], [type='range']), select, textarea) {
+  background-color: white;
+  border-color: color-mix(in srgb, var(--color-slate) 55%, white);
+}
 /* The main search box of a screen keeps its white field and teal frame. */
-.pro-v2 input.search-prominent {
+.pro-v2 input.search-prominent,
+.pro-v2 .fields-clear input.search-prominent {
   background-color: white;
   border-color: var(--color-teal);
 }

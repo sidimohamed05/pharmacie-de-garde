@@ -1,0 +1,638 @@
+import { BadgeCheck, CircleCheck, FileSpreadsheet, PackagePlus, Pencil, Plus, Save, ScanBarcode, Trash2, TriangleAlert, X } from 'lucide-react'
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useBlocker, useNavigate } from 'react-router'
+import { AmountEcho } from '../../components/AmountEcho'
+import { Alert, Button, Form, TextField } from '../../components/Form'
+import { DateText, Num, Price } from '../../components/Numbers'
+import { Plural } from '../../components/Template'
+import { BottomSheet } from '../../components/ui/BottomSheet'
+import { Chip, ChipRow } from '../../components/ui/Chip'
+import {
+  approvePurchase,
+  deletePurchaseDraft,
+  identifyBarcode,
+  isResolved,
+  savePurchaseDraft,
+  type CatalogMedicine,
+  type Purchase,
+  type PurchaseDraft,
+  type PurchaseRights,
+  type PurchaseTerms,
+  type Supplier,
+} from '../../data'
+import { useI18n } from '../../i18n/context'
+import { amountDraft, parseAmount } from '../../lib/amount'
+import { addDays, nouakchottToday } from '../../lib/days'
+import { parseScan } from '../../sell/gs1'
+import { couldBeCode, isValidBarcode, scanFeedback, startsAsCode, unlockFeedback } from '../../sell/scan'
+import { proErrorMessage } from '../errors'
+import { MedicineSuggestBox } from '../MedicineSuggestBox'
+import { useMethods } from '../sales/methods'
+import { invoiceTotals } from './calc'
+import { ImportLines, MAX_LINES } from './ImportLines'
+import { LineForm } from './LineForm'
+import { figuresOf, linesOf, newLine, toServer, type EditLine } from './lines'
+import { MethodChoice } from './MethodChoice'
+import { SupplierForm } from './SupplierForm'
+
+const BarcodeScanner = lazy(() => import('../../sell/BarcodeScanner').then((m) => ({ default: m.BarcodeScanner })))
+
+const card = 'flex flex-col gap-3 rounded-card border border-edge bg-white p-4'
+const selectClass =
+  'h-11 w-full rounded-control border border-edge bg-white px-3 text-navy focus-visible:border-navy focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-navy'
+
+type Head = { supplierId: string; ref: string; date: string; terms: PurchaseTerms; dueDate: string; discount: string; note: string }
+/** What a scan said about a code the app cannot name: the next line takes it. */
+type Pending = { barcode: string; expiry: string; lot: string }
+type Editing = { line: EditLine; editing: boolean; note: string | null }
+
+const headOf = (p: Purchase | null, supplierId: string): Head => ({
+  supplierId: p?.supplier_id ?? supplierId,
+  ref: p?.ref ?? '',
+  date: p?.date ?? nouakchottToday(),
+  terms: p?.terms ?? 'cash',
+  dueDate: p?.due_date ?? '',
+  discount: p?.discount ? String(p.discount) : '',
+  note: p?.note ?? '',
+})
+
+/** A draft invoice: header, lines, save; approval puts the boxes into the stock, once. */
+export function InvoiceEditor({
+  pharmacyId,
+  initial,
+  startSupplierId,
+  suppliers,
+  onSuppliersChanged,
+  rights,
+  catalog,
+  stockIds,
+  prices,
+  onSaved,
+  onApproved,
+}: {
+  pharmacyId: string
+  /** null: a new invoice. */
+  initial: Purchase | null
+  startSupplierId: string
+  suppliers: Supplier[]
+  onSuppliersChanged: () => Promise<void>
+  rights: PurchaseRights
+  catalog: CatalogMedicine[]
+  stockIds: ReadonlySet<string>
+  /** Sale price the pharmacy has now, by medicine. */
+  prices: ReadonlyMap<string, number>
+  onSaved: (invoiceId: string) => void
+  onApproved: () => void
+}) {
+  const { t } = useI18n()
+  const tp = t.purchases
+  const navigate = useNavigate()
+  const { methods, name: methodLabel } = useMethods(pharmacyId)
+  // A worker who may not approve neither reads nor types purchase prices: the server keeps what was there.
+  const seesCosts = initial ? initial.sees_costs : rights.sees_money || rights.can_approve
+
+  const [invoiceId] = useState(() => initial?.id ?? crypto.randomUUID())
+  const [version, setVersion] = useState(initial?.version ?? 0)
+  const [head, setHead] = useState<Head>(() => headOf(initial, startSupplierId))
+  const [lines, setLines] = useState<EditLine[]>(() => (initial ? linesOf(initial) : []))
+  const snapshot = JSON.stringify([head, lines])
+  // What was last saved: anything else is a change that would be lost.
+  const [saved, setSaved] = useState(snapshot)
+  const dirty = useRef(false)
+  useLayoutEffect(() => {
+    dirty.current = snapshot !== saved
+  }, [snapshot, saved])
+
+  const [query, setQuery] = useState('')
+  const [open, setOpen] = useState<Editing | null>(null)
+  const [pending, setPending] = useState<Pending | null>(null)
+  const [scanning, setScanning] = useState(false)
+  const [looking, setLooking] = useState(false)
+  const [added, setAdded] = useState<string | null>(null)
+  const [sheet, setSheet] = useState<'supplier' | 'import' | 'approve' | 'delete' | null>(null)
+  const [method, setMethod] = useState('cash')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [message, setMessage] = useState<string | null>(null)
+  const searchRef = useRef<HTMLInputElement>(null)
+  const lineRef = useRef<HTMLDivElement>(null)
+
+  // Leaving with lines not saved asks first.
+  const blocker = useBlocker(useCallback(() => dirty.current, []))
+  useEffect(() => {
+    const warn = (e: BeforeUnloadEvent) => {
+      if (dirty.current) e.preventDefault()
+    }
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [])
+
+  useEffect(() => {
+    if (!open) return
+    searchRef.current?.blur()
+    lineRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' })
+  }, [open])
+
+  const discount = parseAmount(head.discount) ?? 0
+  const totals = useMemo(() => invoiceTotals(lines.map(figuresOf), discount), [lines, discount])
+
+  const focusSearch = () => window.setTimeout(() => searchRef.current?.focus({ preventScroll: false }), 0)
+
+  const start = (line: EditLine, note: string | null = null) => {
+    setError(null)
+    setMessage(null)
+    setAdded(null)
+    setQuery('')
+    setScanning(false)
+    // A scanned code nobody could name, with its batch and date, goes to the product chosen next.
+    setOpen({ line: pending ? { ...line, ...pending } : line, editing: false, note })
+    setPending(null)
+  }
+
+  const pickMedicine = (m: { id: string; name: string; form: string | null }, extra: Partial<EditLine> = {}, note: string | null = null) =>
+    start({ ...newLine({ medicineId: m.id, name: m.name, form: m.form, price: prices.get(m.id) }), ...extra }, note)
+
+  const onCode = async (raw: string, fromCamera: boolean) => {
+    if (fromCamera) scanFeedback()
+    setScanning(false)
+    setError(null)
+    setMessage(null)
+    setAdded(null)
+    setQuery('')
+    const info = parseScan(raw)
+    if (!isValidBarcode(info.code)) return setError(t.pro.errors.invalid_barcode)
+    const box: Pending = { barcode: info.code, expiry: info.expiry ?? '', lot: info.lot ?? '' }
+    setPending(null)
+    setLooking(true)
+    try {
+      const found = await identifyBarcode(pharmacyId, info.code)
+      if (isResolved(found)) pickMedicine(found.medicine, box)
+      else if (found.state === 'suggested') pickMedicine(found.medicine, box, tp.fromSuggestion)
+      else if (found.state === 'reference')
+        start(
+          { ...newLine({ medicineId: null, name: [found.name, found.brand].filter(Boolean).join(' — '), form: found.form }), ...box },
+          tp.fromReference.replace('{source}', found.source === 'bdpm' ? t.barcodes.sourceBdpm : 'Open Beauty Facts'),
+        )
+      else {
+        setPending(box)
+        focusSearch()
+      }
+    } catch (e) {
+      setPending(box)
+      setError(proErrorMessage(e, t))
+    } finally {
+      setLooking(false)
+    }
+  }
+
+  const keepLine = (line: EditLine) => {
+    setLines((all) => (all.some((l) => l.id === line.id) ? all.map((l) => (l.id === line.id ? line : l)) : [...all, line]))
+    setOpen(null)
+    setAdded(line.name)
+    focusSearch()
+  }
+
+  const draft = (): PurchaseDraft => ({
+    id: invoiceId,
+    supplier_id: head.supplierId,
+    ref: head.ref.trim(),
+    date: head.date,
+    terms: head.terms,
+    due_date: head.terms === 'credit' ? head.dueDate || null : null,
+    discount,
+    note: head.note,
+    version,
+    lines: lines.map(toServer),
+  })
+
+  const problem = (): string | null => {
+    if (!head.supplierId) return tp.chooseSupplier
+    if (!head.ref.trim()) return t.pro.errors.ref_required
+    if (head.terms === 'credit' && !head.dueDate) return t.pro.errors.due_date_required
+    const bad = lines.findIndex((l) => figuresOf(l).quantity === 0)
+    return bad >= 0 ? tp.atLine.replace('{n}', String(bad + 1)).replace('{error}', t.pro.errors.invalid_quantity) : null
+  }
+
+  const failure = (e: unknown) => {
+    const line = Number((e as { details?: string | null }).details)
+    const text = proErrorMessage(e, t)
+    setError(Number.isInteger(line) && line > 0 ? tp.atLine.replace('{n}', String(line)).replace('{error}', text) : text)
+  }
+
+  /** The new version, or null when nothing was saved (the reason is shown). */
+  const save = async (): Promise<number | null> => {
+    const wrong = problem()
+    setError(wrong)
+    setMessage(null)
+    if (wrong) return null
+    setBusy(true)
+    try {
+      const next = await savePurchaseDraft(pharmacyId, draft())
+      setVersion(next)
+      setSaved(snapshot)
+      dirty.current = false
+      return next
+    } catch (e) {
+      failure(e)
+      return null
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const saveOnly = async () => {
+    if ((await save()) === null) return
+    setMessage(tp.draftSaved)
+    onSaved(invoiceId)
+  }
+
+  const approve = async () => {
+    const next = await save()
+    if (next === null) return setSheet(null)
+    onSaved(invoiceId)
+    setBusy(true)
+    try {
+      await approvePurchase(pharmacyId, invoiceId, next, method)
+      setSheet(null)
+      onApproved()
+    } catch (e) {
+      setSheet(null)
+      failure(e)
+    }
+    setBusy(false)
+  }
+
+  const remove = async () => {
+    setBusy(true)
+    try {
+      if (version > 0) await deletePurchaseDraft(pharmacyId, invoiceId)
+      dirty.current = false
+      navigate('/pro/purchases', { replace: true })
+    } catch (e) {
+      setSheet(null)
+      failure(e)
+      setBusy(false)
+    }
+  }
+
+  const set = (patch: Partial<Head>) => setHead((h) => ({ ...h, ...patch }))
+  const active = suppliers.filter((s) => !s.archived || s.id === head.supplierId)
+
+  return (
+    <>
+      <section aria-label={tp.header} className={card}>
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor="purchase-supplier" className="text-sm font-medium">
+            {tp.supplier}
+          </label>
+          <div className="flex gap-2">
+            <select id="purchase-supplier" className={selectClass} value={head.supplierId} onChange={(e) => set({ supplierId: e.target.value })}>
+              <option value="">{tp.chooseSupplier}</option>
+              {active.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name}
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              onClick={() => setSheet('supplier')}
+              className="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-control border border-edge px-3 text-sm font-bold hover:bg-mist"
+            >
+              <Plus size={18} aria-hidden="true" />
+              {tp.newSupplier}
+            </button>
+          </div>
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          <TextField label={tp.ref} dir="ltr" autoComplete="off" maxLength={60} value={head.ref} onChange={(e) => set({ ref: e.target.value })} />
+          <TextField label={tp.date} type="date" dir="ltr" max={nouakchottToday()} value={head.date} onChange={(e) => set({ date: e.target.value })} />
+        </div>
+        <ChipRow label={tp.terms}>
+          {(['cash', 'credit'] as const).map((terms) => (
+            <Chip
+              key={terms}
+              selected={head.terms === terms}
+              onClick={() => set({ terms, dueDate: terms === 'credit' && !head.dueDate ? addDays(head.date || nouakchottToday(), 30) : head.dueDate })}
+            >
+              {tp.termsNames[terms]}
+            </Chip>
+          ))}
+        </ChipRow>
+        <div className="grid grid-cols-2 gap-3">
+          {head.terms === 'credit' && (
+            <TextField label={tp.dueDate} type="date" dir="ltr" min={head.date} value={head.dueDate} onChange={(e) => set({ dueDate: e.target.value })} />
+          )}
+          {seesCosts && (
+            <TextField
+              label={`${tp.discount} (${t.units.currency})`}
+              inputMode="decimal"
+              dir="ltr"
+              autoComplete="off"
+              value={head.discount}
+              onChange={(e) => set({ discount: amountDraft(e.target.value) })}
+              hint={<AmountEcho text={head.discount} />}
+            />
+          )}
+        </div>
+        <TextField label={tp.note} dir="auto" maxLength={300} value={head.note} onChange={(e) => set({ note: e.target.value })} />
+      </section>
+
+      {/* Stays at the top while the lines scroll. */}
+      <section aria-label={tp.addProduct} className="sticky top-0 z-30 -mx-4 flex flex-col gap-2 bg-mist px-4 py-2 focus-within:z-50 lg:-mx-8 lg:px-8">
+        <MedicineSuggestBox
+          pharmacyId={pharmacyId}
+          items={catalog}
+          stockIds={stockIds}
+          value={query}
+          onChange={setQuery}
+          onPick={(m) => pickMedicine(m)}
+          placeholder={tp.search}
+          prominent
+          inputRef={searchRef}
+          onSubmitText={(text) => {
+            // A scanner types its code then Enter; a name stays a name.
+            const lower = text.toLowerCase()
+            const code = startsAsCode(text) || (couldBeCode(text) && !catalog.some((m) => m.name.toLowerCase().includes(lower)))
+            if (code) void onCode(text, false)
+            return code
+          }}
+          noMatch={
+            <button type="button" className="min-h-11 text-start font-bold text-teal-dark" onClick={() => start(newLine({ medicineId: null, name: query.trim() }))}>
+              {tp.addNewNamed.replace('{name}', query.trim())}
+            </button>
+          }
+          end={
+            <button
+              type="button"
+              aria-expanded={scanning}
+              aria-label={scanning ? t.pro.stock.stopScan : t.pro.stock.scanWithCamera}
+              title={scanning ? t.pro.stock.stopScan : t.pro.stock.scanWithCamera}
+              onClick={() => {
+                unlockFeedback()
+                setScanning((s) => !s)
+              }}
+              className="inline-flex size-11 items-center justify-center rounded-control bg-navy text-white"
+            >
+              {scanning ? <X size={20} aria-hidden="true" /> : <ScanBarcode size={20} aria-hidden="true" />}
+            </button>
+          }
+        />
+        <div className="flex flex-wrap gap-2">
+          <button type="button" onClick={() => start(newLine({ medicineId: null, name: query.trim() }))} className="inline-flex min-h-9 items-center gap-1.5 rounded-control border border-edge bg-white px-3 text-sm font-bold">
+            <PackagePlus size={16} aria-hidden="true" />
+            {tp.newProduct}
+          </button>
+          <button type="button" onClick={() => setSheet('import')} className="inline-flex min-h-9 items-center gap-1.5 rounded-control border border-edge bg-white px-3 text-sm font-bold">
+            <FileSpreadsheet size={16} aria-hidden="true" />
+            {tp.importFile}
+          </button>
+        </div>
+        {added && (
+          <p role="status" className="flex items-center gap-2 text-sm font-semibold text-teal-dark">
+            <CircleCheck size={16} aria-hidden="true" className="shrink-0" />
+            <span className="min-w-0 truncate">
+              {tp.lineAdded}: <bdi>{added}</bdi>
+            </span>
+          </p>
+        )}
+      </section>
+
+      {scanning && (
+        <Suspense fallback={<div className="aspect-[4/3] rounded-card bg-navy" />}>
+          <BarcodeScanner onScan={(text) => void onCode(text, true)} />
+        </Suspense>
+      )}
+      {looking && <p role="status" className="text-sm text-slate">{t.barcodes.checking}</p>}
+      {pending && (
+        <p role="status" className="flex items-start gap-2 rounded-card bg-warn-soft p-3 text-sm font-medium">
+          <TriangleAlert size={18} aria-hidden="true" className="mt-0.5 shrink-0 text-warn-ink" />
+          <span>
+            {tp.unknownCode} <bdi dir="ltr">{pending.barcode}</bdi>
+          </span>
+        </p>
+      )}
+
+      {open && (
+        <div ref={lineRef} className="scroll-mt-28">
+          <LineForm
+            key={open.line.id}
+            initial={open.line}
+            editing={open.editing}
+            note={open.note}
+            seesCosts={seesCosts}
+            onSave={keepLine}
+            onCancel={() => {
+              setOpen(null)
+              focusSearch()
+            }}
+            onRemove={() => {
+              setLines((all) => all.filter((l) => l.id !== open.line.id))
+              setOpen(null)
+              focusSearch()
+            }}
+          />
+        </div>
+      )}
+
+      <section aria-label={tp.linesTitle} className="flex flex-col gap-2">
+        {lines.length === 0 ? (
+          <p className="rounded-card border border-dashed border-edge bg-white p-4 text-slate">{tp.noLines}</p>
+        ) : (
+          <ul className="flex flex-col gap-2">
+            {lines.map((l) => {
+              const f = figuresOf(l)
+              const one = invoiceTotals([f], 0)
+              return (
+                <li key={l.id}>
+                  <button
+                    type="button"
+                    onClick={() => setOpen({ line: l, editing: true, note: null })}
+                    className="flex w-full items-start justify-between gap-3 rounded-card border border-edge bg-white p-3 text-start hover:border-teal"
+                  >
+                    <span className="flex min-w-0 flex-col gap-0.5">
+                      <bdi className="font-bold break-words">{l.name}</bdi>
+                      {l.medicineId === null && <span className="text-sm text-warn-ink">{tp.newProduct}</span>}
+                      <span className="text-sm text-slate">
+                        × <Num value={f.quantity} />
+                        {f.saleUnit !== null && (
+                          <>
+                            {' · '}
+                            {tp.sellUnit}: <Price value={f.saleUnit} />
+                          </>
+                        )}
+                      </span>
+                      {(l.lot || l.expiry) && (
+                        <span className="text-sm text-slate">
+                          {l.lot && <bdi dir="ltr">{l.lot}</bdi>}
+                          {l.lot && l.expiry && ' · '}
+                          {l.expiry && <DateText day={l.expiry} />}
+                        </span>
+                      )}
+                    </span>
+                    <span className="flex shrink-0 flex-col items-end gap-0.5">
+                      {seesCosts &&
+                        (f.costTotal !== null ? (
+                          <span className="font-extrabold">
+                            <Price value={f.costTotal} />
+                          </span>
+                        ) : (
+                          <span className="text-sm font-semibold text-danger">{tp.noCost}</span>
+                        ))}
+                      {seesCosts && one.unpriced === 0 && (
+                        <span className={`text-sm ${one.profit < 0 ? 'text-danger' : 'text-teal-dark'}`}>
+                          {one.profit < 0 ? tp.loss : tp.profit}: <Price value={Math.abs(one.profit)} />
+                        </span>
+                      )}
+                      <Pencil size={16} aria-hidden="true" className="text-slate" />
+                    </span>
+                  </button>
+                </li>
+              )
+            })}
+          </ul>
+        )}
+      </section>
+
+      <section aria-label={tp.summary} className="flex flex-col gap-3 rounded-card bg-navy p-4 text-white">
+        <p className="flex flex-wrap justify-between gap-2 font-bold">
+          <span>
+            <Plural n={lines.length} forms={tp.lines} />
+          </span>
+          <span>
+            <Plural n={totals.boxes} forms={tp.boxes} />
+          </span>
+        </p>
+        {seesCosts && (
+          <>
+            {discount > 0 && (
+              <p className="flex justify-between gap-2 text-on-navy">
+                <span>{tp.beforeDiscount}</span>
+                <Price value={totals.subtotal} />
+              </p>
+            )}
+            <p className="flex justify-between gap-2 font-display text-2xl font-extrabold">
+              <span>{tp.total}</span>
+              <Price value={totals.total} />
+            </p>
+            <p className="flex justify-between gap-2 font-bold text-lime">
+              <span>{totals.profit < 0 ? tp.loss : tp.expectedProfit}</span>
+              <Price value={Math.abs(totals.profit)} />
+            </p>
+            {totals.unpriced > 0 && (
+              <p className="text-sm text-on-navy">
+                <Plural n={totals.unpriced} forms={tp.unpriced} />
+              </p>
+            )}
+          </>
+        )}
+      </section>
+
+      {error && <Alert kind="error">{error}</Alert>}
+      {message && <Alert kind="success">{message}</Alert>}
+
+      <div className="mb-4 flex flex-wrap gap-2">
+        {rights.can_approve && (
+          <Button
+            type="button"
+            disabled={busy || lines.length === 0 || open !== null}
+            onClick={() => {
+              const wrong = problem()
+              setError(wrong)
+              if (!wrong) setSheet('approve')
+            }}
+          >
+            <BadgeCheck size={18} aria-hidden="true" />
+            {tp.approve}
+          </Button>
+        )}
+        <Button type="button" variant="secondary" loading={busy && sheet === null} disabled={busy || open !== null} onClick={() => void saveOnly()}>
+          <Save size={18} aria-hidden="true" />
+          {tp.saveDraft}
+        </Button>
+        {version > 0 && (
+          <Button type="button" variant="secondary" disabled={busy} onClick={() => setSheet('delete')}>
+            <Trash2 size={18} aria-hidden="true" />
+            {tp.deleteDraft}
+          </Button>
+        )}
+      </div>
+      {!rights.can_approve && <p className="mb-4 text-sm text-slate">{tp.awaitsApproval}</p>}
+
+      <BottomSheet open={sheet === 'supplier'} onClose={() => setSheet(null)} title={tp.newSupplier}>
+        {sheet === 'supplier' && (
+          <SupplierForm
+            pharmacyId={pharmacyId}
+            supplier={null}
+            onSaved={async (id) => {
+              await onSuppliersChanged()
+              set({ supplierId: id })
+              setSheet(null)
+            }}
+          />
+        )}
+      </BottomSheet>
+      <BottomSheet open={sheet === 'import'} onClose={() => setSheet(null)} title={tp.importFile}>
+        {sheet === 'import' && (
+          <ImportLines
+            pharmacyId={pharmacyId}
+            room={MAX_LINES - lines.length}
+            seesCosts={seesCosts}
+            onAdd={(more) => {
+              setLines((all) => [...all, ...more])
+              setSheet(null)
+              focusSearch()
+            }}
+          />
+        )}
+      </BottomSheet>
+      <BottomSheet open={sheet === 'approve'} onClose={() => setSheet(null)} title={tp.approve}>
+        {sheet === 'approve' && (
+          <Form
+            onSubmit={(e) => {
+              e.preventDefault()
+              void approve()
+            }}
+            className="flex flex-col gap-3"
+          >
+            <p>{tp.approveText}</p>
+            <p className="flex justify-between gap-2 font-display text-xl font-extrabold">
+              <span>{tp.total}</span>
+              <Price value={totals.total} />
+            </p>
+            {head.terms === 'cash' ? (
+              <MethodChoice methods={methods} name={methodLabel} value={method} onChange={setMethod} />
+            ) : (
+              <p className="font-semibold">
+                {tp.termsNames.credit} · <DateText day={head.dueDate} />
+              </p>
+            )}
+            <Button type="submit" loading={busy}>
+              <BadgeCheck size={18} aria-hidden="true" />
+              {tp.approve}
+            </Button>
+          </Form>
+        )}
+      </BottomSheet>
+      <BottomSheet open={sheet === 'delete'} onClose={() => setSheet(null)} title={tp.deleteDraft}>
+        <div className="flex flex-col gap-3">
+          <p>{tp.deleteDraftText}</p>
+          <Button type="button" variant="danger" loading={busy} onClick={() => void remove()}>
+            {tp.deleteDraft}
+          </Button>
+        </div>
+      </BottomSheet>
+      <BottomSheet open={blocker.state === 'blocked'} onClose={() => blocker.reset?.()} title={tp.unsavedTitle}>
+        <div className="flex flex-col gap-3">
+          <p>{tp.unsavedText}</p>
+          <Button type="button" onClick={() => blocker.reset?.()}>
+            {tp.stay}
+          </Button>
+          <Button type="button" variant="secondary" onClick={() => blocker.proceed?.()}>
+            {tp.leave}
+          </Button>
+        </div>
+      </BottomSheet>
+    </>
+  )
+}

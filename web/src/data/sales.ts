@@ -240,7 +240,14 @@ export type CashClose = {
   changed_ids?: string[]
 }
 /** own_only: a worker, who counts and closes his own sales. */
-export type CashDay = { own_only: boolean; expected: { method: string; amount: number }[]; closes: CashClose[] }
+export type CashDay = {
+  own_only: boolean
+  /** Cash of the day paid to suppliers / received back from them (057), already counted in `expected`. */
+  supplier_cash_out?: number
+  supplier_cash_in?: number
+  expected: { method: string; amount: number }[]
+  closes: CashClose[]
+}
 
 export async function getCashDay(pharmacyId: string, day: string): Promise<CashDay> {
   const { data, error } = await client().rpc('cash_day', { p_pharmacy_id: pharmacyId, p_day: day })

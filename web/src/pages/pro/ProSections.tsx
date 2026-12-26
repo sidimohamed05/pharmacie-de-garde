@@ -22,6 +22,7 @@ import { ProPage } from '../../pro/ProPage'
 import { RequestsPanel } from '../../pro/RequestsPanel'
 import { BackupPanel } from '../../pro/BackupPanel'
 import { SaleSettingsPanel } from '../../pro/SaleSettingsPanel'
+import { PurchaseSettingsPanel } from '../../pro/purchases/PurchaseSettingsPanel'
 import { SettingsPanel } from '../../pro/SettingsPanel'
 import { PricingPanel } from '../../pro/bgte/PricingPanel'
 import { useRequests } from '../../pro/shell'
@@ -203,6 +204,7 @@ function PharmacistSettingsPage() {
             <PharmacyDetailsPanel membership={membership} onSaved={() => void refresh()} />
             <SettingsPanel membership={membership} onSaved={() => void refresh()} />
             <SaleSettingsPanel key={membership.pharmacy_id} pharmacyId={membership.pharmacy_id} />
+            <PurchaseSettingsPanel key={`purchases-${membership.pharmacy_id}`} pharmacyId={membership.pharmacy_id} />
             <PricingPanel pharmacyId={membership.pharmacy_id} />
             <BackupPanel membership={membership} />
           </div>

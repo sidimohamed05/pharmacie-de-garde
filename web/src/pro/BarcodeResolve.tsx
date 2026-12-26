@@ -1,13 +1,15 @@
-import { BadgeCheck, CircleHelp, LoaderCircle, Pill, ThumbsDown, ThumbsUp } from 'lucide-react'
+import { BadgeCheck, BookOpen, CircleHelp, LoaderCircle, Pill, ThumbsDown, ThumbsUp } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
-import { Alert, Button } from '../components/Form'
+import { Alert, Button, Form, TextField } from '../components/Form'
 import { Ltr } from '../components/Numbers'
 import { Template } from '../components/Template'
 import {
+  addBarcodeProduct,
   getPharmacyCatalog,
   setBarcodeLink,
   type BarcodeMedicine,
   type DisputedBarcode,
+  type ReferenceBarcode,
   type SuggestedBarcode,
   type UnknownBarcode,
   type CatalogMedicine,
@@ -16,7 +18,7 @@ import { useI18n } from '../i18n/context'
 import { MedicineSuggestBox } from './MedicineSuggestBox'
 import { proErrorMessage } from './errors'
 
-type Unresolved = SuggestedBarcode | DisputedBarcode | UnknownBarcode
+type Unresolved = SuggestedBarcode | DisputedBarcode | ReferenceBarcode | UnknownBarcode
 
 const label = (m: { name: string; form: string | null; dci: string | null }) => [m.name, m.form].filter(Boolean).join(' · ')
 
@@ -32,7 +34,9 @@ function MedicineLine({ m }: { m: BarcodeMedicine }) {
 /**
  * A scanned code the dictionary cannot open by itself (045):
  *  - suggested by another pharmacy → « yes, this is it » / « no, another medicine »;
- *  - unknown or disputed → « what is this medicine? » with the predictive search of the national registry.
+ *  - named by the BDPM or Open Beauty Facts (058) → one confirmation adds the product and teaches the code;
+ *  - unknown or disputed → « what is this medicine? » with the predictive search of the national registry; an
+ *    unknown product that is not there is typed once, by name.
  * The choice is saved for every pharmacy (set_barcode_link) and `onResolved` gets the medicine.
  * Everyone who can sell may answer (owner, co-owner, worker): the server refuses anyone else.
  */
@@ -47,7 +51,8 @@ export function BarcodeResolve({
 }) {
   const { t } = useI18n()
   const tb = t.barcodes
-  const [picking, setPicking] = useState(resolution.state !== 'suggested')
+  const [picking, setPicking] = useState(resolution.state !== 'suggested' && resolution.state !== 'reference')
+  const [typedName, setTypedName] = useState('')
   const [chosen, setChosen] = useState<BarcodeMedicine | null>(null)
   const [catalog, setCatalog] = useState<CatalogMedicine[] | null>(null)
   const [query, setQuery] = useState('')
@@ -77,6 +82,57 @@ export function BarcodeResolve({
       setBusy(false)
       setError(proErrorMessage(e, t))
     }
+  }
+
+  // A new product of this pharmacy: the outside name (null), or the one typed here.
+  const add = async (name: string | null) => {
+    setBusy(true)
+    setError(null)
+    try {
+      const medicine = await addBarcodeProduct(pharmacyId, resolution.code, name)
+      setBusy(false)
+      onResolved(medicine)
+    } catch (e) {
+      setBusy(false)
+      setError(proErrorMessage(e, t))
+    }
+  }
+
+  if (resolution.state === 'reference' && !picking) {
+    return (
+      <div className="flex flex-col gap-3">
+        <p className="inline-flex items-center gap-2 font-semibold">
+          <BookOpen size={18} aria-hidden="true" className="text-teal-dark" />
+          {tb.referenceTitle}
+        </p>
+        <div className="flex items-start gap-3 rounded-card border border-edge bg-white p-3">
+          <Pill size={22} aria-hidden="true" className="mt-0.5 shrink-0 text-teal-dark" />
+          <span className="flex min-w-0 flex-col">
+            <bdi className="font-bold break-words">{resolution.name}</bdi>
+            {[resolution.brand, resolution.form, resolution.dci].filter(Boolean).map((line) => (
+              <bdi key={line} className="text-sm break-words text-slate">
+                {line}
+              </bdi>
+            ))}
+          </span>
+        </div>
+        <p className="text-sm text-slate">
+          {tb.source}: <bdi className="font-semibold">{resolution.source === 'bdpm' ? tb.sourceBdpm : 'Open Beauty Facts'}</bdi> ·{' '}
+          <Ltr>{resolution.code}</Ltr>
+        </p>
+        {error && <Alert kind="error">{error}</Alert>}
+        <div className="flex flex-wrap gap-2">
+          <Button type="button" loading={busy} loadingLabel={tb.saving} onClick={() => void add(null)}>
+            <BadgeCheck size={18} aria-hidden="true" />
+            {tb.addProduct}
+          </Button>
+          <Button type="button" variant="secondary" disabled={busy} onClick={() => setPicking(true)}>
+            <ThumbsDown size={18} aria-hidden="true" />
+            {tb.no}
+          </Button>
+        </div>
+      </div>
+    )
   }
 
   if (resolution.state === 'suggested' && !picking) {
@@ -173,6 +229,29 @@ export function BarcodeResolve({
           placeholder={tb.search}
           noMatch={tb.noMatch}
         />
+      )}
+      {(resolution.state === 'unknown' || resolution.state === 'reference') && (
+        <Form
+          onSubmit={(e) => {
+            e.preventDefault()
+            if (typedName.trim().length >= 2) void add(typedName.trim())
+          }}
+          className="flex flex-col gap-2 border-t border-edge pt-3"
+        >
+          <TextField
+            label={tb.typeName}
+            hint={tb.typeNameHint}
+            dir="auto"
+            autoComplete="off"
+            maxLength={200}
+            value={typedName}
+            onChange={(e) => setTypedName(e.target.value)}
+          />
+          <Button type="submit" variant="secondary" loading={busy} loadingLabel={tb.saving} disabled={typedName.trim().length < 2}>
+            <BadgeCheck size={18} aria-hidden="true" />
+            {tb.addProduct}
+          </Button>
+        </Form>
       )}
       {error && <Alert kind="error">{error}</Alert>}
     </div>

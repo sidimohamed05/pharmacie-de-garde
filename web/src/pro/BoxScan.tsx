@@ -1,7 +1,7 @@
 import { BadgeCheck, Link2, ScanBarcode, TriangleAlert, X } from 'lucide-react'
 import { lazy, Suspense, useState } from 'react'
 import { Alert, Button } from '../components/Form'
-import { isResolved, resolveBarcode, setBarcodeLink, type BarcodeResolution } from '../data'
+import { isResolved, identifyBarcode, setBarcodeLink, type BarcodeResolution } from '../data'
 import { useI18n } from '../i18n/context'
 import { parseScan, type ScanInfo } from '../sell/gs1'
 import { scanFeedback, unlockFeedback } from '../sell/scan'
@@ -45,7 +45,7 @@ export function BoxScan({
     onInfo(parsed)
     if (!parsed.code) return
     try {
-      setResolution(await resolveBarcode(pharmacyId, parsed.code))
+      setResolution(await identifyBarcode(pharmacyId, parsed.code))
     } catch (e) {
       setResolution(null)
       setError(proErrorMessage(e, t))

@@ -1,4 +1,4 @@
-import { normalizeBarcode } from './scan'
+import { normalizeBarcode } from './scan.ts'
 
 /**
  * What a scanned box says. A GS1 DataMatrix (medicine boxes in France and many other countries) carries

@@ -1,4 +1,4 @@
-import { amountDraft, parseAmount } from '../lib/amount'
+import { amountDraft, parseAmount } from '../lib/amount.ts'
 /*
  * Sale price of a pharmacy (MRU, 027). Same rule as private.valid_sale_price:
  * more than 0, at most 1 000 000, at most 2 decimals.

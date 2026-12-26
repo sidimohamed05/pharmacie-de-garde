@@ -1,4 +1,4 @@
-import { fold } from '../../lib/search'
+import { fold } from '../../lib/search.ts'
 
 /** Same rule as private.clean_text (009); also removes the invisible marks of Excel and Word. */
 export function cleanText(text: string): string {

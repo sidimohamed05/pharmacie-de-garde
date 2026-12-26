@@ -213,6 +213,26 @@ function Closing({ pharmacyId, day, name, readOnly }: { pharmacyId: string; day:
         !error && <Loading />
       ) : (
         <>
+          {(!!data.supplier_cash_out || !!data.supplier_cash_in) && (
+            <dl className="flex flex-col gap-1 rounded-control bg-mist p-3 text-sm font-semibold">
+              {!!data.supplier_cash_out && (
+                <div className="flex justify-between gap-2">
+                  <dt>{t.purchases.cashOut}</dt>
+                  <dd>
+                    <Price value={data.supplier_cash_out} />
+                  </dd>
+                </div>
+              )}
+              {!!data.supplier_cash_in && (
+                <div className="flex justify-between gap-2">
+                  <dt>{t.purchases.cashIn}</dt>
+                  <dd>
+                    <Price value={data.supplier_cash_in} />
+                  </dd>
+                </div>
+              )}
+            </dl>
+          )}
           {expected.length === 0 ? (
             <p className="text-slate">{tc.nothingExpected}</p>
           ) : (

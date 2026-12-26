@@ -39,6 +39,7 @@ import { downloadBlob } from '../../pro/import/template'
 import { FormerBadge } from '../../pro/FormerBadge'
 import { useFormerMembers } from '../../pro/formerMembers'
 import { useMembership } from '../../pro/membership'
+import { PurchaseStatsCard } from '../../pro/purchases/PurchaseStatsCard'
 import { ProPage } from '../../pro/ProPage'
 import { BarChart, type Bar } from '../../pro/stats/BarChart'
 import { salesCsv } from '../../pro/stats/csv'
@@ -497,6 +498,7 @@ function Stats({ pharmacyId }: { pharmacyId: string }) {
       ) : (
         <Report stats={q.data} pharmacyId={pharmacyId} period={period} />
       )}
+      <PurchaseStatsCard pharmacyId={pharmacyId} from={period.from} to={period.to} />
     </>
   )
 }

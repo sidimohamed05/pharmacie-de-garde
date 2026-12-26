@@ -3,7 +3,7 @@
  * Days are 'YYYY-MM-DD' strings, compared as text (same as dates); Nouakchott = UTC all year.
  */
 
-import { nouakchottToday } from './days'
+import { nouakchottToday } from './days.ts'
 
 export const EXPIRY_SOON_MONTHS = 3
 export type ExpiryState = 'expired' | 'soon' | 'ok'

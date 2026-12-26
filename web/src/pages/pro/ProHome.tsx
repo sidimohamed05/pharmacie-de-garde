@@ -1,23 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import {
-  Bell,
-  Check,
-  Clock,
-  KeyRound,
-  LoaderCircle,
-  LogIn,
-  LogOut,
-  Package,
-  Phone as PhoneIcon,
-  ScanBarcode,
-  ScanFace,
-  Receipt,
-  Settings,
-  Store,
-  TriangleAlert,
-  type LucideIcon,
-  Wallet,
-} from 'lucide-react'
+import { Bell, Check, Clock, KeyRound, LoaderCircle, LogIn, LogOut, Package, Phone as PhoneIcon, ScanBarcode, ScanFace, Receipt, Settings, Store, TriangleAlert, type LucideIcon, Wallet, ShoppingCart, Truck } from 'lucide-react'
 import { HolderLine } from '../../citizen/HolderLine'
 import { Link, Navigate, useSearchParams } from 'react-router'
 import { useAuth } from '../../auth/context'
@@ -44,6 +26,7 @@ import { SubscriptionView } from './SubscriptionPage'
 import { useMyPresence, usePresentCount, useStockAlerts } from '../../pro/summary'
 import { ExpiryCard } from '../../pro/ExpiryCard'
 import { StatsCard } from '../../pro/stats/StatsCard'
+import { DueInvoicesCard } from '../../pro/purchases/DueInvoicesCard'
 
 function useDisplayName(): string {
   const { user } = useAuth()
@@ -389,6 +372,8 @@ function Dashboard({ membership, name, subscription }: { membership: Membership;
           {!viewer && oldest && <NewRequestCard key={oldest.id} r={oldest} waiting={pending.length} onFeedback={setFeedback} />}
           {feedback && <Alert kind={feedback.kind}>{feedback.text}</Alert>}
 
+          {(owner || viewer) && <DueInvoicesCard pharmacyId={membership.pharmacy_id} />}
+
           <section aria-label={t.pro.summary.label} className="grid grid-cols-2 gap-2.5">
             <Stat value={present} label={t.proHome.present} to={owner ? '/pro/attendance' : undefined} />
             <Stat
@@ -418,6 +403,17 @@ function Dashboard({ membership, name, subscription }: { membership: Membership;
               <span className="text-[15px] font-bold">{t.proNav.stock}</span>
             </Link>
           </nav>
+          {/* The bottom bar of the phone is full: purchases and suppliers are reached from here. */}
+          <div className="grid grid-cols-2 gap-2.5">
+            {([['/pro/purchases', ShoppingCart, t.proNav.purchases], ['/pro/suppliers', Truck, t.proNav.suppliers]] as const).map(([to, Icon, label]) => (
+              <Link key={to} to={to} className="flex flex-col gap-3 rounded-[22px] bg-white p-4 hover:ring-2 hover:ring-teal focus-visible:outline-3 focus-visible:outline-teal">
+                <span className="flex size-11 items-center justify-center rounded-control bg-teal-soft text-teal-dark">
+                  <Icon size={22} aria-hidden="true" />
+                </span>
+                <span className="text-[15px] font-bold">{label}</span>
+              </Link>
+            ))}
+          </div>
           <Link to="/pro/transactions" className="flex items-center gap-3 rounded-[22px] bg-white p-4 hover:ring-2 hover:ring-teal focus-visible:outline-3 focus-visible:outline-teal">
             <span className="flex size-11 shrink-0 items-center justify-center rounded-control bg-teal-soft text-teal-dark">
               <Receipt size={22} aria-hidden="true" />

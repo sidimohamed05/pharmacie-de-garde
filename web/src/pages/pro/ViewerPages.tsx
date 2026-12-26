@@ -157,7 +157,7 @@ export function ViewerLinksPage() {
   )
 }
 
-const SECTIONS = ['stats', 'transactions', 'stock', 'expiry', 'attendance', 'team'] as const
+const SECTIONS = ['stats', 'transactions', 'purchases', 'suppliers', 'stock', 'expiry', 'attendance', 'team'] as const
 
 /** Phone: the sections of the pharmacy chosen at the top (the sidebar does this on a computer). */
 export function ViewerPharmacyPage() {

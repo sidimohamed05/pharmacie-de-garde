@@ -2,7 +2,7 @@ import { LoaderCircle, ScanBarcode } from 'lucide-react'
 import { lazy, Suspense, useState } from 'react'
 import { Alert } from '../components/Form'
 import { BottomSheet } from '../components/ui/BottomSheet'
-import { isResolved, resolveBarcode, type BarcodeMedicine, type BarcodeResolution, type DisputedBarcode, type SuggestedBarcode, type UnknownBarcode } from '../data'
+import { isResolved, identifyBarcode, type BarcodeMedicine, type BarcodeResolution, type DisputedBarcode, type ReferenceBarcode, type SuggestedBarcode, type UnknownBarcode } from '../data'
 import { useI18n } from '../i18n/context'
 import { parseScan, type ScanInfo } from '../sell/gs1'
 import { scanFeedback, unlockFeedback } from '../sell/scan'
@@ -56,7 +56,7 @@ function Body({ pharmacyId, onFound }: { pharmacyId: string; onFound: (medicine:
   const { t } = useI18n()
   const tb = t.barcodes
   const [info, setInfo] = useState<ScanInfo | null>(null)
-  const [pending, setPending] = useState<SuggestedBarcode | DisputedBarcode | UnknownBarcode | null>(null)
+  const [pending, setPending] = useState<SuggestedBarcode | DisputedBarcode | ReferenceBarcode | UnknownBarcode | null>(null)
   const [looking, setLooking] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -71,7 +71,7 @@ function Body({ pharmacyId, onFound }: { pharmacyId: string; onFound: (medicine:
     }
     setLooking(true)
     try {
-      const res: BarcodeResolution = await resolveBarcode(pharmacyId, parsed.code)
+      const res: BarcodeResolution = await identifyBarcode(pharmacyId, parsed.code)
       if (isResolved(res)) onFound(res.medicine, parsed)
       else setPending(res)
     } catch (e) {

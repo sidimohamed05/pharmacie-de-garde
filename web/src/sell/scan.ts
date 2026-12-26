@@ -18,6 +18,15 @@ export function normalizeBarcode(raw: string): string {
   return /^[0-9A-Z-]{4,64}$/.test(v) ? v : ''
 }
 
+/*
+ * Text typed in a search box: a scanner's output, or a name? A name can be « DOLI » or « B12 », so a code needs
+ * digits (isValidBarcode alone accepts any word).
+ */
+/** Six digits or more at the start (with a symbology prefix or a GS1 bracket): a code. */
+export const startsAsCode = (text: string): boolean => /^(\][A-Za-z]\d)?\(?\d{6}/.test(text)
+/** Letters and digits with four digits in a row: looked up as a code when it matches no name. */
+export const couldBeCode = (text: string): boolean => /^[0-9A-Za-z-]*\d{4}[0-9A-Za-z-]*$/.test(text)
+
 /** Same rule as private.valid_barcode (006). */
 export function isValidBarcode(code: string): boolean {
   return /^[0-9A-Za-z-]{4,64}$/.test(code)

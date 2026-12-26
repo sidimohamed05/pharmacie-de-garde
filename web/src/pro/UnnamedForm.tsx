@@ -2,7 +2,7 @@ import { Check, ScanBarcode } from 'lucide-react'
 import { lazy, Suspense, useState, type FormEvent } from 'react'
 import { Alert } from '../components/Form'
 import { BottomSheet } from '../components/ui/BottomSheet'
-import { isResolved, linkBarcode, nameItem, resolveBarcode } from '../data'
+import { isResolved, linkBarcode, nameItem, identifyBarcode } from '../data'
 import { useI18n } from '../i18n/context'
 import { parseScan } from '../sell/gs1'
 import { scanFeedback, unlockFeedback } from '../sell/scan'
@@ -47,9 +47,13 @@ export function UnnamedForm({
       return
     }
     try {
-      const found = await resolveBarcode(pharmacyId, code)
+      const found = await identifyBarcode(pharmacyId, code)
       if (isResolved(found) && found.medicine.id !== medicineId) setName([found.medicine.name, found.medicine.form].filter(Boolean).join(' '))
-      else setUnknownCode(code)
+      else {
+        // Named by the BDPM or Open Beauty Facts: proposed in the field, saved only when the pharmacist says so.
+        if (found.state === 'reference') setName([found.name, found.form].filter(Boolean).join(' ').slice(0, 200))
+        setUnknownCode(code)
+      }
     } catch (e) {
       setError(proErrorMessage(e, t))
     }

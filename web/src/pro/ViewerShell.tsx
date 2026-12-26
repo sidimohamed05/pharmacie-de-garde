@@ -12,6 +12,8 @@ import {
   Settings,
   ShieldCheck,
   Smartphone,
+  ShoppingCart,
+  Truck,
   Users, Wallet,
   type LucideIcon,
 } from 'lucide-react'
@@ -35,13 +37,15 @@ import { useMyViewerLinks } from './viewerLinks'
  * of the pharmacy chosen at the top, under the same /pro addresses.
  */
 
-type SectionKey = 'stats' | 'transactions' | 'till' | 'stock' | 'expiry' | 'attendance' | 'team'
+type SectionKey = 'stats' | 'transactions' | 'till' | 'purchases' | 'suppliers' | 'stock' | 'expiry' | 'attendance' | 'team'
 type NavKey = 'home' | SectionKey | 'links' | 'settings' | 'pharmacy'
 
 const SECTIONS: { key: SectionKey; to: string; icon: LucideIcon }[] = [
   { key: 'stats', to: '/pro/stats', icon: BarChart3 },
   { key: 'transactions', to: '/pro/transactions', icon: Receipt },
   { key: 'till', to: '/pro/cash', icon: Wallet },
+  { key: 'purchases', to: '/pro/purchases', icon: ShoppingCart },
+  { key: 'suppliers', to: '/pro/suppliers', icon: Truck },
   { key: 'stock', to: '/pro/stock', icon: Package },
   { key: 'expiry', to: '/pro/expiry', icon: Hourglass },
   { key: 'attendance', to: '/pro/attendance', icon: ClipboardList },
@@ -175,7 +179,9 @@ function MobileNav() {
 
 function ViewerContent({ membership, children }: { membership: Membership | null; children: ReactNode }) {
   const { pathname } = useLocation()
-  if (!ALLOWED.includes(pathname.replace(/\/+$/, '') || '/pro')) return <Navigate to="/pro" replace />
+  const path = pathname.replace(/\/+$/, '') || '/pro'
+  // One invoice (read only) is under the purchases list.
+  if (!ALLOWED.includes(path) && !path.startsWith('/pro/purchases/')) return <Navigate to="/pro" replace />
   return membership?.status === 'active' ? <AccessGate membership={membership}>{children}</AccessGate> : <>{children}</>
 }
 

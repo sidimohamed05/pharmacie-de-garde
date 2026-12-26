@@ -22,19 +22,66 @@ type Known = { code: string; status: BarcodeStatus; medicine: BarcodeMedicine; p
 export type ResolvedBarcode = Known & { state: 'official' | 'confirmed' | 'mine' }
 export type SuggestedBarcode = Known & { state: 'suggested' }
 export type DisputedBarcode = { code: string; state: 'disputed'; status: 'disputed'; candidates: (BarcodeMedicine & { pharmacies: number })[] }
-export type UnknownBarcode = { code: string; state: 'unknown' }
-export type BarcodeResolution = ResolvedBarcode | SuggestedBarcode | DisputedBarcode | UnknownBarcode
+/** ask_external (058): a real article number that Open Beauty Facts has not been asked about lately. */
+export type UnknownBarcode = { code: string; state: 'unknown'; ask_external?: boolean }
+/** Named by an outside list (058): the BDPM of France, or Open Beauty Facts. Added only after a confirmation. */
+export type ReferenceBarcode = {
+  code: string
+  state: 'reference'
+  source: 'bdpm' | 'openbeautyfacts'
+  name: string
+  dci: string | null
+  form: string | null
+  brand: string | null
+}
+export type BarcodeResolution = ResolvedBarcode | SuggestedBarcode | DisputedBarcode | ReferenceBarcode | UnknownBarcode
 
 /** True when the scanned code opens a medicine without asking anything. */
 export function isResolved(r: BarcodeResolution): r is ResolvedBarcode {
   return r.state === 'official' || r.state === 'confirmed' || r.state === 'mine'
 }
 
-/** What the dictionary knows about a scanned code, for this pharmacy (its team only). */
-export async function resolveBarcode(pharmacyId: string, code: string): Promise<BarcodeResolution> {
-  const { data, error } = await client().rpc('resolve_barcode', { p_pharmacy_id: pharmacyId, p_code: code })
-  if (error) failServer('resolveBarcode', error)
+const LOOKUP_TIMEOUT_MS = 6000
+
+/**
+ * What is known about a scanned code, by exact number only (058): the shared dictionary, then this pharmacy's stock,
+ * then the BDPM reference, then Open Beauty Facts (asked through the lookup-product function; skipped silently when
+ * offline, slow or not deployed). Team members only.
+ */
+export async function identifyBarcode(pharmacyId: string, code: string): Promise<BarcodeResolution> {
+  const first = await identify(pharmacyId, code)
+  if (first.state !== 'unknown' || !first.ask_external || !navigator.onLine) return first
+  try {
+    const { data, error } = await client().functions.invoke<{ found: boolean }>('lookup-product', {
+      body: { code: first.code },
+      signal: AbortSignal.timeout(LOOKUP_TIMEOUT_MS),
+    })
+    if (error || !data?.found) return first
+    return await identify(pharmacyId, code)
+  } catch {
+    return first
+  }
+}
+
+async function identify(pharmacyId: string, code: string): Promise<BarcodeResolution> {
+  const { data, error } = await client().rpc('identify_barcode', { p_pharmacy_id: pharmacyId, p_code: code })
+  if (error) failServer('identifyBarcode', error)
   return data as BarcodeResolution
+}
+
+/**
+ * Adds to the pharmacy the product a code stands for, and teaches the code to the shared dictionary. `name` null:
+ * the name of the outside list (read by the server); otherwise the name the pharmacist typed.
+ */
+export async function addBarcodeProduct(
+  pharmacyId: string,
+  code: string,
+  name: string | null = null,
+  form: string | null = null,
+): Promise<BarcodeMedicine> {
+  const { data, error } = await client().rpc('add_barcode_product', { p_pharmacy_id: pharmacyId, p_code: code, p_name: name, p_form: form })
+  if (error) failServer('addBarcodeProduct', error)
+  return data as BarcodeMedicine
 }
 
 export type BarcodeLinkResult = { code: string; status: BarcodeStatus; medicine_id: string; pharmacies?: number }

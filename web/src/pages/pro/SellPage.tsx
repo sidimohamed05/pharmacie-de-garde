@@ -9,11 +9,12 @@ import {
   getSellData,
   isManagerRole,
   isResolved,
-  resolveBarcode,
+  identifyBarcode,
   sellOrQueue,
   type CartPayment,
   type CatalogMedicine,
   type DisputedBarcode,
+  type ReferenceBarcode,
   type SellData,
   type SellItem,
   type SuggestedBarcode,
@@ -34,11 +35,11 @@ import { costOk, parseCost, parsePrice } from '../../pro/price'
 import { PriceTrio } from '../../pro/PriceTrio'
 import { ProPage } from '../../pro/ProPage'
 import { BarcodeScanner } from '../../sell/BarcodeScanner'
-import { isValidBarcode, normalizeBarcode, scanFeedback, unlockFeedback } from '../../sell/scan'
+import { isValidBarcode, normalizeBarcode, scanFeedback, unlockFeedback, couldBeCode, startsAsCode } from '../../sell/scan'
 
 type Medicine = CatalogMedicine
 /** A code that is not in this pharmacy's list: what the dictionary says about it. */
-type Unknown = { code: string; medicine: Medicine | null; resolution: SuggestedBarcode | DisputedBarcode | UnknownBarcode | null }
+type Unknown = { code: string; medicine: Medicine | null; resolution: SuggestedBarcode | DisputedBarcode | ReferenceBarcode | UnknownBarcode | null }
 
 const asMedicine = (i: SellItem): Medicine => ({ id: i.medicine_id, name: i.name, dci: i.dci, form: i.form, barcode: null })
 
@@ -123,8 +124,6 @@ function NotStocked({ pharmacyId, medicine, isOwner, onAdded }: { pharmacyId: st
 }
 
 /** Text that is a barcode (typed, or sent by a hand scanner) rather than a medicine name. */
-const startsAsCode = (text: string) => /^(\][A-Za-z]\d)?\(?\d{6}/.test(text)
-const couldBeCode = (text: string) => /^[0-9A-Za-z-]*\d{4}[0-9A-Za-z-]*$/.test(text)
 
 /** Focus without moving the page: the box is already on screen (sticky). */
 const focusBox = (ref: RefObject<HTMLInputElement | null>) => ref.current?.focus({ preventScroll: true })
@@ -317,7 +316,7 @@ function Seller({ membership }: { membership: Membership }) {
     setLooking(true)
     try {
       // The shared dictionary (045): a known code of a stocked medicine goes to the cart.
-      const resolution = await resolveBarcode(pharmacyId, code)
+      const resolution = await identifyBarcode(pharmacyId, code)
       if (!isResolved(resolution)) return setUnknown({ code, medicine: null, resolution })
       const medicine = await getMedicineByBarcode(pharmacyId, code)
       const item = medicine && items.get(medicine.id)

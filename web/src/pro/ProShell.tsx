@@ -14,6 +14,8 @@ import {
   ShieldAlert,
   ShieldCheck,
   Smartphone,
+  ShoppingCart,
+  Truck,
   Users, Wallet,
   X,
   type LucideIcon,
@@ -40,7 +42,7 @@ import { MembershipContext, useMembershipState, type Membership } from './member
 import { useReservationRequests } from './requests'
 import { RequestsContext, useRequests } from './shell'
 
-type NavKey = 'home' | 'requests' | 'clock' | 'sell' | 'stock' | 'stats' | 'transactions' | 'till' | 'team' | 'attendance' | 'settings'
+type NavKey = 'home' | 'requests' | 'clock' | 'sell' | 'stock' | 'stats' | 'transactions' | 'till' | 'purchases' | 'suppliers' | 'team' | 'attendance' | 'settings'
 type NavDef = { key: NavKey; to: string; icon: LucideIcon; ownerOnly?: boolean; hideForViewer?: boolean }
 
 const NAV: NavDef[] = [
@@ -52,6 +54,8 @@ const NAV: NavDef[] = [
   { key: 'stats', to: '/pro/stats', icon: BarChart3, ownerOnly: true },
   { key: 'transactions', to: '/pro/transactions', icon: Receipt },
   { key: 'till', to: '/pro/cash', icon: Wallet },
+  { key: 'purchases', to: '/pro/purchases', icon: ShoppingCart },
+  { key: 'suppliers', to: '/pro/suppliers', icon: Truck },
   { key: 'team', to: '/pro/team', icon: Users, ownerOnly: true },
   { key: 'attendance', to: '/pro/attendance', icon: ClipboardList, ownerOnly: true },
   { key: 'settings', to: '/pro/settings', icon: Settings },
@@ -77,7 +81,7 @@ function Sidebar({ membership }: { membership: Membership }) {
   const admin = useIsAdmin()
 
   return (
-    <aside className="sticky top-0 hidden h-dvh w-64 shrink-0 flex-col bg-navy p-4 text-white lg:flex">
+    <aside className="sticky top-0 hidden h-dvh w-64 shrink-0 flex-col overflow-y-auto bg-navy p-4 text-white lg:flex">
       <div className="flex items-center gap-3 px-2 pt-2">
         <span className="flex size-11 items-center justify-center rounded-[14px] bg-white">
           <img src={logoMark} alt="" className="h-8 w-7" />

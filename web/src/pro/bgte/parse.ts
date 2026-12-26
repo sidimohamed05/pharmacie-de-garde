@@ -11,8 +11,8 @@
  *   - negative stock → 0; a code in scientific notation (E+) is not a barcode; 7 digits = CIP7,
  *     8 or 12–14 digits = barcode, anything else = the software's own code.
  */
-import { parseExpiry } from '../../lib/expiry'
-import { checkDigit, latinDigits, normalize } from '../import/text'
+import { parseExpiry } from '../../lib/expiry.ts'
+import { checkDigit, latinDigits, normalize } from '../import/text.ts'
 import type { Table } from '../import/types'
 import {
   BGTE_ROLES,
@@ -23,7 +23,7 @@ import {
   type CodeKind,
   type ParsedFile,
   type RowFlag,
-} from './types'
+} from './types.ts'
 
 /** Header spellings per column (compared after normalize(): no case, accents, dots or punctuation). Extend here. */
 export const HEADER_SYNONYMS: Record<BgteRole, string[]> = {

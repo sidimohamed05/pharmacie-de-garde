@@ -1,0 +1,296 @@
+import { client, failServer } from './client'
+import type { SalePaymentMethod } from './sales'
+
+/*
+ * Suppliers, purchase invoices (056), supplier debts and returns (057). Server refusals become
+ * DataError('rejected') with the server key as message; `details` carries the line number when there is one.
+ * A worker never receives a debt nor the purchase price of an approved invoice: those fields are null.
+ */
+
+export type PaymentMethodCode = SalePaymentMethod['code']
+
+export type PurchaseRights = {
+  can_write: boolean
+  /** Owner / co-owner: suppliers, payments, returns, settings. */
+  can_manage: boolean
+  can_approve: boolean
+  sees_money: boolean
+  worker_can_approve: boolean
+}
+
+export type PurchaseTerms = 'cash' | 'credit'
+export type PurchaseStatus = 'draft' | 'approved'
+
+export type Supplier = {
+  id: string
+  name: string
+  phone: string | null
+  address: string | null
+  note: string | null
+  archived: boolean
+  bank_account: string | null
+  invoices: number
+  purchases_total: number | null
+  debt: number | null
+  last_invoice: { id: string; ref: string; date: string; status: PurchaseStatus } | null
+}
+
+export type SupplierInput = { name: string; phone: string; address: string; bankAccount: string; note: string }
+
+export type PurchaseSummary = {
+  id: string
+  supplier_id: string
+  supplier: string
+  ref: string
+  date: string
+  terms: PurchaseTerms
+  due_date: string | null
+  status: PurchaseStatus
+  lines: number
+  boxes: number
+  total: number | null
+  outstanding: number | null
+  created_by: string | null
+}
+
+export type PurchaseLine = {
+  id: string
+  medicine_id: string | null
+  name: string
+  form: string | null
+  is_new: boolean
+  barcode: string | null
+  quantity: number
+  /** Purchase price of the whole line (before the invoice discount). */
+  cost_total: number | null
+  net_total: number | null
+  /** Sale price of one box. */
+  sale_price: number | null
+  current_price: number | null
+  expires_on: string | null
+  batch_no: string | null
+  returned: number
+}
+
+export type Purchase = {
+  id: string
+  supplier_id: string
+  supplier: string
+  ref: string
+  date: string
+  terms: PurchaseTerms
+  due_date: string | null
+  note: string | null
+  status: PurchaseStatus
+  version: number
+  sees_costs: boolean
+  discount: number | null
+  total: number | null
+  outstanding: number | null
+  created_by: string | null
+  approved_by: string | null
+  approved_at: string | null
+  lines: PurchaseLine[]
+  payments: { day: string; method: PaymentMethodCode; amount: number; reference: string | null; by: string | null }[]
+  returns: {
+    day: string
+    total: number
+    debt_reduction: number
+    refund_amount: number
+    refund_method: PaymentMethodCode | null
+    note: string | null
+    boxes: number
+  }[]
+}
+
+export type PurchaseDraftLine = {
+  id: string
+  medicine_id: string | null
+  new_name: string | null
+  new_form: string | null
+  barcode: string | null
+  quantity: number
+  cost_total: number | null
+  sale_price: number | null
+  expires_on: string | null
+  batch_no: string | null
+}
+
+export type PurchaseDraft = {
+  /** Chosen by the app: saving twice writes the same invoice. */
+  id: string
+  supplier_id: string
+  ref: string
+  date: string
+  terms: PurchaseTerms
+  due_date: string | null
+  discount: number
+  note: string
+  /** 0 for a new invoice; then what the last save returned. */
+  version: number
+  lines: PurchaseDraftLine[]
+}
+
+export async function getPurchaseRights(pharmacyId: string): Promise<PurchaseRights> {
+  const { data, error } = await client().rpc('get_purchase_settings', { p_pharmacy_id: pharmacyId })
+  if (error) failServer('getPurchaseRights', error)
+  return data as PurchaseRights
+}
+
+export async function setPurchaseSettings(pharmacyId: string, workerCanApprove: boolean): Promise<void> {
+  const { error } = await client().rpc('set_purchase_settings', { p_pharmacy_id: pharmacyId, p_worker_can_approve: workerCanApprove })
+  if (error) failServer('setPurchaseSettings', error)
+}
+
+export async function getSuppliers(pharmacyId: string): Promise<Supplier[]> {
+  const { data, error } = await client().rpc('list_suppliers', { p_pharmacy_id: pharmacyId })
+  if (error) failServer('getSuppliers', error)
+  return (data as Supplier[] | null) ?? []
+}
+
+export async function saveSupplier(pharmacyId: string, supplierId: string | null, input: SupplierInput): Promise<string> {
+  const { data, error } = await client().rpc('save_supplier', {
+    p_pharmacy_id: pharmacyId,
+    p_id: supplierId,
+    p_name: input.name,
+    p_phone: input.phone,
+    p_address: input.address,
+    p_bank_account: input.bankAccount,
+    p_note: input.note,
+  })
+  if (error) failServer('saveSupplier', error)
+  return data as string
+}
+
+export async function archiveSupplier(pharmacyId: string, supplierId: string, archived: boolean): Promise<void> {
+  const { error } = await client().rpc('archive_supplier', { p_pharmacy_id: pharmacyId, p_id: supplierId, p_archived: archived })
+  if (error) failServer('archiveSupplier', error)
+}
+
+export async function deleteSupplier(pharmacyId: string, supplierId: string): Promise<void> {
+  const { error } = await client().rpc('delete_supplier', { p_pharmacy_id: pharmacyId, p_id: supplierId })
+  if (error) failServer('deleteSupplier', error)
+}
+
+export async function getPurchases(
+  pharmacyId: string,
+  filter: { supplierId?: string | null; status?: PurchaseStatus | null; limit?: number; offset?: number } = {},
+): Promise<{ total_count: number; invoices: PurchaseSummary[] }> {
+  const { data, error } = await client().rpc('list_purchases', {
+    p_pharmacy_id: pharmacyId,
+    p_supplier_id: filter.supplierId ?? null,
+    p_status: filter.status ?? null,
+    p_limit: filter.limit ?? 50,
+    p_offset: filter.offset ?? 0,
+  })
+  if (error) failServer('getPurchases', error)
+  return data as { total_count: number; invoices: PurchaseSummary[] }
+}
+
+export async function getPurchase(pharmacyId: string, invoiceId: string): Promise<Purchase> {
+  const { data, error } = await client().rpc('get_purchase', { p_pharmacy_id: pharmacyId, p_invoice_id: invoiceId })
+  if (error) failServer('getPurchase', error)
+  return data as Purchase
+}
+
+/** Returns the new version. Errors include draft_conflict (saved elsewhere since it was read) and duplicate_invoice. */
+export async function savePurchaseDraft(pharmacyId: string, draft: PurchaseDraft): Promise<number> {
+  const { data, error } = await client().rpc('save_purchase_draft', { p_pharmacy_id: pharmacyId, p_invoice: draft })
+  if (error) failServer('savePurchaseDraft', error)
+  return data as number
+}
+
+export async function deletePurchaseDraft(pharmacyId: string, invoiceId: string): Promise<void> {
+  const { error } = await client().rpc('delete_purchase_draft', { p_pharmacy_id: pharmacyId, p_invoice_id: invoiceId })
+  if (error) failServer('deletePurchaseDraft', error)
+}
+
+/** Once only: the boxes enter the stock. `method` pays a cash invoice. */
+export async function approvePurchase(
+  pharmacyId: string,
+  invoiceId: string,
+  version: number,
+  method: PaymentMethodCode,
+): Promise<{ lines: number; boxes: number; new_products: number }> {
+  const { data, error } = await client().rpc('approve_purchase', {
+    p_pharmacy_id: pharmacyId,
+    p_invoice_id: invoiceId,
+    p_version: version,
+    p_method: method,
+  })
+  if (error) failServer('approvePurchase', error)
+  return data as { lines: number; boxes: number; new_products: number }
+}
+
+export type PurchaseMatch = { medicine_id: string; name: string; form: string | null; sale_price: number | null }
+
+/** For an imported file: by barcode, then by exact name. null where the pharmacy does not know the line. */
+export async function matchPurchaseRows(pharmacyId: string, rows: { name: string; codes: string[] }[]): Promise<(PurchaseMatch | null)[]> {
+  const { data, error } = await client().rpc('match_purchase_rows', { p_pharmacy_id: pharmacyId, p_rows: rows })
+  if (error) failServer('matchPurchaseRows', error)
+  return (data as (PurchaseMatch | null)[]).map((m) => (m?.medicine_id ? m : null))
+}
+
+// ---------------------------------------------------------------------------- debts and returns (057)
+
+export async function paySupplier(
+  pharmacyId: string,
+  input: { key: string; supplierId: string; amount: number; method: PaymentMethodCode; invoiceId?: string | null; reference?: string },
+): Promise<void> {
+  const { error } = await client().rpc('pay_supplier', {
+    p_pharmacy_id: pharmacyId,
+    p_key: input.key,
+    p_supplier_id: input.supplierId,
+    p_amount: input.amount,
+    p_method: input.method,
+    p_invoice_id: input.invoiceId ?? null,
+    p_reference: input.reference ?? null,
+  })
+  if (error) failServer('paySupplier', error)
+}
+
+export async function returnPurchase(
+  pharmacyId: string,
+  input: { key: string; invoiceId: string; lines: { line_id: string; quantity: number }[]; refundMethod: PaymentMethodCode; note: string },
+): Promise<{ total: number; debt_reduction: number; refund_amount: number }> {
+  const { data, error } = await client().rpc('return_purchase', {
+    p_pharmacy_id: pharmacyId,
+    p_key: input.key,
+    p_invoice_id: input.invoiceId,
+    p_lines: input.lines,
+    p_refund_method: input.refundMethod,
+    p_note: input.note,
+  })
+  if (error) failServer('returnPurchase', error)
+  return data as { total: number; debt_reduction: number; refund_amount: number }
+}
+
+export type PurchaseAlerts = {
+  count: number
+  total: number
+  overdue: number
+  items: { id: string; supplier: string; ref: string; due_date: string; outstanding: number }[]
+}
+
+export async function getPurchaseAlerts(pharmacyId: string): Promise<PurchaseAlerts> {
+  const { data, error } = await client().rpc('purchase_alerts', { p_pharmacy_id: pharmacyId })
+  if (error) failServer('getPurchaseAlerts', error)
+  return data as PurchaseAlerts
+}
+
+export type PurchaseStats = {
+  purchases: number
+  invoices: number
+  returns: number
+  paid: number
+  debt: number
+  stock_value: number
+  unpriced_boxes: number
+  top_suppliers: { name: string; total: number; invoices: number }[]
+}
+
+export async function getPurchaseStats(pharmacyId: string, from: string, to: string): Promise<PurchaseStats> {
+  const { data, error } = await client().rpc('purchase_stats', { p_pharmacy_id: pharmacyId, p_from: from, p_to: to })
+  if (error) failServer('getPurchaseStats', error)
+  return data as PurchaseStats
+}
