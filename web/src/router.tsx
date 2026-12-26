@@ -74,6 +74,7 @@ export const router = createBrowserRouter([
       { path: '/login', lazy: lazyNamed(() => import('./pages/auth/Login'), 'Login') },
       { path: '/signup', lazy: lazyNamed(() => import('./pages/auth/Signup'), 'Signup') },
       { path: '/privacy', lazy: lazyNamed(() => import('./pages/Privacy'), 'Privacy') },
+      { path: '/delete-account', lazy: lazyNamed(() => import('./pages/DeleteAccountPage'), 'DeleteAccountPage') },
       { path: '/check-email', lazy: lazyNamed(() => import('./pages/auth/CheckEmail'), 'CheckEmail') },
       { path: '/forgot-password', lazy: lazyNamed(() => import('./pages/auth/ForgotPassword'), 'ForgotPassword') },
       { path: '/reset-password', lazy: lazyNamed(() => import('./pages/auth/ResetPassword'), 'ResetPassword') },

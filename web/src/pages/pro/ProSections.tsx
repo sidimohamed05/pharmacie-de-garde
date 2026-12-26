@@ -4,6 +4,7 @@ import { ViewerSettingsPage } from './ViewerPages'
 import { useEffect, useState, type ReactNode } from 'react'
 import { CalendarCheck, CreditCard, ChevronLeft, ChevronRight, ClipboardList, LogOut, Package, House, ScanFace, Settings, ShieldCheck, Users } from 'lucide-react'
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router'
+import { DeleteAccount } from '../../components/DeleteAccount'
 import { LanguageSwitcher } from '../../components/LanguageSwitcher'
 import { Button } from '../../components/ui/Button'
 import { getJoinCode, signOut, isManagerRole } from '../../data'
@@ -177,6 +178,7 @@ export function AccountSection() {
       >
         {busy ? t.pro.signingOut : t.pro.signOut}
       </Button>
+      <DeleteAccount />
     </section>
   )
 }

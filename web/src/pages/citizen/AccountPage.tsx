@@ -1,11 +1,14 @@
 import { BriefcaseMedical, CalendarCheck, ChevronLeft, ChevronRight, Languages } from 'lucide-react'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { useAuth } from '../../auth/context'
 import { InstallCard } from '../../citizen/InstallCard'
 import { LanguageChoice } from '../../citizen/LanguageChoice'
+import { DeleteAccount } from '../../components/DeleteAccount'
 import { PharmacistLink } from '../../components/PharmacistLink'
 import { Card } from '../../components/ui/Card'
 import { IconButton } from '../../components/ui/IconButton'
+import { getAuthSession } from '../../data'
 import { useBack } from '../../hooks/useBack'
 import { useI18n } from '../../i18n/context'
 
@@ -16,6 +19,17 @@ export function AccountPage() {
   const BackIcon = dir === 'rtl' ? ChevronRight : ChevronLeft
   const goBack = useBack('/')
   const Chevron = dir === 'rtl' ? ChevronLeft : ChevronRight
+  // A citizen has no account to sign in to, but booking creates an anonymous one: that one can be deleted here.
+  const [anonymous, setAnonymous] = useState(false)
+  useEffect(() => {
+    let active = true
+    getAuthSession()
+      .then((s) => active && setAnonymous(Boolean(s?.user.is_anonymous)))
+      .catch(() => undefined)
+    return () => {
+      active = false
+    }
+  }, [])
 
   return (
     <div className="min-h-dvh bg-mist font-ui text-navy">
@@ -56,6 +70,12 @@ export function AccountPage() {
           </h2>
           <LanguageChoice hideLegend />
         </Card>
+
+        {anonymous && (
+          <Card className="flex flex-col p-2">
+            <DeleteAccount citizen />
+          </Card>
+        )}
 
         {!session && (
           <p className="flex justify-center pt-4">

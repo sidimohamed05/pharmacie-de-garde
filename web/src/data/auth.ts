@@ -1,5 +1,6 @@
 import type { Session } from '@supabase/supabase-js'
-import { client } from './client'
+import { client, failServer } from './client'
+import { writeLocal } from './offline/db'
 import { DataError, type Unsubscribe } from './types'
 import { forgetPushToken } from './push'
 import type { AccountKind } from './viewer'
@@ -140,4 +141,18 @@ export async function verifyRecoveryToken(tokenHash: string): Promise<void> {
 export async function signOut(): Promise<void> {
   await forgetPushToken().catch(() => undefined) // while the session still exists
   await client().auth.signOut()
+}
+
+/**
+ * Deletes the signed-in account for good (049), anonymous citizen included, then forgets what this device kept about it.
+ * DataError('rejected'): owner_must_transfer, admin_account_protected, confirmation_required.
+ */
+export async function deleteMyAccount(): Promise<void> {
+  const { error } = await client().rpc('delete_my_account', { p_confirm: 'DELETE' })
+  if (error) failServer('deleteMyAccount', error)
+  // The rows are gone on the server: what is left is only on this device.
+  await writeLocal('outbox', [])
+  for (const key of ['dawai-mode', 'dawai.reserve.name', 'dawai.reserve.phone', 'dawai-push-token', 'dawai-push-user'])
+    window.localStorage.removeItem(key)
+  await client().auth.signOut({ scope: 'local' })
 }

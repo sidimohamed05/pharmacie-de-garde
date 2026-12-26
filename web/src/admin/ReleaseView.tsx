@@ -1,14 +1,15 @@
-import { BadgeCheck, CircleCheck, LoaderCircle, PackageCheck, Search, Trash2 } from 'lucide-react'
+import { BadgeCheck, CircleCheck, LoaderCircle, PackageCheck, RefreshCw, Search, Trash2 } from 'lucide-react'
 import { useDeferredValue, useState } from 'react'
+import { ConfirmWordSheet } from '../components/ConfirmWordSheet'
 import { Alert, Button } from '../components/Form'
 import { DayText, Num } from '../components/Numbers'
 import { Plural, Template } from '../components/Template'
 import { BottomSheet } from '../components/ui/BottomSheet'
 import {
-  applyRegistryRelease,
-  decideRegistryLines,
-  decideRegistryMedicine,
+  approveAllRegistry,
+  clearRegistry,
   deleteRegistryDraft,
+  previewRegistryRelease,
   getRegistryLines,
   getRegistryMedicines,
   REGISTRY_PAGE_SIZE,
@@ -38,7 +39,7 @@ async function loadItems(releaseId: string, kind: RegistryKind, search: string, 
 
 const ready = (c: RegistryCounts) => c.new + c.merged + c.price_changed + c.returned + c.unchanged - c.applied
 
-/** One edition: counts, lists, decisions, then "apply". */
+/** One edition: counts, lists to read, then « approve all » (or « replace the registry with it »). */
 export function ReleaseView({ release, onChange, onDeleted }: { release: RegistryRelease; onChange: () => Promise<RegistryRelease | undefined>; onDeleted: () => void }) {
   const { t } = useI18n()
   const tr = t.admin.registry
@@ -47,6 +48,7 @@ export function ReleaseView({ release, onChange, onDeleted }: { release: Registr
   const [query, setQuery] = useState('')
   const [page, setPage] = useState(0)
   const [busy, setBusy] = useState(false)
+  const [replacing, setReplacing] = useState(false)
   const [applying, setApplying] = useState(false)
   const [confirming, setConfirming] = useState(false)
   const [done, setDone] = useState<number | null>(null)
@@ -55,26 +57,12 @@ export function ReleaseView({ release, onChange, onDeleted }: { release: Registr
   const list = useLiveQuery(`${release.id}|${kind}|${page}|${search}`, () => loadItems(release.id, kind, search, page))
 
   const applied = counts.applied_at !== null
-  const waiting = ready(counts)
-  const suggestions = counts.unmatched_with_suggestion + counts.left_with_suggestion
+  const waiting = ready(counts) + counts.review
 
   const show = (next: RegistryKind) => {
     setKind(next)
     setPage(0)
     setQuery('')
-  }
-
-  const decide = async (call: () => Promise<RegistryCounts>) => {
-    setBusy(true)
-    setError(null)
-    setDone(null)
-    try {
-      setCounts(await call())
-    } catch (e) {
-      setError(proErrorMessage(e, t))
-    }
-    await list.reload()
-    setBusy(false)
   }
 
   const apply = async () => {
@@ -83,7 +71,7 @@ export function ReleaseView({ release, onChange, onDeleted }: { release: Registr
     setError(null)
     setDone(null)
     try {
-      const next = await applyRegistryRelease(release.id)
+      const next = await approveAllRegistry(release.id)
       setDone(next.applied - counts.applied)
       setCounts(next)
     } catch (e) {
@@ -94,6 +82,20 @@ export function ReleaseView({ release, onChange, onDeleted }: { release: Registr
     if (fresh) setCounts(fresh)
     await list.reload()
     setApplying(false)
+  }
+
+  /** The registry is emptied (pharmacy stocks untouched), then this edition takes its place. */
+  const replace = async (): Promise<string | null> => {
+    setError(null)
+    setDone(null)
+    try {
+      await clearRegistry(release.id)
+      setCounts(await previewRegistryRelease(release.id))
+    } catch (e) {
+      return proErrorMessage(e, t)
+    }
+    void apply()
+    return null
   }
 
   const remove = async () => {
@@ -151,6 +153,10 @@ export function ReleaseView({ release, onChange, onDeleted }: { release: Registr
         </Alert>
       )}
 
+      <ConfirmWordSheet open={replacing} onClose={() => setReplacing(false)} title={tr.replace} word={tr.word} action={tr.replace} onConfirm={replace}>
+        <p>{tr.replaceText}</p>
+      </ConfirmWordSheet>
+
       {(!applied || waiting > 0) && (
         <section className="flex flex-col gap-3 rounded-card border border-edge bg-white p-4">
           {applying ? (
@@ -160,10 +166,16 @@ export function ReleaseView({ release, onChange, onDeleted }: { release: Registr
             </p>
           ) : (
             <div className="flex flex-wrap items-center gap-2">
-              <Button type="button" disabled={busy || waiting === 0} onClick={() => setConfirming(true)}>
+              <Button type="button" disabled={busy || (applied ? waiting === 0 : counts.total === 0)} onClick={() => setConfirming(true)}>
                 <PackageCheck size={18} aria-hidden="true" />
                 {tr.apply}
               </Button>
+              {!applied && (
+                <Button type="button" variant="secondary" disabled={busy} onClick={() => setReplacing(true)}>
+                  <RefreshCw size={18} aria-hidden="true" />
+                  {tr.replace}
+                </Button>
+              )}
               {!applied && (
                 <Button type="button" variant="secondary" disabled={busy} onClick={() => void remove()}>
                   <Trash2 size={18} aria-hidden="true" />
@@ -217,17 +229,9 @@ export function ReleaseView({ release, onChange, onDeleted }: { release: Registr
           <ul className="divide-y divide-edge border-t border-edge">
             {data.type === 'lines'
               ? data.items.map((l) => (
-                  <LineItem key={l.n} line={l} exactCopy={kind === 'duplicate'} busy={busy || applying} onDecide={(d) => void decide(() => decideRegistryLines(release.id, [l.n], d))} />
+                  <LineItem key={l.n} line={l} exactCopy={kind === 'duplicate'} />
                 ))
-              : data.items.map((m) => (
-                  <MedicineItem
-                    key={m.medicine_id}
-                    medicine={m}
-                    closed={applied}
-                    busy={busy || applying}
-                    onDecide={(d) => void decide(() => decideRegistryMedicine(release.id, m.medicine_id, d))}
-                  />
-                ))}
+              : data.items.map((m) => <MedicineItem key={m.medicine_id} medicine={m} />)}
           </ul>
         )}
         {pages > 1 && (
@@ -256,16 +260,6 @@ export function ReleaseView({ release, onChange, onDeleted }: { release: Registr
             ))}
         </ul>
         <p className="mt-3 text-sm text-slate">{tr.confirmSafe}</p>
-        {counts.review > 0 && (
-          <p className="mt-3 rounded-control bg-warn-soft p-3 text-sm">
-            <Template text={tr.confirmReview} values={{ lines: <Plural n={counts.review} forms={t.pro.import.lines} /> }} />
-          </p>
-        )}
-        {suggestions > 0 && !applied && (
-          <p className="mt-3 rounded-control bg-warn-soft p-3 text-sm">
-            <Template text={tr.confirmSuggestions} values={{ medicines: <Plural n={suggestions} forms={t.pro.import.medicines} /> }} />
-          </p>
-        )}
         <div className="mt-4 flex flex-wrap gap-2">
           <Button type="button" onClick={() => void apply()}>
             <PackageCheck size={18} aria-hidden="true" />

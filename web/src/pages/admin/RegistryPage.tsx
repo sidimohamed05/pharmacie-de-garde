@@ -1,12 +1,13 @@
-import { BadgeCheck, BookOpenCheck, ChevronLeft, ChevronRight, FilePen, LoaderCircle, TriangleAlert } from 'lucide-react'
+import { BadgeCheck, BookOpenCheck, ChevronLeft, ChevronRight, FilePen, LoaderCircle, Trash2, TriangleAlert } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { ReleaseView } from '../../admin/ReleaseView'
 import { UploadCard } from '../../admin/UploadCard'
+import { ConfirmWordSheet } from '../../components/ConfirmWordSheet'
 import { Alert, Button } from '../../components/Form'
 import { MonthText, Num } from '../../components/Numbers'
 import { Template } from '../../components/Template'
-import { deleteRegistryDraft, getRegistryReleases, previewRegistryRelease, type RegistryRelease } from '../../data'
+import { clearRegistry, deleteRegistryDraft, getRegistryReleases, previewRegistryRelease, type RegistryRelease } from '../../data'
 import { useI18n } from '../../i18n/context'
 import { proErrorMessage } from '../../pro/errors'
 import { ProPage } from '../../pro/ProPage'
@@ -21,6 +22,8 @@ export default function RegistryPage() {
   const [releases, setReleases] = useState<RegistryRelease[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const openId = params.get('r')
+  const [clearing, setClearing] = useState(false)
+  const [notice, setNotice] = useState<{ converted: number; deleted: number } | null>(null)
   const [ready, setReady] = useState<string | null>(null)
   const Chevron = dir === 'rtl' ? ChevronLeft : ChevronRight
   const Back = dir === 'rtl' ? ChevronRight : ChevronLeft
@@ -59,6 +62,16 @@ export default function RegistryPage() {
 
   const open = ready === openId ? releases?.find((r) => r.id === openId && isComplete(r)) : undefined
   const close = () => setParams({})
+
+  const clear = async (): Promise<string | null> => {
+    try {
+      setNotice(await clearRegistry())
+    } catch (e) {
+      return proErrorMessage(e, t)
+    }
+    await load()
+    return null
+  }
 
   const remove = async (id: string) => {
     try {
@@ -115,6 +128,11 @@ export default function RegistryPage() {
         </>
       ) : (
         <>
+          {notice && (
+            <Alert kind="success">
+              <Template text={tr.cleared} values={{ converted: <Num value={notice.converted} />, deleted: <Num value={notice.deleted} /> }} />
+            </Alert>
+          )}
           <UploadCard onUploaded={(id) => setParams({ r: id })} />
           <section className="flex flex-col rounded-card border border-edge bg-white">
             <h2 className="p-4 text-lg">{tr.releases}</h2>
@@ -163,6 +181,17 @@ export default function RegistryPage() {
               </ul>
             )}
           </section>
+          <section className="flex flex-col items-start gap-2 rounded-card border border-edge bg-white p-4">
+            <h2 className="text-lg">{tr.clearTitle}</h2>
+            <p className="text-sm text-slate">{tr.clearHint}</p>
+            <Button type="button" variant="secondary" onClick={() => setClearing(true)}>
+              <Trash2 size={18} aria-hidden="true" />
+              {tr.clearTitle}
+            </Button>
+          </section>
+          <ConfirmWordSheet open={clearing} onClose={() => setClearing(false)} title={tr.clearTitle} word={tr.word} action={tr.clearTitle} onConfirm={clear}>
+            <p>{tr.clearText}</p>
+          </ConfirmWordSheet>
         </>
       )}
     </ProPage>

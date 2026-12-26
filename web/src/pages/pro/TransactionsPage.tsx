@@ -121,7 +121,8 @@ function Log({ pharmacyId, canSeeProfit }: { pharmacyId: string; canSeeProfit: b
             {tt.seller}
             <select className={field} value={seller} onChange={(e) => setSeller(e.target.value)}>
               <option value="">{tt.all}</option>
-              {sellers.map((s) => (
+              {/* Sales of a deleted account have no seller any more: they cannot be filtered on. */}
+              {sellers.filter((s) => s.user_id).map((s) => (
                 <option key={s.user_id} value={s.user_id}>
                   {s.name ?? s.user_id.slice(0, 6)}
                 </option>
@@ -165,12 +166,8 @@ function Log({ pharmacyId, canSeeProfit }: { pharmacyId: string; canSeeProfit: b
                 </div>
                 <p className="text-xs text-slate">
                   <DateText day={new Date(r.sold_at).toISOString().slice(0, 10)} /> · <TimeOfDay iso={r.sold_at} />
-                  {r.seller && (
-                    <>
-                      {' · '}
-                      <bdi>{r.seller}</bdi>
-                    </>
-                  )}
+                  {' · '}
+                  <bdi>{r.seller ?? tt.deletedAccount}</bdi>
                 </p>
                 <dl className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-3 lg:grid-cols-6">
                   <Cell label={tt.qty}>
@@ -233,7 +230,7 @@ function ExportButton({ pharmacyId, filter, canSeeProfit, rtl }: { pharmacyId: s
           rightToLeft: rtl,
           rows: all.map((r) => {
             const at = new Date(r.sold_at).toISOString() // Nouakchott = UTC
-            const base = [at.slice(0, 10), at.slice(11, 16), r.name, r.form, r.quantity, r.unit_price, r.amount, r.source === 'sale' ? tt.sale : tt.res, r.seller]
+            const base = [at.slice(0, 10), at.slice(11, 16), r.name, r.form, r.quantity, r.unit_price, r.amount, r.source === 'sale' ? tt.sale : tt.res, r.seller ?? tt.deletedAccount]
             return [...base, ...(canSeeProfit ? [r.unit_cost, r.cost, r.profit] : []), dates.get(r.sale_id) ?? null]
           }),
         },

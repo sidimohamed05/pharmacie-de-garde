@@ -156,30 +156,24 @@ export function getRegistryMedicines(releaseId: string, kind: RegistryMedicineKi
   return previewItems<RegistryMedicine>(releaseId, kind, search, page)
 }
 
-/** 'accept' the lines as they are, 'skip' them, or null = undecided again. */
-export async function decideRegistryLines(releaseId: string, lines: number[], decision: 'accept' | 'skip' | null): Promise<RegistryCounts> {
-  const { data, error } = await client().rpc('decide_registry_lines', { p_release_id: releaseId, p_lines: lines, p_decision: decision })
-  if (error) failServer('decideRegistryLines', error)
+/**
+ * Writes the whole edition in the catalog at once (049): nothing is reviewed line by line, lines without a price come in
+ * without one, repeated lines count once. All or nothing.
+ */
+export async function approveAllRegistry(releaseId: string): Promise<RegistryCounts> {
+  const { data, error } = await client().rpc('approve_all_registry', { p_release_id: releaseId })
+  if (error) failServer('approveAllRegistry', error)
   return data as RegistryCounts
 }
 
-/** A catalog medicine is this line of the edition, is 'separate' (not in the registry), or null = undecided again. */
-export async function decideRegistryMedicine(releaseId: string, medicineId: string, decision: number | 'separate' | null): Promise<RegistryCounts> {
-  const { data, error } = await client().rpc('decide_registry_medicine', {
-    p_release_id: releaseId,
-    p_medicine_id: medicineId,
-    p_line_n: typeof decision === 'number' ? decision : null,
-    p_undo: decision === null,
-  })
-  if (error) failServer('decideRegistryMedicine', error)
-  return data as RegistryCounts
-}
-
-/** Writes the edition in the catalog, all or nothing. Undecided lines stay out; applying again adds them once decided. */
-export async function applyRegistryRelease(releaseId: string): Promise<RegistryCounts> {
-  const { data, error } = await client().rpc('apply_registry_release', { p_release_id: releaseId })
-  if (error) failServer('applyRegistryRelease', error)
-  return data as RegistryCounts
+/**
+ * Empties the registry (049). What a pharmacy holds becomes its own product first (same name, prices, quantities, batches,
+ * barcodes); the rest is deleted. `keepReleaseId`: the draft that will replace it.
+ */
+export async function clearRegistry(keepReleaseId: string | null = null): Promise<{ converted: number; deleted: number }> {
+  const { data, error } = await client().rpc('clear_registry', { p_confirm: 'DELETE', p_keep_release: keepReleaseId })
+  if (error) failServer('clearRegistry', error)
+  return data as { converted: number; deleted: number }
 }
 
 /** Only an edition that was never applied. */
