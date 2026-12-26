@@ -1,15 +1,16 @@
 import { CheckCheck, FileSpreadsheet, LoaderCircle, TriangleAlert } from 'lucide-react'
 import { useId, useState } from 'react'
 import { Alert, Button } from '../../components/Form'
-import { Num, Price } from '../../components/Numbers'
+import { Money, Num } from '../../components/Numbers'
 import { Plural } from '../../components/Template'
+import { Chip, ChipRow } from '../../components/ui/Chip'
 import { matchPurchaseRows, type PurchaseMatch } from '../../data'
 import { useI18n } from '../../i18n/context'
 import { proErrorMessage } from '../errors'
 import { ACCEPTED_FILES, extractTables } from '../import/extract'
 import { ImportFileError, type ImportFileErrorCode } from '../import/types'
-import { costTotalOf, saleUnitOf, type Typed } from './calc'
-import { parseInvoiceTable, type InvoiceRow, type ParsedInvoice } from './importInvoice'
+import { lineDiscount, noDiscount, saleUnitOf, costTotalOf, type Typed } from './calc'
+import { parseInvoiceTable, rowCost, type InvoiceRow, type ParsedInvoice } from './importInvoice'
 import { emptyPrice, newLine, type EditLine } from './lines'
 
 /** The server takes 300 lines per invoice. */
@@ -18,14 +19,18 @@ export const MAX_LINES = 300
 const typed = (unit: number | null, total: number | null): Typed =>
   total !== null ? { text: String(total), per: 'total' } : unit !== null ? { text: String(unit), per: 'unit' } : emptyPrice
 
-function toLine(row: InvoiceRow, match: PurchaseMatch | null, seesCosts: boolean): EditLine {
+type Kind = ParsedInvoice['discountKind']
+
+function toLine(row: InvoiceRow, match: PurchaseMatch | null, seesCosts: boolean, kind: Kind): EditLine {
   const sale = typed(row.sale, row.saleTotal)
+  const cost = rowCost(row, kind)
   return {
     ...newLine({ medicineId: match?.medicine_id ?? null, name: match?.name ?? row.name, form: match ? match.form : row.form, price: match?.sale_price }),
     barcode: row.codes[0] ?? '',
     quantity: String(row.quantity),
-    cost: seesCosts ? typed(row.cost, row.costTotal) : emptyPrice,
-    ...(sale.text ? { sale } : {}),
+    cost: seesCosts ? typed(cost.unit, cost.total) : emptyPrice,
+    discount: seesCosts && kind && cost.discount !== null ? { kind, text: String(cost.discount) } : noDiscount,
+    ...(sale.text ? { sale, saleAuto: false } : {}),
     expiry: row.expiry ?? '',
     lot: row.lot,
   }
@@ -49,7 +54,8 @@ export function ImportLines({
   const id = useId()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [preview, setPreview] = useState<{ parsed: ParsedInvoice; lines: EditLine[]; rows: InvoiceRow[] } | null>(null)
+  const [preview, setPreview] = useState<{ parsed: ParsedInvoice; rows: InvoiceRow[]; matches: (PurchaseMatch | null)[]; ids: string[] } | null>(null)
+  const [kind, setKind] = useState<Kind>(null)
 
   const read = async (file: File) => {
     setBusy(true)
@@ -66,7 +72,8 @@ export function ImportLines({
       else {
         const rows = parsed.rows.slice(0, room)
         const matches = await matchPurchaseRows(pharmacyId, rows.map((r) => ({ name: r.name, codes: r.codes })))
-        setPreview({ parsed, rows, lines: rows.map((r, i) => toLine(r, matches[i] ?? null, seesCosts)) })
+        setKind(parsed.discountKind)
+        setPreview({ parsed, rows, matches, ids: rows.map(() => crypto.randomUUID()) })
       }
     } catch (e) {
       const code: ImportFileErrorCode | null = e instanceof ImportFileError ? e.code : null
@@ -75,7 +82,8 @@ export function ImportLines({
     setBusy(false)
   }
 
-  const newCount = preview?.lines.filter((l) => l.medicineId === null).length ?? 0
+  const lines = preview?.rows.map((r, i) => ({ ...toLine(r, preview.matches[i] ?? null, seesCosts, kind), id: preview.ids[i] })) ?? []
+  const newCount = lines.filter((l) => l.medicineId === null).length
 
   return (
     <div className="flex flex-col gap-3">
@@ -105,7 +113,7 @@ export function ImportLines({
       {preview && (
         <>
           <p className="font-bold">
-            <Plural n={preview.lines.length} forms={tp.lines} />
+            <Plural n={lines.length} forms={tp.lines} />
             {newCount > 0 && (
               <span className="ms-2 font-medium text-slate">
                 <Plural n={newCount} forms={tp.newProducts} />
@@ -122,13 +130,28 @@ export function ImportLines({
               <Plural n={preview.parsed.badDates} forms={tp.badDates} />
             </p>
           )}
+          {seesCosts && preview.parsed.discountGuessed && (
+            <div className="flex flex-col gap-1">
+              <p className="inline-flex items-start gap-1 text-sm text-warn-ink">
+                <TriangleAlert size={14} aria-hidden="true" className="mt-0.5 shrink-0" />
+                {tp.discountGuess}
+              </p>
+              <ChipRow label={tp.lineDiscount}>
+                {(['percent', 'amount'] as const).map((value) => (
+                  <Chip key={value} selected={kind === value} onClick={() => setKind(value)}>
+                    {tp.discountKinds[value]}
+                  </Chip>
+                ))}
+              </ChipRow>
+            </div>
+          )}
           {preview.parsed.rows.length > preview.rows.length && (
             <Alert kind="error">{tp.tooManyLines}</Alert>
           )}
           <ul className="max-h-72 divide-y divide-edge overflow-y-auto rounded-control border border-edge bg-white">
-            {preview.lines.map((l, i) => {
+            {lines.map((l, i) => {
               const quantity = preview.rows[i].quantity
-              const cost = costTotalOf(quantity, l.cost)
+              const cost = lineDiscount(costTotalOf(quantity, l.cost), l.discount).net
               const sale = saleUnitOf(quantity, l.sale)
               return (
                 <li key={l.id} className="flex items-start justify-between gap-3 p-2.5 text-sm">
@@ -147,12 +170,18 @@ export function ImportLines({
                     </span>
                     {seesCosts && cost !== null && (
                       <span>
-                        {tp.buy}: <Price value={cost} />
+                        {tp.buy}: <Money value={cost} />
+                        {l.discount.text && (
+                          <bdi dir="ltr" className="ms-1 text-slate">
+                            (−{l.discount.text}
+                            {l.discount.kind === 'percent' ? '%' : ''})
+                          </bdi>
+                        )}
                       </span>
                     )}
                     {sale !== null && (
                       <span className="text-slate">
-                        {tp.sellUnit}: <Price value={sale} />
+                        {tp.sellUnit}: <Money value={sale} />
                       </span>
                     )}
                   </span>
@@ -163,7 +192,7 @@ export function ImportLines({
           <Button
             type="button"
             onClick={() => {
-              onAdd(preview.lines)
+              onAdd(lines)
               setPreview(null)
             }}
           >

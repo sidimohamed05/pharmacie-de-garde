@@ -1,9 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { costTotalOf, invoiceTotals, lineDiscount, parseQuantity, priceSides, saleUnitOf } from './calc.ts'
+import { costTotalOf, invoiceTotals, lineDiscount, parseQuantity, saleUnitOf } from './calc.ts'
 
 test('totals typed: 10 boxes, 4000 and 5000 give 400 and 500 a box', () => {
-  assert.deepEqual(priceSides(10, { text: '4000', per: 'total' }), { unit: '400', total: '4000' })
   assert.equal(saleUnitOf(10, { text: '5000', per: 'total' }), 500)
   const t = invoiceTotals([{ quantity: 10, costTotal: 4000, saleUnit: 500 }], 0)
   assert.equal(t.profit, 1000)
@@ -11,17 +10,14 @@ test('totals typed: 10 boxes, 4000 and 5000 give 400 and 500 a box', () => {
 })
 
 test('unit typed: the total follows', () => {
-  assert.deepEqual(priceSides(10, { text: '400', per: 'unit' }), { unit: '400', total: '4000' })
   assert.equal(costTotalOf(3, { text: '12,50', per: 'unit' }), 37.5)
 })
 
 test('a typed total stays exact', () => {
   assert.equal(costTotalOf(3, { text: '1000', per: 'total' }), 1000)
-  assert.equal(priceSides(3, { text: '1000', per: 'total' }).unit, '333.33')
 })
 
 test('nothing is worked out without a quantity or a number', () => {
-  assert.deepEqual(priceSides(null, { text: '400', per: 'unit' }), { unit: '400', total: '' })
   assert.equal(costTotalOf(10, { text: '', per: 'unit' }), null)
   assert.equal(saleUnitOf(null, { text: '500', per: 'total' }), null)
   assert.equal(parseQuantity('0'), null)

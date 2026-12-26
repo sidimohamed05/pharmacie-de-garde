@@ -16,14 +16,6 @@ export function parseQuantity(text: string): number | null {
   return /^\d{1,6}$/.test(text.trim()) && n >= 1 && n <= 100000 ? n : null
 }
 
-/** What both fields show: the typed one as it is, the other worked out ('' when it cannot be). */
-export function priceSides(quantity: number | null, typed: Typed): { unit: string; total: string } {
-  const value = parseCost(typed.text)
-  const other =
-    value === null || quantity === null ? '' : String(round2(typed.per === 'unit' ? value * quantity : value / quantity))
-  return typed.per === 'unit' ? { unit: typed.text, total: other } : { unit: other, total: typed.text }
-}
-
 /** Purchase price of the whole line, or null. */
 export function costTotalOf(quantity: number | null, cost: Typed): number | null {
   const value = parseCost(cost.text)

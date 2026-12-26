@@ -1,9 +1,9 @@
-import { BadgeCheck, CircleCheck, FileSpreadsheet, PackagePlus, Pencil, Plus, Save, ScanBarcode, Trash2, TriangleAlert, X } from 'lucide-react'
+import { BadgeCheck, ChevronDown, CircleCheck, FileSpreadsheet, PackagePlus, Plus, Save, ScanBarcode, Trash2, TriangleAlert, X } from 'lucide-react'
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useBlocker, useNavigate } from 'react-router'
 import { AmountEcho } from '../../components/AmountEcho'
 import { Alert, Button, Form, TextField } from '../../components/Form'
-import { DateText, Money, Num } from '../../components/Numbers'
+import { DateText, Money } from '../../components/Numbers'
 import { Plural } from '../../components/Template'
 import { BottomSheet } from '../../components/ui/BottomSheet'
 import { Chip, ChipRow } from '../../components/ui/Chip'
@@ -28,14 +28,16 @@ import { amountDraft, parseAmount } from '../../lib/amount'
 import { addDays, nouakchottToday } from '../../lib/days'
 import { parseScan } from '../../sell/gs1'
 import { couldBeCode, isValidBarcode, scanFeedback, startsAsCode, unlockFeedback } from '../../sell/scan'
+import { parseCost } from '../price'
+import { usePricingRules } from '../pricingRules'
 import { proErrorMessage } from '../errors'
 import { MedicineSuggestBox } from '../MedicineSuggestBox'
 import { useMethods } from '../sales/methods'
-import { invoiceTotals } from './calc'
+import { costTotalOf, invoiceTotals, lineDiscount, parseQuantity } from './calc'
 import { ImportLines, MAX_LINES } from './ImportLines'
 import { InvoicePhotos } from './InvoicePhotos'
-import { LineForm } from './LineForm'
-import { figuresOf, linesOf, newLine, toServer, type EditLine } from './lines'
+import { InvoiceLines } from './InvoiceLines'
+import { figuresOf, linesOf, newLine, toServer, withRule, type EditLine } from './lines'
 import { MethodChoice } from './MethodChoice'
 import { SupplierForm } from './SupplierForm'
 
@@ -48,7 +50,6 @@ const selectClass =
 type Head = { supplierId: string; ref: string; date: string; terms: PurchaseTerms; dueDate: string; discount: string; note: string; reference: string }
 /** What a scan said about a code the app cannot name: the next line takes it. */
 type Pending = { barcode: string; expiry: string; lot: string }
-type Editing = { line: EditLine; editing: boolean; note: string | null }
 
 const headOf = (p: Purchase | null, supplierId: string): Head => ({
   supplierId: p?.supplier_id ?? supplierId,
@@ -66,6 +67,18 @@ function termsOf(supplier: Supplier | undefined, date: string): Partial<Head> {
   if (!supplier) return {}
   const days = supplier.terms === 'credit' ? supplier.credit_days : null
   return { terms: supplier.terms, dueDate: days ? addDays(date || nouakchottToday(), days) : '' }
+}
+
+/** What stops a line from being saved: nothing typed is ever dropped silently. */
+function lineProblem(line: EditLine) {
+  const quantity = parseQuantity(line.quantity)
+  if (quantity === null) return 'invalid_quantity'
+  if (line.medicineId === null && line.name.trim().length < 2) return 'invalid_medicine_name'
+  if (line.cost.text.trim() && parseCost(line.cost.text) === null) return 'invalid_cost'
+  if (lineDiscount(costTotalOf(quantity, line.cost), line.discount).invalid) return 'invalid_discount'
+  if (line.sale.text.trim() && parseCost(line.sale.text) === null) return 'invalid_price'
+  if (line.expiryText?.trim() && !line.expiry) return 'invalid_expiry'
+  return null
 }
 
 /** A draft invoice: header, lines, save; approval puts the boxes into the stock, once. */
@@ -119,7 +132,11 @@ export function InvoiceEditor({
   }, [snapshot, saved])
 
   const [query, setQuery] = useState('')
-  const [open, setOpen] = useState<Editing | null>(null)
+  // The cell to put the cursor in after a line was added.
+  const [focusCell, setFocusCell] = useState<{ line: string; cell: 'name' | 'quantity' } | null>(null)
+  // « Net to pay » as printed on the paper: only compared, never saved.
+  const [paperNet, setPaperNet] = useState('')
+  const [moreOpen, setMoreOpen] = useState(() => !!(initial?.note || initial?.reference || initial?.discount))
   const [pending, setPending] = useState<Pending | null>(null)
   const [scanning, setScanning] = useState(false)
   const [looking, setLooking] = useState(false)
@@ -130,7 +147,7 @@ export function InvoiceEditor({
   const [error, setError] = useState<string | null>(null)
   const [message, setMessage] = useState<string | null>(null)
   const searchRef = useRef<HTMLInputElement>(null)
-  const lineRef = useRef<HTMLDivElement>(null)
+  const rules = usePricingRules(pharmacyId)
 
   // Leaving with lines not saved asks first.
   const blocker = useBlocker(useCallback(() => dirty.current, []))
@@ -143,10 +160,11 @@ export function InvoiceEditor({
   }, [])
 
   useEffect(() => {
-    if (!open) return
-    searchRef.current?.blur()
-    lineRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' })
-  }, [open])
+    if (!focusCell) return
+    const input = document.querySelector<HTMLInputElement>(`[data-line="${focusCell.line}"] [data-cell="${focusCell.cell}"]`)
+    input?.focus()
+    input?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+  }, [focusCell])
 
   const discount = parseAmount(head.discount) ?? 0
   const totals = useMemo(() => invoiceTotals(lines.map(figuresOf), discount), [lines, discount])
@@ -159,8 +177,12 @@ export function InvoiceEditor({
     setAdded(null)
     setQuery('')
     setScanning(false)
+    if (lines.length >= MAX_LINES) return setError(tp.tooManyLines)
     // A scanned code nobody could name, with its batch and date, goes to the product chosen next.
-    setOpen({ line: pending ? { ...line, ...pending } : line, editing: false, note })
+    const added = withRule({ ...line, ...pending, note }, rules)
+    setLines((all) => [...all, added])
+    setAdded(added.name || null)
+    setFocusCell({ line: added.id, cell: added.medicineId === null && !added.name ? 'name' : 'quantity' })
     setPending(null)
   }
 
@@ -200,13 +222,6 @@ export function InvoiceEditor({
     }
   }
 
-  const keepLine = (line: EditLine) => {
-    setLines((all) => (all.some((l) => l.id === line.id) ? all.map((l) => (l.id === line.id ? line : l)) : [...all, line]))
-    setOpen(null)
-    setAdded(line.name)
-    focusSearch()
-  }
-
   // The supplier gave no number: an internal one, counted by the database.
   const takeInternalRef = async () => {
     setBusy(true)
@@ -237,8 +252,11 @@ export function InvoiceEditor({
     if (!head.supplierId) return tp.chooseSupplier
     if (!head.ref.trim()) return t.pro.errors.ref_required
     if (head.terms === 'credit' && !head.dueDate) return t.pro.errors.due_date_required
-    const bad = lines.findIndex((l) => figuresOf(l).quantity === 0)
-    return bad >= 0 ? tp.atLine.replace('{n}', String(bad + 1)).replace('{error}', t.pro.errors.invalid_quantity) : null
+    for (const [i, line] of lines.entries()) {
+      const wrong = lineProblem(line)
+      if (wrong) return tp.atLine.replace('{n}', String(i + 1)).replace('{error}', t.pro.errors[wrong])
+    }
+    return null
   }
 
   const failure = (e: unknown) => {
@@ -313,7 +331,9 @@ export function InvoiceEditor({
   return (
     <>
       <section aria-label={tp.header} className={card}>
-        <div className="flex flex-col gap-1.5">
+        {/* One line on a wide screen, in the order of the paper invoice. */}
+        <div className="grid grid-cols-2 items-start gap-3 xl:flex xl:flex-wrap">
+          <div className="col-span-2 flex flex-col gap-1.5 xl:min-w-64 xl:flex-1">
           <label htmlFor="purchase-supplier" className="text-sm font-medium">
             {tp.supplier}
           </label>
@@ -340,8 +360,7 @@ export function InvoiceEditor({
             </button>
           </div>
         </div>
-        <div className="grid grid-cols-2 gap-3">
-          <div className="flex min-w-0 flex-col items-start gap-1">
+          <div className="flex min-w-0 flex-col items-start gap-1 xl:w-44">
             <div className="w-full">
               <TextField label={tp.ref} dir="ltr" autoComplete="off" maxLength={60} value={head.ref} onChange={(e) => set({ ref: e.target.value })} />
             </div>
@@ -351,9 +370,29 @@ export function InvoiceEditor({
               </button>
             )}
           </div>
-          <TextField label={tp.date} type="date" dir="ltr" max={nouakchottToday()} value={head.date} onChange={(e) => set({ date: e.target.value })} />
+          <div className="min-w-0 xl:w-44">
+            <TextField label={tp.date} type="date" dir="ltr" max={nouakchottToday()} value={head.date} onChange={(e) => set({ date: e.target.value })} />
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <span className="text-sm font-medium">{tp.terms}</span>
+            <ChipRow label={tp.terms} className="min-h-11 items-center">
+              {(['cash', 'credit'] as const).map((terms) => (
+                <Chip
+                  key={terms}
+                  selected={head.terms === terms}
+                  onClick={() => set({ terms, dueDate: terms === 'credit' && !head.dueDate ? addDays(head.date || nouakchottToday(), 30) : head.dueDate })}
+                >
+                  {tp.termsNames[terms]}
+                </Chip>
+              ))}
+            </ChipRow>
+          </div>
+          {head.terms === 'credit' && (
+            <div className="min-w-0 xl:w-44">
+              <TextField label={tp.dueDate} type="date" dir="ltr" min={head.date} value={head.dueDate} onChange={(e) => set({ dueDate: e.target.value })} />
+            </div>
+          )}
         </div>
-        <TextField label={tp.reference2} dir="ltr" autoComplete="off" maxLength={60} value={head.reference} onChange={(e) => set({ reference: e.target.value })} />
         {initial && (
           <p className="text-sm text-slate">
             {tp.enteredOn}: <DateText day={initial.created_at.slice(0, 10)} />
@@ -365,34 +404,32 @@ export function InvoiceEditor({
             )}
           </p>
         )}
-        <ChipRow label={tp.terms}>
-          {(['cash', 'credit'] as const).map((terms) => (
-            <Chip
-              key={terms}
-              selected={head.terms === terms}
-              onClick={() => set({ terms, dueDate: terms === 'credit' && !head.dueDate ? addDays(head.date || nouakchottToday(), 30) : head.dueDate })}
-            >
-              {tp.termsNames[terms]}
-            </Chip>
-          ))}
-        </ChipRow>
-        <div className="grid grid-cols-2 gap-3">
-          {head.terms === 'credit' && (
-            <TextField label={tp.dueDate} type="date" dir="ltr" min={head.date} value={head.dueDate} onChange={(e) => set({ dueDate: e.target.value })} />
-          )}
-          {seesCosts && (
-            <TextField
-              label={`${tp.discount} (${t.units.currency})`}
-              inputMode="decimal"
-              dir="ltr"
-              autoComplete="off"
-              value={head.discount}
-              onChange={(e) => set({ discount: amountDraft(e.target.value) })}
-              hint={<AmountEcho text={head.discount} />}
-            />
-          )}
-        </div>
-        <TextField label={tp.note} dir="auto" maxLength={300} value={head.note} onChange={(e) => set({ note: e.target.value })} />
+        <button
+          type="button"
+          aria-expanded={moreOpen}
+          onClick={() => setMoreOpen((o) => !o)}
+          className="inline-flex min-h-11 items-center gap-1.5 self-start rounded-control px-2 text-sm font-bold text-teal-dark hover:bg-mist"
+        >
+          <ChevronDown size={18} aria-hidden="true" className={moreOpen ? 'rotate-180' : ''} />
+          {tp.moreOptions}
+        </button>
+        {moreOpen && (
+          <div className="grid items-start gap-3 sm:grid-cols-2 xl:grid-cols-3">
+            <TextField label={tp.reference2} dir="ltr" autoComplete="off" maxLength={60} value={head.reference} onChange={(e) => set({ reference: e.target.value })} />
+            {seesCosts && (
+              <TextField
+                label={`${tp.discount} (${t.units.currency})`}
+                inputMode="decimal"
+                dir="ltr"
+                autoComplete="off"
+                value={head.discount}
+                onChange={(e) => set({ discount: amountDraft(e.target.value) })}
+                hint={<AmountEcho text={head.discount} />}
+              />
+            )}
+            <TextField label={tp.note} dir="auto" maxLength={300} value={head.note} onChange={(e) => set({ note: e.target.value })} />
+          </div>
+        )}
       </section>
 
       {/* Stays at the top while the lines scroll. */}
@@ -470,86 +507,7 @@ export function InvoiceEditor({
         </p>
       )}
 
-      {open && (
-        <div ref={lineRef} className="scroll-mt-28">
-          <LineForm
-            key={open.line.id}
-            initial={open.line}
-            editing={open.editing}
-            note={open.note}
-            seesCosts={seesCosts}
-            onSave={keepLine}
-            onCancel={() => {
-              setOpen(null)
-              focusSearch()
-            }}
-            onRemove={() => {
-              setLines((all) => all.filter((l) => l.id !== open.line.id))
-              setOpen(null)
-              focusSearch()
-            }}
-          />
-        </div>
-      )}
-
-      <section aria-label={tp.linesTitle} className="flex flex-col gap-2">
-        {lines.length === 0 ? (
-          <p className="rounded-card border border-dashed border-edge bg-white p-4 text-slate">{tp.noLines}</p>
-        ) : (
-          <ul className="flex flex-col gap-2">
-            {lines.map((l) => {
-              const f = figuresOf(l)
-              const one = invoiceTotals([f], 0)
-              return (
-                <li key={l.id}>
-                  <button
-                    type="button"
-                    onClick={() => setOpen({ line: l, editing: true, note: null })}
-                    className="flex w-full items-start justify-between gap-3 rounded-card border border-edge bg-white p-3 text-start hover:border-teal"
-                  >
-                    <span className="flex min-w-0 flex-col gap-0.5">
-                      <bdi className="font-bold break-words">{l.name}</bdi>
-                      {l.medicineId === null && <span className="text-sm text-warn-ink">{tp.newProduct}</span>}
-                      <span className="text-sm text-slate">
-                        × <Num value={f.quantity} />
-                        {f.saleUnit !== null && (
-                          <>
-                            {' · '}
-                            {tp.sellUnit}: <Money value={f.saleUnit} />
-                          </>
-                        )}
-                      </span>
-                      {(l.lot || l.expiry) && (
-                        <span className="text-sm text-slate">
-                          {l.lot && <bdi dir="ltr">{l.lot}</bdi>}
-                          {l.lot && l.expiry && ' · '}
-                          {l.expiry && <DateText day={l.expiry} />}
-                        </span>
-                      )}
-                    </span>
-                    <span className="flex shrink-0 flex-col items-end gap-0.5">
-                      {seesCosts &&
-                        (f.costTotal !== null ? (
-                          <span className="font-extrabold">
-                            <Money value={f.costTotal} />
-                          </span>
-                        ) : (
-                          <span className="text-sm font-semibold text-danger">{tp.noCost}</span>
-                        ))}
-                      {seesCosts && one.unpriced === 0 && (
-                        <span className={`text-sm ${one.profit < 0 ? 'text-danger' : 'text-teal-dark'}`}>
-                          {one.profit < 0 ? tp.loss : tp.profit}: <Money value={Math.abs(one.profit)} />
-                        </span>
-                      )}
-                      <Pencil size={16} aria-hidden="true" className="text-slate" />
-                    </span>
-                  </button>
-                </li>
-              )
-            })}
-          </ul>
-        )}
-      </section>
+      <InvoiceLines lines={lines} onChange={setLines} rules={rules} seesCosts={seesCosts} onDone={focusSearch} />
 
       <section aria-label={tp.summary} className="flex flex-col gap-3 rounded-card bg-navy p-4 text-white">
         <p className="flex flex-wrap justify-between gap-2 font-bold">
@@ -585,6 +543,23 @@ export function InvoiceEditor({
         )}
       </section>
 
+      {seesCosts && (
+        <section className={card}>
+          <div className="max-w-xs">
+            <TextField
+              label={`${tp.paperNet} (${t.units.currency})`}
+              inputMode="decimal"
+              dir="ltr"
+              autoComplete="off"
+              value={paperNet}
+              onChange={(e) => setPaperNet(amountDraft(e.target.value))}
+              hint={<AmountEcho text={paperNet} />}
+            />
+          </div>
+          <PaperCheck total={totals.total} paper={paperNet} />
+        </section>
+      )}
+
       {rights.can_approve && (
         <InvoicePhotos
           pharmacyId={pharmacyId}
@@ -608,7 +583,7 @@ export function InvoiceEditor({
         {rights.can_approve && (
           <Button
             type="button"
-            disabled={busy || lines.length === 0 || open !== null}
+            disabled={busy || lines.length === 0}
             onClick={() => {
               const wrong = problem()
               setError(wrong)
@@ -619,7 +594,7 @@ export function InvoiceEditor({
             {tp.approve}
           </Button>
         )}
-        <Button type="button" variant="secondary" loading={busy && sheet === null} disabled={busy || open !== null} onClick={() => void saveOnly()}>
+        <Button type="button" variant="secondary" loading={busy && sheet === null} disabled={busy} onClick={() => void saveOnly()}>
           <Save size={18} aria-hidden="true" />
           {tp.saveDraft}
         </Button>
@@ -653,7 +628,7 @@ export function InvoiceEditor({
             room={MAX_LINES - lines.length}
             seesCosts={seesCosts}
             onAdd={(more) => {
-              setLines((all) => [...all, ...more])
+              setLines((all) => [...all, ...more.map((l) => withRule(l, rules))])
               setSheet(null)
               focusSearch()
             }}
@@ -670,6 +645,7 @@ export function InvoiceEditor({
             className="flex flex-col gap-3"
           >
             <p>{tp.approveText}</p>
+            {seesCosts && <PaperCheck total={totals.total} paper={paperNet} />}
             <p className="flex justify-between gap-2 font-display text-xl font-extrabold">
               <span>{tp.total}</span>
               <Money value={totals.total} />
@@ -708,5 +684,27 @@ export function InvoiceEditor({
         </div>
       </BottomSheet>
     </>
+  )
+}
+
+/** Does what was typed add up to what the paper says? A word and an icon, not the colour alone. */
+function PaperCheck({ total, paper }: { total: number; paper: string }) {
+  const { t } = useI18n()
+  const tp = t.purchases
+  const value = parseAmount(paper)
+  if (value === null) return null
+  const difference = Math.round((total - value) * 100) / 100
+  return difference === 0 ? (
+    <p role="status" className="flex items-center gap-2 rounded-control bg-teal-soft p-2 font-bold text-navy">
+      <CircleCheck size={18} aria-hidden="true" className="shrink-0" />
+      {tp.paperMatch}
+    </p>
+  ) : (
+    <p role="status" className="flex items-start gap-2 rounded-control bg-warn-soft p-2 font-bold text-warn-ink">
+      <TriangleAlert size={18} aria-hidden="true" className="mt-0.5 shrink-0" />
+      <span>
+        {difference > 0 ? tp.paperAbove : tp.paperBelow} <Money value={Math.abs(difference)} />
+      </span>
+    </p>
   )
 }

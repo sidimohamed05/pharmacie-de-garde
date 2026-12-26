@@ -7,7 +7,7 @@ import { cip7ToCip13, cleanCell, cleanCode, codeKind, HEADER_SYNONYMS, isNameles
 import { normalize } from '../import/text.ts'
 import type { Table } from '../import/types.ts'
 
-export type InvoiceRole = 'name' | 'code' | 'form' | 'dosage' | 'quantity' | 'cost' | 'costTotal' | 'sale' | 'saleTotal' | 'expiry' | 'lot'
+export type InvoiceRole = 'name' | 'code' | 'form' | 'dosage' | 'quantity' | 'cost' | 'costTotal' | 'discount' | 'sale' | 'saleTotal' | 'expiry' | 'lot'
 
 const SYNONYMS: Record<InvoiceRole, string[]> = {
   name: HEADER_SYNONYMS.name,
@@ -36,6 +36,8 @@ const SYNONYMS: Record<InvoiceRole, string[]> = {
   costTotal: ['total', 'total ht', 'total ttc', 'total achat', 'montant', 'montant ht', 'montant ttc', 'prix total', 'amount', 'الإجمالي', 'المجموع', 'المبلغ'],
   sale: [...HEADER_SYNONYMS.price.filter((s) => s !== 'pu'), 'pu public', 'sale price', 'سعر البيع للوحدة'],
   saleTotal: ['total vente', 'montant vente', 'total public', 'إجمالي البيع'],
+  // « Remise % » and « Remise (MRU) » are the same column name: the header is read again for which of the two.
+  discount: ['remise', 'rem', 'taux remise', 'montant remise', 'remise ligne', 'discount', 'rabais', 'الخصم', 'خصم', 'التخفيض'],
   lot: ['lot', 'n lot', 'no lot', 'numero lot', 'numero de lot', 'num lot', 'batch', 'رقم الدفعة', 'الدفعة', 'رقم التشغيلة'],
 }
 
@@ -86,9 +88,38 @@ export type InvoiceRow = {
   saleTotal: number | null
   expiry: string | null
   lot: string
+  /** The « Remise » of the line as written (0 / none = null). */
+  discount: number | null
 }
 
-export type ParsedInvoice = { columns: Columns; rows: InvoiceRow[]; skipped: number; badDates: number }
+export type ParsedInvoice = {
+  columns: Columns
+  rows: InvoiceRow[]
+  skipped: number
+  badDates: number
+  /** How to read the discounts; null = the file has none. */
+  discountKind: 'percent' | 'amount' | null
+  /** true: neither the header nor the totals say it: the preview lets the user choose. */
+  discountGuessed: boolean
+}
+
+const near = (a: number, b: number) => Math.abs(a - b) <= 0.05
+
+/** Percent or amount: the header or the cells say it, else the line totals, else a guess (percent up to 100). */
+function discountKindOf(header: string, cells: string[], rows: InvoiceRow[]): { kind: 'percent' | 'amount'; guessed: boolean } {
+  if (header.includes('%') || cells.some((c) => c.includes('%'))) return { kind: 'percent', guessed: false }
+  if (/montant|amount|mru|mro|مبلغ|أوقية/i.test(header)) return { kind: 'amount', guessed: false }
+  let percent = 0
+  let amountOff = 0
+  for (const r of rows) {
+    if (r.discount === null || r.cost === null || r.costTotal === null) continue
+    const gross = r.cost * r.quantity
+    if (near(gross * (1 - r.discount / 100), r.costTotal)) percent++
+    if (near(gross - r.discount, r.costTotal)) amountOff++
+  }
+  if (percent !== amountOff) return { kind: percent > amountOff ? 'percent' : 'amount', guessed: false }
+  return { kind: rows.every((r) => (r.discount ?? 0) <= 100) ? 'percent' : 'amount', guessed: true }
+}
 
 const TOTAL_LINE = /^(sous ?)?(totaux|total|totals|subtotal|net a payer|tva|remise|المجموع|الإجمالي)( |$)/
 const amount = (text: string): number | null => {
@@ -105,6 +136,7 @@ export function parseInvoiceTable(table: Table): ParsedInvoice | null {
   const rows: InvoiceRow[] = []
   let skipped = 0
   let badDates = 0
+  const discounts: string[] = []
   for (let i = headerRow + 1; i < table.rows.length; i++) {
     const row = table.rows[i]
     if (row.every((c) => cleanCell(c) === '')) continue
@@ -123,6 +155,9 @@ export function parseInvoiceTable(table: Table): ParsedInvoice | null {
     const dateText = get(row, 'expiry')
     const expiry = dateText ? parseExpiry(dateText) : null
     if (dateText && !expiry) badDates++
+    const written = get(row, 'discount')
+    const discount = amount(written.replace('%', ''))
+    if (discount !== null) discounts.push(written)
     rows.push({
       line: i + 1,
       name: name.slice(0, 200),
@@ -135,7 +170,24 @@ export function parseInvoiceTable(table: Table): ParsedInvoice | null {
       saleTotal: amount(get(row, 'saleTotal')),
       expiry,
       lot: get(row, 'lot').slice(0, 40),
+      discount,
     })
   }
-  return { columns, rows, skipped, badDates }
+  const found = discounts.length ? discountKindOf(cleanCell(table.rows[headerRow][columns.discount!]), discounts, rows) : null
+  return { columns, rows, skipped, badDates, discountKind: found?.kind ?? null, discountGuessed: found?.guessed ?? false }
+}
+
+/**
+ * What a row costs. With a price per box and a discount: price × quantity, the discount taken off. A total that agrees
+ * neither with that nor with price × quantity is trusted as what is paid, without a discount. Without a price per box
+ * the total is already net.
+ */
+export function rowCost(row: InvoiceRow, kind: 'percent' | 'amount' | null): { total: number | null; unit: number | null; discount: number | null } {
+  if (row.discount === null || kind === null || row.cost === null) return { total: row.costTotal, unit: row.cost, discount: null }
+  const gross = Math.round(row.cost * row.quantity * 100) / 100
+  const net = kind === 'percent' ? gross * (1 - row.discount / 100) : gross - row.discount
+  const possible = kind === 'percent' ? row.discount <= 100 : row.discount <= gross
+  if (!possible || (row.costTotal !== null && !near(net, row.costTotal) && !near(gross, row.costTotal)))
+    return { total: row.costTotal, unit: row.cost, discount: null }
+  return { total: null, unit: row.cost, discount: row.discount }
 }

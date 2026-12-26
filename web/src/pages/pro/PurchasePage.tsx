@@ -34,7 +34,6 @@ export default function PurchasePage() {
       subtitle={<bdi>{membership.pharmacy.name}</bdi>}
       icon={ShoppingCart}
       back="/pro/purchases"
-      width="narrow"
     >
       <Invoice key={membership.pharmacy_id} pharmacyId={membership.pharmacy_id} id={id} />
     </ProPage>
@@ -140,7 +139,9 @@ function Invoice({ pharmacyId, id }: { pharmacyId: string; id: string }) {
           }}
         />
       ) : purchase ? (
-        <InvoiceView pharmacyId={pharmacyId} purchase={purchase} rights={base.rights} onChanged={() => void load(purchase.id)} />
+        <div className="mx-auto flex w-full max-w-2xl flex-col gap-4">
+          <InvoiceView pharmacyId={pharmacyId} purchase={purchase} rights={base.rights} onChanged={() => void load(purchase.id)} />
+        </div>
       ) : (
         <Alert kind="info">{t.pro.errors.viewer_read_only}</Alert>
       )}

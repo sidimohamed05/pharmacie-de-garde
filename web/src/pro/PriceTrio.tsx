@@ -1,5 +1,5 @@
 import { TriangleAlert, WandSparkles } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { AmountEcho } from '../components/AmountEcho'
 import { TextField } from '../components/Form'
 import { Price } from '../components/Numbers'
@@ -27,8 +27,6 @@ export function PriceTrio({
   official,
   requiredSale = true,
   autoFocusSale,
-  line,
-  hideCost = false,
 }: {
   sale: string
   cost: string
@@ -37,27 +35,12 @@ export function PriceTrio({
   official?: number | null
   requiredSale?: boolean
   autoFocusSale?: boolean
-  /**
-   * A purchase line (056): each price also has its field « for the whole quantity ». `sale` and `cost` stay the
-   * prices of one box; the parent keeps whichever was typed and works out the other (purchases/calc.ts).
-   */
-  line?: {
-    quantity: number | null
-    costTotal: string
-    saleTotal: string
-    onCostTotal: (value: string) => void
-    onSaleTotal: (value: string) => void
-    /** What a box really costs after the line's discount, as a share of `cost` (1 = no discount). */
-    netFactor?: number
-  }
-  /** No purchase price at all (a worker who does not approve invoices and may not read it). */
-  hideCost?: boolean
 }) {
   const { t } = useI18n()
   const { membership } = useMembership()
   const tc = t.pro.stock.cost
   const ts = t.pro.stock
-  const showPercent = membership?.role !== 'worker' && !hideCost
+  const showPercent = membership?.role !== 'worker'
   const rules = usePricingRules(membership?.pharmacy.id)
   // The sale price was filled by the margin rule (046), not typed: it follows the purchase price until the user types it.
   const [ruleFilled, setRuleFilled] = useState(false)
@@ -68,21 +51,11 @@ export function PriceTrio({
 
   const saleN = parsePrice(sale)
   const costN = parseCost(cost)
-  // Profit and the margin rule are about what is really paid.
-  const factor = line?.netFactor ?? 1
-  const paid = (unit: number | null) => (unit === null ? null : factor === 1 ? unit : round2(unit * factor))
-  const paidN = paid(costN)
-  const worked = saleN !== null && paidN !== null && paidN > 0 ? String(markupPercent(saleN, paidN)) : ''
+  const worked = saleN !== null && costN !== null ? String(markupPercent(saleN, costN)) : ''
   const percentShown = driven.includes('percent') ? percentText : worked
   const saleInvalid = sale.trim() !== '' && saleN === null
   const costInvalid = cost.trim() !== '' && costN === null
-  const ruleSale = suggestSalePrice(paidN, rules)
-  // A discount typed after the price was filled: the rule's price follows it.
-  useEffect(() => {
-    if (ruleFilled && ruleSale !== null && sale !== String(ruleSale)) onSale(String(ruleSale))
-    // Only the rule's own result moves the price.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ruleSale])
+  const ruleSale = suggestSalePrice(costN, rules)
   const aboveRule = ruleSale !== null && saleN !== null && saleN > ruleSale
   const applyRule = () => {
     if (ruleSale === null) return
@@ -106,14 +79,14 @@ export function PriceTrio({
     const other = touch('cost')
     const p = percentNumber(percentText)
     if (showPercent && other === 'percent' && p !== null) {
-      const c = paid(unit)
+      const c = unit
       if (c !== null) {
         const s = round2(c * (1 + p / 100))
         onSale(parsePrice(String(s)) !== null ? String(s) : '')
       }
     } else if (sale.trim() === '' || ruleFilled) {
       // The margin rule fills an empty sale price (and keeps following the purchase price while it is the rule's).
-      const suggested = suggestSalePrice(paid(unit), rules)
+      const suggested = suggestSalePrice(unit, rules)
       if (suggested !== null) {
         onSale(String(suggested))
         setRuleFilled(true)
@@ -134,24 +107,13 @@ export function PriceTrio({
     const p = percentNumber(percentText)
     if (showPercent && other === 'percent' && p !== null) {
       const c = s === null ? null : costFromMarkup(s, p)
-      if (c !== null && factor > 0) onCost(String(round2(c / factor)))
+      if (c !== null) onCost(String(c))
     }
   }
   const changeSale = (text: string) => {
     const value = priceDraft(text)
     onSale(value)
     followSale(parsePrice(value))
-  }
-  const perBox = (total: number | null): number | null => (total === null || !line?.quantity ? null : round2(total / line.quantity))
-  const changeCostTotal = (text: string) => {
-    const value = costDraft(text)
-    line?.onCostTotal(value)
-    followCost(perBox(parseCost(value)))
-  }
-  const changeSaleTotal = (text: string) => {
-    const value = costDraft(text)
-    line?.onSaleTotal(value)
-    followSale(perBox(parseCost(value)))
   }
   const changePercent = (raw: string) => {
     const text = raw
@@ -164,21 +126,20 @@ export function PriceTrio({
     const other = touch('percent') ?? (saleN !== null ? 'sale' : costN !== null ? 'cost' : undefined)
     const p = percentNumber(text)
     if (p === null) return
-    if (other === 'cost' && paidN !== null) {
-      const s = round2(paidN * (1 + p / 100))
+    if (other === 'cost' && costN !== null) {
+      const s = round2(costN * (1 + p / 100))
       if (parsePrice(String(s)) !== null) onSale(String(s))
     } else if (other === 'sale' && saleN !== null) {
       const c = costFromMarkup(saleN, p)
-      if (c !== null && factor > 0) onCost(String(round2(c / factor)))
+      if (c !== null) onCost(String(c))
     }
   }
 
   return (
     <div className="flex flex-col gap-3">
-      <div className={hideCost ? 'grid grid-cols-1 gap-3' : 'grid grid-cols-2 items-start gap-3'}>
-        {!hideCost && (
+      <div className="grid grid-cols-2 gap-3">
         <TextField
-          label={line ? tc.unitLabel : tc.label}
+          label={tc.label}
           inputMode="decimal"
           dir="ltr"
           autoComplete="off"
@@ -188,13 +149,12 @@ export function PriceTrio({
           hint={
             <>
               <AmountEcho text={cost} />
-              {costInvalid ? <span className="font-medium text-danger">{tc.invalid}</span> : line ? undefined : tc.hint}
+              {costInvalid ? <span className="font-medium text-danger">{tc.invalid}</span> : tc.hint}
             </>
           }
         />
-        )}
         <TextField
-          label={`${line ? tc.saleUnitLabel : ts.price} (${t.units.currency})`}
+          label={`${ts.price} (${t.units.currency})`}
           inputMode="decimal"
           dir="ltr"
           required={requiredSale}
@@ -215,28 +175,6 @@ export function PriceTrio({
             </>
           }
         />
-        {line && !hideCost && (
-          <TextField
-            label={`${tc.totalLabel} (${t.units.currency})`}
-            inputMode="decimal"
-            dir="ltr"
-            autoComplete="off"
-            value={line.costTotal}
-            onChange={(e) => changeCostTotal(e.target.value)}
-            hint={<AmountEcho text={line.costTotal} />}
-          />
-        )}
-        {line && (
-          <TextField
-            label={`${tc.saleTotalLabel} (${t.units.currency})`}
-            inputMode="decimal"
-            dir="ltr"
-            autoComplete="off"
-            value={line.saleTotal}
-            onChange={(e) => changeSaleTotal(e.target.value)}
-            hint={<AmountEcho text={line.saleTotal} />}
-          />
-        )}
       </div>
       {(ruleFilled && ruleSale !== null && saleN === ruleSale) || (ruleSale !== null && saleN !== ruleSale) || aboveRule ? (
         <div className="flex flex-wrap items-center gap-2 text-sm">
@@ -275,7 +213,7 @@ export function PriceTrio({
           hint={tc.percentHint}
         />
       )}
-      {!line && <p className="text-sm text-slate">{tc.saleVisible}</p>}
+      <p className="text-sm text-slate">{tc.saleVisible}</p>
     </div>
   )
 }
