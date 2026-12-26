@@ -8,7 +8,7 @@ import { BottomSheet } from '../../components/ui/BottomSheet'
 import {
   changeSalePayments,
   getAllSaleTickets,
-  getSaleSettings,
+  getPaymentSummary,
   getSaleTickets,
   getSellers,
   TICKETS_PAGE,
@@ -20,20 +20,19 @@ import {
 } from '../../data'
 import { useOnline } from '../../hooks/useOnline'
 import { useI18n } from '../../i18n/context'
-import { buildWorkbook } from '../../lib/xlsx'
-import { methodName } from '../../pro/cart/methodName'
 import { PaymentStep } from '../../pro/cart/PaymentStep'
 import { proErrorMessage } from '../../pro/errors'
 import { ExpiryDate } from '../../pro/ExpiryDate'
-import { downloadBlob } from '../../pro/import/template'
 import { useMembership } from '../../pro/membership'
 import { PeriodPicker, usePeriod } from '../../pro/period'
 import { ProPage } from '../../pro/ProPage'
+import { downloadTickets } from '../../pro/sales/export'
+import { useMethods } from '../../pro/sales/methods'
 
 const field =
   'h-11 w-full rounded-control border border-edge bg-white px-3 text-navy focus-visible:border-navy focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-navy'
 
-/** /pro/transactions — read-only log, one card per sale with its medicines, payments and discounts (050). A worker sees only his own (041). */
+/** /pro/transactions — read-only log, one card per sale with its medicines, payments and discounts (050), separated by day. A worker sees only his own (041). */
 export default function TransactionsPage() {
   const { t } = useI18n()
   const { membership, loading } = useMembership()
@@ -41,31 +40,9 @@ export default function TransactionsPage() {
   if (!membership || membership.status !== 'active') return <Navigate to="/pro" replace />
   return (
     <ProPage title={t.transactions.title} subtitle={<bdi>{membership.pharmacy.name}</bdi>} icon={Receipt} back="/pro" trail={[{ label: t.proNav.home, to: '/pro' }]}>
-      <Log pharmacyId={membership.pharmacy_id} canSeeProfit={membership.role !== 'worker'} />
+      <Log key={membership.pharmacy_id} pharmacyId={membership.pharmacy_id} canSeeProfit={membership.role !== 'worker'} />
     </ProPage>
   )
-}
-
-/** The payment methods of the pharmacy, and code → name (the list comes from the database). */
-function useMethods(pharmacyId: string): { methods: SalePaymentMethod[]; name: (code: string) => string } {
-  const { lang } = useI18n()
-  const [methods, setMethods] = useState<SalePaymentMethod[]>([])
-  useEffect(() => {
-    let active = true
-    getSaleSettings(pharmacyId)
-      .then((s) => active && setMethods(s.methods))
-      .catch(() => undefined)
-    return () => {
-      active = false
-    }
-  }, [pharmacyId])
-  return {
-    methods,
-    name: (code) => {
-      const m = methods.find((x) => x.code === code)
-      return m ? methodName(m, lang) : code
-    },
-  }
 }
 
 function Log({ pharmacyId, canSeeProfit }: { pharmacyId: string; canSeeProfit: boolean }) {
@@ -85,6 +62,21 @@ function Log({ pharmacyId, canSeeProfit }: { pharmacyId: string; canSeeProfit: b
   // Coming from a closing: only the sales corrected after it (?ids=…, with the day as the period).
   const ids = useSearchParams()[0].get('ids')
   const [version, setVersion] = useState(0)
+
+  // Totals of each day from the server (the list is paged); only true while nothing narrows the list.
+  const [days, setDays] = useState<Map<string, { operations: number; total: number }> | null>(null)
+  const narrowed = Boolean(seller || query.trim() || ids)
+
+  useEffect(() => {
+    let active = true
+    setDays(null)
+    getPaymentSummary(pharmacyId, period.from, period.to, 'day')
+      .then((d) => active && setDays(new Map(d.periods.map((p) => [p.period, p]))))
+      .catch(() => undefined)
+    return () => {
+      active = false
+    }
+  }, [pharmacyId, period.from, period.to, version])
 
   // The search waits for a pause in typing.
   useEffect(() => {
@@ -158,6 +150,35 @@ function Log({ pharmacyId, canSeeProfit }: { pharmacyId: string; canSeeProfit: b
     }
   }
 
+  const save = (tickets: Ticket[], from: string, to: string) =>
+    downloadTickets(tickets, {
+      t,
+      rtl: dir === 'rtl',
+      canSeeProfit,
+      methodName: name,
+      fileName: `dawai-transactions-${from === to ? from : `${from}_${to}`}.xlsx`,
+    })
+  const exportRange = async (from: string, to: string) => {
+    const all = await getAllSaleTickets(pharmacyId, { ...filter, from, to })
+    const wanted = ids ? new Set(ids.split(',')) : null
+    await save(wanted ? all.filter((r) => wanted.has(r.id)) : all, from, to)
+  }
+
+  const groups: { day: string; tickets: Ticket[] }[] = []
+  for (const r of rows ?? []) {
+    const day = new Date(r.sold_at).toISOString().slice(0, 10)
+    const last = groups[groups.length - 1]
+    if (last?.day === day) last.tickets.push(r)
+    else groups.push({ day, tickets: [r] })
+  }
+  // The oldest day on screen may go on in the next page.
+  const totalsOf = (index: number) => {
+    const group = groups[index]
+    if (!narrowed) return days?.get(group.day) ?? null
+    if (rows && rows.length < total && index === groups.length - 1) return null
+    return { operations: group.tickets.length, total: Math.round(group.tickets.reduce((sum, r) => sum + r.total, 0) * 100) / 100 }
+  }
+
   return (
     <>
       <Link to="/pro/cash" className="inline-flex h-11 items-center gap-2 self-start rounded-control border border-edge bg-white px-4 font-semibold hover:bg-mist">
@@ -213,14 +234,41 @@ function Log({ pharmacyId, canSeeProfit }: { pharmacyId: string; canSeeProfit: b
         <p className="rounded-card bg-white p-4 text-slate">{tt.empty}</p>
       ) : (
         <>
-          <p className="text-sm text-slate">
-            <Template text={tt.count} values={{ n: <Num value={total} /> }} />
-          </p>
-          <ul className="flex flex-col gap-2">
-            {rows.map((r) => (
-              <TicketCard key={r.id} ticket={r} canSeeProfit={canSeeProfit} methodName={name} onChangePayment={() => setEditing(r)} />
-            ))}
-          </ul>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-sm text-slate">
+              <Template text={tt.count} values={{ n: <Num value={total} /> }} />
+            </p>
+            {!ids && <ExcelButton label={tt.downloadPeriod} run={() => exportRange(period.from, period.to)} />}
+          </div>
+          {groups.map((g, index) => {
+            const totals = totalsOf(index)
+            return (
+              <section key={g.day} className="flex flex-col gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                  <div>
+                    <h2 className="font-bold">
+                      <DateText day={g.day} />
+                    </h2>
+                    {totals && (
+                      <p className="text-sm text-slate">
+                        <Template text={tt.count} values={{ n: <Num value={totals.operations} /> }} />
+                        {' · '}
+                        <span className="text-base font-bold text-navy">
+                          <Price value={totals.total} />
+                        </span>
+                      </p>
+                    )}
+                  </div>
+                  <ExcelButton label={tt.download} run={() => exportRange(g.day, g.day)} />
+                </div>
+                <ul className="flex flex-col gap-2">
+                  {g.tickets.map((r) => (
+                    <TicketCard key={r.id} ticket={r} canSeeProfit={canSeeProfit} methodName={name} onChangePayment={() => setEditing(r)} />
+                  ))}
+                </ul>
+              </section>
+            )
+          })}
           {rows.length < total && (
             <Button type="button" variant="secondary" loading={more} loadingLabel={t.common.loading} className="self-center" onClick={() => void loadMore()}>
               {tt.more} (<Num value={Math.min(TICKETS_PAGE, total - rows.length)} />)
@@ -228,7 +276,6 @@ function Log({ pharmacyId, canSeeProfit }: { pharmacyId: string; canSeeProfit: b
           )}
         </>
       )}
-      {!ids && <ExportButton pharmacyId={pharmacyId} filter={filter} canSeeProfit={canSeeProfit} rtl={dir === 'rtl'} methodName={name} />}
       <BottomSheet open={editing !== null} onClose={() => setEditing(null)} title={t.tickets.changePayment}>
         {editing && (
           <ChangePayment key={editing.id} pharmacyId={pharmacyId} ticket={editing} methods={methods} onDone={() => void changed(editing.id)} />
@@ -442,67 +489,15 @@ function TicketCard({
   )
 }
 
-function ExportButton({
-  pharmacyId,
-  filter,
-  canSeeProfit,
-  rtl,
-  methodName,
-}: {
-  pharmacyId: string
-  filter: TicketFilter
-  canSeeProfit: boolean
-  rtl: boolean
-  methodName: (code: string) => string
-}) {
+function ExcelButton({ label, run }: { label: string; run: () => Promise<void> }) {
   const { t } = useI18n()
-  const tt = t.transactions
-  const tk = t.tickets
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const run = async () => {
+  const click = async () => {
     setBusy(true)
     setError(null)
     try {
-      const all = await getAllSaleTickets(pharmacyId, filter)
-      // Nouakchott = UTC. The sale number links the two sheets.
-      const when = (iso: string) => {
-        const at = new Date(iso).toISOString()
-        return [at.slice(0, 10), at.slice(11, 16)]
-      }
-      const blob = await buildWorkbook([
-        {
-          name: tt.sheet,
-          headers: [...tk.headers, ...(canSeeProfit ? tt.headersMoney : [])],
-          rightToLeft: rtl,
-          rows: all.flatMap((r) =>
-            r.lines.map((l) => [
-              ...when(r.sold_at),
-              r.id.slice(0, 8),
-              l.name,
-              l.form,
-              l.quantity,
-              l.list_price,
-              l.unit_price,
-              l.discount,
-              l.amount,
-              l.price_by,
-              r.source === 'sale' ? tt.sale : tt.res,
-              r.seller ?? tt.deletedAccount,
-              l.expires_on,
-              ...(canSeeProfit ? [l.unit_cost, l.cost, l.profit] : []),
-            ]),
-          ),
-        },
-        {
-          name: tk.paymentSheet,
-          headers: tk.paymentHeaders,
-          rightToLeft: rtl,
-          rows: all.flatMap((r) => r.payments.map((p) => [...when(r.sold_at), r.id.slice(0, 8), methodName(p.method), p.amount, p.reference])),
-          textColumns: [5],
-        },
-      ])
-      downloadBlob(blob, `dawai-transactions-${filter.from}_${filter.to}.xlsx`)
+      await run()
     } catch (e) {
       setError(proErrorMessage(e, t))
     } finally {
@@ -510,10 +505,10 @@ function ExportButton({
     }
   }
   return (
-    <div className="flex flex-col gap-2 pb-4">
-      <Button type="button" variant="secondary" loading={busy} loadingLabel={t.group.exporting} className="self-start" onClick={() => void run()}>
+    <div className="flex flex-col items-end gap-1">
+      <Button type="button" variant="secondary" loading={busy} loadingLabel={t.group.exporting} onClick={() => void click()}>
         <Download size={18} aria-hidden="true" />
-        {t.group.exportExcel}
+        {label}
       </Button>
       {error && <Alert kind="error">{error}</Alert>}
     </div>

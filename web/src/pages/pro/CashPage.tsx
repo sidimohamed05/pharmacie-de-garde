@@ -1,25 +1,25 @@
-import { Download, LoaderCircle, Wallet } from 'lucide-react'
-import { useCallback, useEffect, useState, type FormEvent } from 'react'
-import { Link, Navigate, useSearchParams } from 'react-router'
+import { Download, LoaderCircle, Receipt, Wallet } from 'lucide-react'
+import { useEffect, useState, type FormEvent } from 'react'
+import { Link, Navigate } from 'react-router'
 import { AmountEcho } from '../../components/AmountEcho'
 import { Alert, Button, Form, TextField } from '../../components/Form'
-import { DateText, MonthText, Num, Price, TimeOfDay } from '../../components/Numbers'
+import { DateText, Num, Price, TimeOfDay } from '../../components/Numbers'
 import { Plural } from '../../components/Template'
-import { closeCash, getCashDay, getPaymentSummary, getSaleSettings, type CashDay, type PaymentSummary, type SalePaymentMethod } from '../../data'
+import { closeCash, getCashDay, getPaymentSummary, type CashDay, type PaymentSummary } from '../../data'
 import { useI18n } from '../../i18n/context'
 import { amountDraft, parseAmount } from '../../lib/amount'
-import { addDays, isDay, nouakchottToday } from '../../lib/days'
+import { addDays, nouakchottToday } from '../../lib/days'
 import { buildWorkbook } from '../../lib/xlsx'
-import { methodName } from '../../pro/cart/methodName'
 import { proErrorMessage } from '../../pro/errors'
 import { downloadBlob } from '../../pro/import/template'
 import { useMembership } from '../../pro/membership'
 import { PeriodPicker, usePeriod } from '../../pro/period'
 import { ProPage } from '../../pro/ProPage'
+import { methodTone, useMethods } from '../../pro/sales/methods'
 
-const card = 'flex flex-col gap-3 rounded-card bg-white p-4'
+const card = 'flex flex-col gap-3 rounded-card border border-edge bg-white p-4'
 
-/** /pro/cash — money per payment method (by day or month) and the daily closing of the till (050). */
+/** /pro/cash — summary of a period per payment method, and the closing of a single day (050). */
 export default function CashPage() {
   const { t } = useI18n()
   const { membership, loading } = useMembership()
@@ -43,39 +43,30 @@ function Loading() {
 }
 
 function Till({ pharmacyId, readOnly, worker }: { pharmacyId: string; readOnly: boolean; worker: boolean }) {
-  const { t, lang } = useI18n()
-  const tc = t.till
-  const [methods, setMethods] = useState<SalePaymentMethod[]>([])
-  useEffect(() => {
-    let active = true
-    getSaleSettings(pharmacyId)
-      .then((s) => active && setMethods(s.methods))
-      .catch(() => undefined)
-    return () => {
-      active = false
-    }
-  }, [pharmacyId])
-  const name = useCallback(
-    (code: string) => {
-      const m = methods.find((x) => x.code === code)
-      return m ? methodName(m, lang) : code
-    },
-    [methods, lang],
-  )
+  const { t } = useI18n()
+  const [period, setPeriod] = usePeriod('today')
+  const { name } = useMethods(pharmacyId)
+  const oneDay = period.from === period.to
   return (
     <>
-      {worker && <p className="rounded-card bg-white p-4 text-sm text-slate">{tc.own}</p>}
-      <Summary pharmacyId={pharmacyId} name={name} />
-      <Closing pharmacyId={pharmacyId} name={name} readOnly={readOnly} />
+      <PeriodPicker period={period} onChange={setPeriod} />
+      {worker && <p className="text-sm text-slate">{t.till.own}</p>}
+      <Summary pharmacyId={pharmacyId} from={period.from} to={period.to} name={name} />
+      <Link
+        to={`/pro/transactions?p=${period.kind}${period.kind === 'custom' ? `&from=${period.from}&to=${period.to}` : ''}`}
+        className="inline-flex h-11 items-center gap-2 self-start rounded-control border border-edge bg-white px-4 font-semibold hover:bg-mist"
+      >
+        <Receipt size={18} aria-hidden="true" />
+        {t.till.viewList}
+      </Link>
+      {oneDay && <Closing key={period.from} pharmacyId={pharmacyId} day={period.from} name={name} readOnly={readOnly} />}
     </>
   )
 }
 
-function Summary({ pharmacyId, name }: { pharmacyId: string; name: (code: string) => string }) {
-  const { t, dir } = useI18n()
+function Summary({ pharmacyId, from, to, name }: { pharmacyId: string; from: string; to: string; name: (code: string) => string }) {
+  const { t } = useI18n()
   const tc = t.till
-  const [period, setPeriod] = usePeriod('7')
-  const [by, setBy] = useState<'day' | 'month'>('day')
   const [data, setData] = useState<PaymentSummary | null>(null)
   const [error, setError] = useState<string | null>(null)
 
@@ -83,130 +74,69 @@ function Summary({ pharmacyId, name }: { pharmacyId: string; name: (code: string
     let active = true
     setData(null)
     setError(null)
-    getPaymentSummary(pharmacyId, period.from, period.to, by)
+    getPaymentSummary(pharmacyId, from, to, 'day')
       .then((d) => active && setData(d))
       .catch((e) => active && setError(proErrorMessage(e, t)))
     return () => {
       active = false
     }
-  }, [pharmacyId, period.from, period.to, by, t])
+  }, [pharmacyId, from, to, t])
 
-  const codes = data?.methods.map((m) => m.method) ?? []
-  const tab = (active: boolean) => `h-11 flex-1 rounded-control border px-3 text-sm font-semibold ${active ? 'border-teal bg-teal-soft text-navy' : 'border-edge bg-white text-slate'}`
-  const label = (day: string) => (by === 'day' ? <DateText day={day} /> : <MonthText day={day} />)
-
-  const exportExcel = async () => {
-    if (!data) return
-    const blob = await buildWorkbook([
-      {
-        name: tc.sheetPeriods,
-        rightToLeft: dir === 'rtl',
-        headers: [tc.date, tc.operations, tc.total, tc.discounts, ...codes.map(name)],
-        rows: data.periods.map((p) => [by === 'day' ? p.period : p.period.slice(0, 7), p.operations, p.total, p.discounts, ...codes.map((c) => p.methods[c] ?? 0)]),
-      },
-    ])
-    downloadBlob(blob, `dawai-till-${period.from}_${period.to}.xlsx`)
-  }
-
+  if (error) return <Alert kind="error">{error}</Alert>
+  if (!data) return <Loading />
+  const parts = [
+    ...data.methods.map((m) => ({ code: m.method, label: name(m.method), amount: m.amount })),
+    { code: '', label: tc.unrecorded, amount: data.unrecorded },
+  ].filter((p) => p.amount > 0)
+  const paid = parts.reduce((sum, p) => sum + p.amount, 0)
   return (
-    <>
-      <PeriodPicker period={period} onChange={setPeriod} />
-      <div role="group" aria-label={tc.period} className="flex gap-2">
-        <button type="button" aria-pressed={by === 'day'} className={tab(by === 'day')} onClick={() => setBy('day')}>
-          {tc.daily}
-        </button>
-        <button type="button" aria-pressed={by === 'month'} className={tab(by === 'month')} onClick={() => setBy('month')}>
-          {tc.monthly}
-        </button>
-      </div>
-      {error && <Alert kind="error">{error}</Alert>}
-      {!data ? (
-        !error && <Loading />
+    <section className={card}>
+      <dl className="flex flex-col gap-2">
+        <div>
+          <dt className="text-sm text-slate">{tc.total}</dt>
+          <dd className="text-3xl font-extrabold">
+            <Price value={data.total} />
+          </dd>
+        </div>
+        <div className="flex flex-wrap gap-x-5 gap-y-1 text-sm">
+          <div className="flex gap-1.5">
+            <dt className="text-slate">{tc.operations}</dt>
+            <dd className="font-bold">
+              <Num value={data.operations} />
+            </dd>
+          </div>
+          <div className="flex gap-1.5">
+            <dt className="text-slate">{tc.discounts}</dt>
+            <dd className="font-bold">
+              <Price value={data.discounts} />
+            </dd>
+          </div>
+        </div>
+      </dl>
+      {data.operations === 0 ? (
+        <p className="text-slate">{tc.empty}</p>
       ) : (
-        <section className={card}>
-          <dl className="grid grid-cols-3 gap-2">
-            <div>
-              <dt className="text-xs text-slate">{tc.total}</dt>
-              <dd className="text-xl font-extrabold">
-                <Price value={data.total} />
-              </dd>
-            </div>
-            <div>
-              <dt className="text-xs text-slate">{tc.operations}</dt>
-              <dd className="text-xl font-extrabold">
-                <Num value={data.operations} />
-              </dd>
-            </div>
-            <div>
-              <dt className="text-xs text-slate">{tc.discounts}</dt>
-              <dd className="text-xl font-extrabold">
-                <Price value={data.discounts} />
-              </dd>
-            </div>
-          </dl>
-          <h2 className="font-bold">{tc.byMethod}</h2>
-          <ul className="flex flex-col divide-y divide-edge">
-            {data.methods.map((m) => (
-              <li key={m.method} className="flex justify-between gap-3 py-2">
-                <span>{name(m.method)}</span>
-                <span className="font-bold">
-                  <Price value={m.amount} />
-                </span>
-              </li>
-            ))}
-            {data.unrecorded > 0 && (
-              <li className="flex justify-between gap-3 py-2 text-slate">
-                <span>{tc.unrecorded}</span>
-                <Price value={data.unrecorded} />
-              </li>
-            )}
-          </ul>
-          {data.periods.length === 0 ? (
-            <p className="text-slate">{tc.empty}</p>
-          ) : (
-            <ul className="flex flex-col gap-2">
-              {data.periods.map((p) => (
-                <li key={p.period} className="rounded-control border border-edge p-3">
-                  <p className="flex flex-wrap justify-between gap-2 font-bold">
-                    {label(p.period)}
-                    <Price value={p.total} />
-                  </p>
-                  <p className="flex flex-wrap gap-x-3 text-sm text-slate">
-                    <span>
-                      {tc.operations}: <Num value={p.operations} />
-                    </span>
-                    {p.discounts > 0 && (
-                      <span>
-                        {tc.discounts}: <Price value={p.discounts} />
-                      </span>
-                    )}
-                    {Object.entries(p.methods).map(([code, amount]) => (
-                      <span key={code}>
-                        {name(code)}: <Price value={amount} />
-                      </span>
-                    ))}
-                  </p>
-                </li>
-              ))}
-            </ul>
-          )}
-          <Button type="button" variant="secondary" className="self-start" disabled={data.periods.length === 0} onClick={() => void exportExcel()}>
-            <Download size={18} aria-hidden="true" />
-            {tc.export}
-          </Button>
-        </section>
+        <ul aria-label={tc.byMethod} className="flex flex-wrap gap-2 border-t border-edge pt-3">
+          {parts.map((p) => (
+            <li key={p.code} className={`flex flex-wrap items-baseline gap-x-2 rounded-control px-3 py-2 ${methodTone(p.code)}`}>
+              <span className="text-sm font-semibold">{p.label}</span>
+              <span className="text-base font-bold">
+                <Price value={p.amount} />
+              </span>
+              <span className="text-xs">
+                <Num value={p.amount / paid} options={{ style: 'percent', maximumFractionDigits: 0 }} />
+              </span>
+            </li>
+          ))}
+        </ul>
       )}
-    </>
+    </section>
   )
 }
 
-function Closing({ pharmacyId, name, readOnly }: { pharmacyId: string; name: (code: string) => string; readOnly: boolean }) {
+function Closing({ pharmacyId, day, name, readOnly }: { pharmacyId: string; day: string; name: (code: string) => string; readOnly: boolean }) {
   const { t, dir } = useI18n()
   const tc = t.till
-  // The day is kept in the URL: coming back from the corrected sales shows the same closing.
-  const [params, setParams] = useSearchParams()
-  const asked = params.get('day')
-  const day = isDay(asked) && asked <= nouakchottToday() ? asked : nouakchottToday()
   const [data, setData] = useState<CashDay | null>(null)
   const [counted, setCounted] = useState<Record<string, string>>({})
   const [note, setNote] = useState('')
@@ -232,6 +162,8 @@ function Closing({ pharmacyId, name, readOnly }: { pharmacyId: string; name: (co
   }, [pharmacyId, day, version, t])
 
   const expected = data?.expected ?? []
+  // The server records no closing further than 31 days back.
+  const locked = readOnly || day < addDays(nouakchottToday(), -31)
   const typed = (method: string) => (counted[method] ?? '').trim()
   // Cash is counted by hand; an electronic field left empty counts what is expected.
   const ready = expected.length > 0 && expected.every((e) => (e.method !== 'cash' && !typed(e.method)) || parseAmount(typed(e.method)) !== null)
@@ -272,37 +204,11 @@ function Closing({ pharmacyId, name, readOnly }: { pharmacyId: string; name: (co
     downloadBlob(blob, `dawai-closing-${day}.xlsx`)
   }
 
-  const today = nouakchottToday()
   return (
     <section className={`${card} mb-4`}>
-      <h2 className="text-lg font-bold">{tc.closing}</h2>
-      <label className="flex max-w-60 flex-col gap-1.5 text-sm font-medium">
-        {tc.day}
-        <input
-          type="date"
-          dir="ltr"
-          className="h-11 rounded-control border border-edge bg-white px-3"
-          value={day}
-          min={addDays(today, -31)}
-          max={today}
-          onChange={(e) => {
-            if (!e.target.value) return
-            const next = e.target.value
-            setParams(
-              (old) => {
-                const out = new URLSearchParams(old)
-                out.set('day', next)
-                return out
-              },
-              { replace: true },
-            )
-            setData(null)
-            setCounted({})
-            setDone(false)
-            setKey(crypto.randomUUID())
-          }}
-        />
-      </label>
+      <h2 className="text-lg font-bold">
+        {tc.closing} · <DateText day={day} />
+      </h2>
       {!data ? (
         !error && <Loading />
       ) : (
@@ -322,7 +228,7 @@ function Closing({ pharmacyId, name, readOnly }: { pharmacyId: string; name: (co
                         {tc.expected}: <Price value={e.amount} />
                       </span>
                     </p>
-                    {!readOnly && (
+                    {!locked && (
                       <TextField
                         label={tc.counted}
                         inputMode="decimal"
@@ -347,7 +253,7 @@ function Closing({ pharmacyId, name, readOnly }: { pharmacyId: string; name: (co
                   </div>
                 )
               })}
-              {!readOnly && (
+              {!locked && (
                 <>
                   <TextField label={tc.note} maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} />
                   <Button type="submit" loading={busy} disabled={!ready} className="self-start">
