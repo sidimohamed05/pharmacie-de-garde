@@ -1,4 +1,4 @@
-import { Archive, ArchiveRestore, Banknote, LoaderCircle, Pencil, Plus, Receipt, ScrollText, Search, Trash2, Truck } from 'lucide-react'
+import { Archive, ArchiveRestore, Banknote, LoaderCircle, Pencil, Plus, Receipt, ScrollText, Search, Trash2, TriangleAlert, Truck } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { Link, Navigate } from 'react-router'
 import { Alert, Button } from '../../components/Form'
@@ -184,6 +184,12 @@ function List({ pharmacyId }: { pharmacyId: string }) {
                   </p>
                 )}
               </div>
+              {s.has_opening === false && !!s.gti_lines && s.debt !== null && (
+                <p className="flex items-start gap-1.5 rounded-control bg-warn-soft p-2 text-sm font-semibold">
+                  <TriangleAlert size={16} aria-hidden="true" className="mt-0.5 shrink-0 text-warn-ink" />
+                  {t.parties.needsOpening}
+                </p>
+              )}
               <p className="text-sm text-slate">
                 <Plural n={s.invoices} forms={tp.invoices} />
                 {s.purchases_total !== null && (
@@ -229,7 +235,7 @@ function List({ pharmacyId }: { pharmacyId: string }) {
                       {s.archived ? <ArchiveRestore size={16} aria-hidden="true" /> : <Archive size={16} aria-hidden="true" />}
                       {s.archived ? tp.restore : tp.archive}
                     </button>
-                    {s.invoices === 0 && (
+                    {s.invoices === 0 && !s.gti_lines && (
                       <button type="button" onClick={() => setSheet({ kind: 'delete', supplier: s })} className={`${action} text-danger`}>
                         <Trash2 size={16} aria-hidden="true" />
                         {tp.delete}

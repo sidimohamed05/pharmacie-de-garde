@@ -344,6 +344,7 @@ function ChangePayment({
       )}
       {!online && <Alert kind="error">{tk.needsConnection}</Alert>}
       <PaymentStep
+        pharmacyId={pharmacyId}
         total={ticket.total}
         methods={offered}
         busy={busy}
@@ -469,6 +470,12 @@ function TicketCard({
           {ticket.payments.map((p) => (
             <span key={p.method} className="rounded-full bg-teal-soft px-2.5 py-0.5 font-semibold">
               {methodName(p.method)} <Price value={p.amount} />
+              {p.customer && (
+                <>
+                  {' · '}
+                  <bdi>{p.customer}</bdi>
+                </>
+              )}
               {p.reference && (
                 <span className="font-normal text-slate">
                   {' · '}

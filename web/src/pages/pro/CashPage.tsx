@@ -167,6 +167,8 @@ function Closing({ pharmacyId, day, name, readOnly }: { pharmacyId: string; day:
   const typed = (method: string) => (counted[method] ?? '').trim()
   // Cash is counted by hand; an electronic field left empty counts what is expected.
   const ready = expected.length > 0 && expected.every((e) => (e.method !== 'cash' && !typed(e.method)) || parseAmount(typed(e.method)) !== null)
+  // Credit is what the sales say: there is nothing to count.
+  const countable = (method: string) => !locked && method !== 'credit'
 
   const submit = async (event: FormEvent) => {
     event.preventDefault()
@@ -213,8 +215,16 @@ function Closing({ pharmacyId, day, name, readOnly }: { pharmacyId: string; day:
         !error && <Loading />
       ) : (
         <>
-          {(!!data.supplier_cash_out || !!data.supplier_cash_in) && (
+          {(!!data.supplier_cash_out || !!data.supplier_cash_in || !!data.customer_cash_in) && (
             <dl className="flex flex-col gap-1 rounded-control bg-mist p-3 text-sm font-semibold">
+              {!!data.customer_cash_in && (
+                <div className="flex justify-between gap-2">
+                  <dt>{t.parties.journal.kinds.collection}</dt>
+                  <dd>
+                    <Price value={data.customer_cash_in} />
+                  </dd>
+                </div>
+              )}
               {!!data.supplier_cash_out && (
                 <div className="flex justify-between gap-2">
                   <dt>{t.purchases.cashOut}</dt>
@@ -248,7 +258,7 @@ function Closing({ pharmacyId, day, name, readOnly }: { pharmacyId: string; day:
                         {tc.expected}: <Price value={e.amount} />
                       </span>
                     </p>
-                    {!locked && (
+                    {countable(e.method) && (
                       <TextField
                         label={tc.counted}
                         inputMode="decimal"

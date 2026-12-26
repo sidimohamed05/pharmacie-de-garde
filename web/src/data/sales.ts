@@ -24,6 +24,8 @@ export type SaleSettings = {
   /** The rule set for workers. */
   worker_can_edit_price: boolean
   worker_max_discount: number
+  /** 062: workers may sell on credit and record customers' payments. */
+  worker_can_credit?: boolean
   methods: SalePaymentMethod[]
 }
 
@@ -74,7 +76,8 @@ export async function getSellCatalog(pharmacyId: string): Promise<SellItem[]> {
   }
 }
 
-export type CartPayment = { method: string; amount: number; reference?: string }
+/** customer_id: with the method « credit » only (062). */
+export type CartPayment = { method: string; amount: number; reference?: string; customer_id?: string }
 export type CartSale = {
   /** Chosen by the phone: the same key sent twice records one sale. */
   key: string
@@ -144,7 +147,7 @@ export type Ticket = {
   discount: number
   cash_received: number | null
   lines: TicketLine[]
-  payments: { method: string; amount: number; reference: string | null }[]
+  payments: { method: string; amount: number; reference: string | null; customer_id?: string | null; customer?: string | null }[]
   /** 052 (absent before it): may the signed-in member correct the payment method. */
   can_change_payment?: boolean
   /** The till of that day is closed: a change moves the recorded difference. */
@@ -252,6 +255,8 @@ export type CashDay = {
   /** Cash of the day paid to suppliers / received back from them (057), already counted in `expected`. */
   supplier_cash_out?: number
   supplier_cash_in?: number
+  /** 062: what customers paid in cash that day. */
+  customer_cash_in?: number
   expected: { method: string; amount: number }[]
   closes: CashClose[]
 }

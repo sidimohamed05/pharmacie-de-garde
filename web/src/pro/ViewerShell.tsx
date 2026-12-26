@@ -15,6 +15,8 @@ import {
   ShoppingCart,
   Truck,
   Users, Wallet,
+  ArrowLeftRight,
+  UsersRound,
   type LucideIcon,
 } from 'lucide-react'
 import { Link, Navigate, Outlet, useLocation, useNavigate } from 'react-router'
@@ -37,15 +39,17 @@ import { useMyViewerLinks } from './viewerLinks'
  * of the pharmacy chosen at the top, under the same /pro addresses.
  */
 
-type SectionKey = 'stats' | 'transactions' | 'till' | 'purchases' | 'suppliers' | 'stock' | 'expiry' | 'attendance' | 'team'
+type SectionKey = 'stats' | 'transactions' | 'till' | 'money' | 'purchases' | 'suppliers' | 'customers' | 'stock' | 'expiry' | 'attendance' | 'team'
 type NavKey = 'home' | SectionKey | 'links' | 'settings' | 'pharmacy'
 
 const SECTIONS: { key: SectionKey; to: string; icon: LucideIcon }[] = [
   { key: 'stats', to: '/pro/stats', icon: BarChart3 },
   { key: 'transactions', to: '/pro/transactions', icon: Receipt },
   { key: 'till', to: '/pro/cash', icon: Wallet },
+  { key: 'money', to: '/pro/money', icon: ArrowLeftRight },
   { key: 'purchases', to: '/pro/purchases', icon: ShoppingCart },
   { key: 'suppliers', to: '/pro/suppliers', icon: Truck },
+  { key: 'customers', to: '/pro/customers', icon: UsersRound },
   { key: 'stock', to: '/pro/stock', icon: Package },
   { key: 'expiry', to: '/pro/expiry', icon: Hourglass },
   { key: 'attendance', to: '/pro/attendance', icon: ClipboardList },

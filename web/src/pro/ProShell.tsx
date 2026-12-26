@@ -17,6 +17,8 @@ import {
   ShoppingCart,
   Truck,
   Users, Wallet,
+  ArrowLeftRight,
+  UsersRound,
   X,
   type LucideIcon,
 } from 'lucide-react'
@@ -38,11 +40,12 @@ import { usePharmacyViewerLinks } from './viewerLinks'
 import { useNewFaceDevices } from './faceDevice'
 import { AccessGate } from './AccessGate'
 import { PharmacySwitcher } from './PharmacySwitcher'
+import { useMayCredit } from './parties/useMayCredit'
 import { MembershipContext, useMembershipState, type Membership } from './membership'
 import { useReservationRequests } from './requests'
 import { RequestsContext, useRequests } from './shell'
 
-type NavKey = 'home' | 'requests' | 'clock' | 'sell' | 'stock' | 'stats' | 'transactions' | 'till' | 'purchases' | 'suppliers' | 'team' | 'attendance' | 'settings'
+type NavKey = 'home' | 'requests' | 'clock' | 'sell' | 'stock' | 'stats' | 'transactions' | 'till' | 'money' | 'purchases' | 'suppliers' | 'customers' | 'team' | 'attendance' | 'settings'
 type NavDef = { key: NavKey; to: string; icon: LucideIcon; ownerOnly?: boolean; hideForViewer?: boolean }
 
 const NAV: NavDef[] = [
@@ -54,8 +57,10 @@ const NAV: NavDef[] = [
   { key: 'stats', to: '/pro/stats', icon: BarChart3, ownerOnly: true },
   { key: 'transactions', to: '/pro/transactions', icon: Receipt },
   { key: 'till', to: '/pro/cash', icon: Wallet },
+  { key: 'money', to: '/pro/money', icon: ArrowLeftRight, ownerOnly: true },
   { key: 'purchases', to: '/pro/purchases', icon: ShoppingCart },
   { key: 'suppliers', to: '/pro/suppliers', icon: Truck },
+  { key: 'customers', to: '/pro/customers', icon: UsersRound },
   { key: 'team', to: '/pro/team', icon: Users, ownerOnly: true },
   { key: 'attendance', to: '/pro/attendance', icon: ClipboardList, ownerOnly: true },
   { key: 'settings', to: '/pro/settings', icon: Settings },
@@ -77,7 +82,10 @@ function Sidebar({ membership }: { membership: Membership }) {
   const viewer = membership.role === 'viewer'
   const vlinks = usePharmacyViewerLinks(membership.pharmacy_id, isManagerRole(membership.role)).links
   const viewerRequests = vlinks.filter((l) => l.direction === 'incoming').length
-  const items = NAV.filter((n) => (!n.ownerOnly || isManagerRole(membership.role) || viewer) && !(viewer && n.hideForViewer))
+  const credit = useMayCredit(membership.pharmacy_id, membership.role === 'worker')
+  const items = NAV.filter(
+    (n) => (!n.ownerOnly || isManagerRole(membership.role) || viewer) && !(viewer && n.hideForViewer) && (n.key !== 'customers' || membership.role !== 'worker' || credit),
+  )
   const admin = useIsAdmin()
 
   return (

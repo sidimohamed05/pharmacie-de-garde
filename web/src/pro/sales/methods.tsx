@@ -32,6 +32,7 @@ const TONES: Record<string, string> = {
   masrvi: 'bg-[#e5efff] text-[#1c4a99]',
   sedad: 'bg-[#f1e8ff] text-[#5b2d91]',
   bimbank: 'bg-[#fde8f1] text-[#8f1d55]',
+  credit: 'bg-[#fdeaea] text-[#8c1c1c]',
 }
 
 /** Colour of a method, next to its name (never alone). */

@@ -1,6 +1,7 @@
 import { Trash2, TriangleAlert, WandSparkles } from 'lucide-react'
 import type { Dispatch, InputHTMLAttributes, KeyboardEvent, ReactNode, SetStateAction } from 'react'
 import { Ltr, Money, Num } from '../../components/Numbers'
+import type { PriceMemory } from '../../data'
 import { useI18n } from '../../i18n/context'
 import { amountDraft } from '../../lib/amount'
 import { nouakchottToday } from '../../lib/days'
@@ -9,6 +10,7 @@ import type { PricingRules } from '../bgte/rule'
 import { markupPercent } from '../price'
 import { costTotalOf, lineDiscount, parseQuantity, saleUnitOf } from './calc'
 import { ruleSaleOf, withRule, type EditLine } from './lines'
+import { PriceHint } from './PriceHint'
 
 /*
  * The lines of an invoice in the order of the paper one: medicine, quantity, batch, expiry, purchase price, discount,
@@ -42,12 +44,15 @@ export function InvoiceLines({
   onChange,
   rules,
   seesCosts,
+  memory,
   onDone,
 }: {
   lines: EditLine[]
   onChange: Dispatch<SetStateAction<EditLine[]>>
   rules: PricingRules
   seesCosts: boolean
+  /** Last purchase price of each medicine; empty for those who do not see costs. */
+  memory: Record<string, PriceMemory>
   /** Enter in the last cell: on to the next product. */
   onDone: () => void
 }) {
@@ -84,6 +89,7 @@ export function InvoiceLines({
           line={line}
           rules={rules}
           seesCosts={seesCosts}
+          memory={line.medicineId ? memory[line.medicineId] : undefined}
           onPatch={(patch, repriced) =>
             onChange((all) => all.map((l) => (l.id !== line.id ? l : repriced ? withRule({ ...l, ...patch }, rules) : { ...l, ...patch })))
           }
@@ -98,12 +104,14 @@ function Row({
   line,
   rules,
   seesCosts,
+  memory,
   onPatch,
   onRemove,
 }: {
   line: EditLine
   rules: PricingRules
   seesCosts: boolean
+  memory: PriceMemory | undefined
   /** `repriced`: the cost of a box changed, so a sale price nobody typed follows. */
   onPatch: (patch: Partial<EditLine>, repriced?: boolean) => void
   onRemove: () => void
@@ -154,6 +162,7 @@ function Row({
             <bdi className="text-xs text-slate">{line.form}</bdi>
           )
         )}
+        {seesCosts && <PriceHint memory={memory} onUse={(cost) => onPatch({ cost: { text: String(cost), per: 'unit' } }, true)} />}
         {line.note && <p className="rounded-control bg-mist p-1.5 text-xs">{line.note}</p>}
         {profit !== null && unit !== null && (
           <p className={`text-xs font-semibold ${profit < 0 ? 'text-danger' : 'text-teal-dark'}`}>

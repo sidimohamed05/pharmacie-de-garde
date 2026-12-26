@@ -40,6 +40,9 @@ export type Supplier = {
   /** Owed when the pharmacy started using the app; null for a worker. */
   opening_balance: number | null
   opening_date: string | null
+  /** 063. */
+  has_opening?: boolean
+  gti_lines?: number
   invoices: number
   purchases_total: number | null
   debt: number | null
@@ -213,7 +216,8 @@ export async function setSupplierOpening(pharmacyId: string, supplierId: string,
 }
 
 export type StatementRow = {
-  kind: 'invoice' | 'payment' | 'return'
+  /** 'gti': an invoice read from GTI (063). */
+  kind: 'invoice' | 'payment' | 'return' | 'gti'
   day: string
   /** null for a payment of the opening balance or one covering several invoices. */
   invoice_id: string | null
@@ -228,6 +232,8 @@ export type StatementRow = {
   balance: number
   /** An invoice dated before the opening balance: probably counted twice. */
   before_opening: boolean
+  /** false: kept for the record, outside the debt (absent before 063). */
+  counted?: boolean
 }
 
 export type SupplierStatement = {
@@ -242,6 +248,9 @@ export type SupplierStatement = {
   }
   opening_balance: number
   opening_date: string | null
+  /** 063. */
+  has_opening?: boolean
+  gti_lines?: number
   total_debit: number
   total_credit: number
   balance: number

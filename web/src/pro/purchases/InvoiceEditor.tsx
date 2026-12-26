@@ -12,11 +12,13 @@ import {
   deletePurchaseDraft,
   getInternalInvoiceRef,
   getInvoiceFiles,
+  getPriceMemory,
   identifyBarcode,
   isResolved,
   removeInvoiceFiles,
   savePurchaseDraft,
   type CatalogMedicine,
+  type PriceMemory,
   type Purchase,
   type PurchaseDraft,
   type PurchaseRights,
@@ -123,6 +125,19 @@ export function InvoiceEditor({
     return initial ? start : { ...start, ...termsOf(suppliers.find((s) => s.id === startSupplierId), start.date) }
   })
   const [lines, setLines] = useState<EditLine[]>(() => (initial ? linesOf(initial) : []))
+  const [memory, setMemory] = useState<Record<string, PriceMemory>>({})
+  const medicineKey = [...new Set(lines.flatMap((l) => (l.medicineId ? [l.medicineId] : [])))].sort().slice(0, 300).join(',')
+  useEffect(() => {
+    if (!seesCosts || !medicineKey) return
+    let active = true
+    // A hint only: without it the invoice is typed as before.
+    getPriceMemory(pharmacyId, medicineKey.split(','), head.supplierId || null)
+      .then((m) => active && setMemory(m))
+      .catch(() => undefined)
+    return () => {
+      active = false
+    }
+  }, [pharmacyId, medicineKey, head.supplierId, seesCosts])
   const snapshot = JSON.stringify([head, lines])
   // What was last saved: anything else is a change that would be lost.
   const [saved, setSaved] = useState(snapshot)
@@ -327,6 +342,7 @@ export function InvoiceEditor({
 
   const set = (patch: Partial<Head>) => setHead((h) => ({ ...h, ...patch }))
   const active = suppliers.filter((s) => !s.archived || s.id === head.supplierId)
+  const chosen = suppliers.find((s) => s.id === head.supplierId)
 
   return (
     <>
@@ -359,6 +375,20 @@ export function InvoiceEditor({
               {tp.newSupplier}
             </button>
           </div>
+          {chosen && (chosen.customer_no || chosen.rep_name) && (
+            <p className="flex flex-wrap gap-x-3 text-sm text-slate">
+              {chosen.customer_no && (
+                <span>
+                  {tp.customerNo}: <bdi dir="ltr">{chosen.customer_no}</bdi>
+                </span>
+              )}
+              {chosen.rep_name && (
+                <span>
+                  {tp.repName}: <bdi>{chosen.rep_name}</bdi>
+                </span>
+              )}
+            </p>
+          )}
         </div>
           <div className="flex min-w-0 flex-col items-start gap-1 xl:w-44">
             <div className="w-full">
@@ -507,7 +537,7 @@ export function InvoiceEditor({
         </p>
       )}
 
-      <InvoiceLines lines={lines} onChange={setLines} rules={rules} seesCosts={seesCosts} onDone={focusSearch} />
+      <InvoiceLines lines={lines} onChange={setLines} rules={rules} seesCosts={seesCosts} memory={memory} onDone={focusSearch} />
 
       <section aria-label={tp.summary} className="flex flex-col gap-3 rounded-card bg-navy p-4 text-white">
         <p className="flex flex-wrap justify-between gap-2 font-bold">

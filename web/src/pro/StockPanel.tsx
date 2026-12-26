@@ -16,6 +16,7 @@ import {
   adjustStock,
   findSimilarMedicines,
   getPharmacyCatalog,
+  getPriceMemory,
   getStockCosts,
   getStock,
   getStockExpirySummary,
@@ -27,6 +28,7 @@ import {
   subscribeStock,
   type CatalogMedicine,
   type ExpirySummary,
+  type PriceMemory,
   type SimilarMedicine,
   type StockItem,
 } from '../data'
@@ -40,6 +42,9 @@ import { BatchesSheet } from './BatchesSheet'
 import { ExpiryField } from './ExpiryField'
 import { ExpiryDate } from './ExpiryDate'
 import { UnnamedForm } from './UnnamedForm'
+import { PriceHint } from './purchases/PriceHint'
+import { SupplierFields } from './purchases/SupplierFields'
+import { recordStockPurchase, type SupplierChoice } from './purchases/stockPurchase'
 import { expiryProblem } from '../lib/expiry'
 
 /** At or below this quantity a medicine is shown as "low". */
@@ -224,15 +229,19 @@ function QuantityControl({
 }
 
 type AddResult = string | null // error message, or null when done
+/** `supplier` with a `cost`: the boxes are recorded as a purchase from it. */
+type AddInput = { quantity: number; barcode: string; price: number; expiresOn: string; batchNo: string; cost?: number; supplier?: SupplierChoice }
 
 /** Step 2 of « Add a medicine »: the chosen reference medicine, its quantity and (optionally) its barcode. */
 function ChosenMedicineForm({
+  pharmacyId,
   medicine,
   onAdd,
   onBack,
 }: {
+  pharmacyId: string
   medicine: Medicine
-  onAdd: (input: { quantity: number; barcode: string; price: number; expiresOn: string; batchNo: string; cost?: number }) => Promise<AddResult>
+  onAdd: (input: AddInput) => Promise<AddResult>
   onBack: () => void
 }) {
   const { t } = useI18n()
@@ -246,6 +255,19 @@ function ChosenMedicineForm({
   const [scanned, setScanned] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [supplier, setSupplier] = useState<SupplierChoice | null>(null)
+  const [memory, setMemory] = useState<PriceMemory>()
+  const supplierId = supplier?.supplierId ?? null
+
+  useEffect(() => {
+    let active = true
+    getPriceMemory(pharmacyId, [medicine.id], supplierId)
+      .then((m) => active && setMemory(m[medicine.id]))
+      .catch(() => undefined)
+    return () => {
+      active = false
+    }
+  }, [pharmacyId, medicine.id, supplierId])
 
   const submit = async (event: FormEvent) => {
     event.preventDefault()
@@ -253,7 +275,7 @@ function ChosenMedicineForm({
     const p = parsePrice(price)
     if (n === null || n < 1 || p === null || expiryProblem(expiresOn) !== null || !costOk(cost)) return
     setBusy(true)
-    setError(await onAdd({ quantity: n, barcode: barcode.trim(), price: p, expiresOn, batchNo: batchNo.trim(), ...(parseCost(cost) ? { cost: parseCost(cost)! } : {}) }))
+    setError(await onAdd({ quantity: n, barcode: barcode.trim(), price: p, expiresOn, batchNo: batchNo.trim(), ...(parseCost(cost) ? { cost: parseCost(cost)! } : {}), ...(supplier ? { supplier } : {}) }))
     setBusy(false)
   }
 
@@ -276,7 +298,9 @@ function ChosenMedicineForm({
       />
       <ExpiryField value={expiresOn} onChange={setExpiresOn} />
       <TextField label={t.expiry.batchNo} dir="ltr" maxLength={40} value={batchNo} onChange={(e) => setBatchNo(e.target.value)} hint={t.expiry.batchNoHint} />
+      <SupplierFields pharmacyId={pharmacyId} value={supplier} onChange={setSupplier} />
       <PriceTrio sale={price} onSale={setPrice} cost={cost} onCost={setCost} official={medicine.official_price} />
+      <PriceHint memory={memory} onUse={(unitCost) => setCost(String(unitCost))} />
       {!medicine.barcode && (
         <BarcodeInput
           value={barcode}
@@ -472,7 +496,7 @@ function AddMedicineSheet({
   onClose: () => void
   catalog: Medicine[]
   stockIds: Set<string>
-  onAdd: (medicineId: string, input: { quantity: number; barcode: string; price: number; expiresOn: string; batchNo: string; cost?: number }) => Promise<AddResult>
+  onAdd: (medicineId: string, input: AddInput) => Promise<AddResult>
   onCreate: (input: NewMedicineInput) => Promise<AddResult>
   findSimilar: (name: string, form: string) => Promise<SimilarMedicine[]>
 }) {
@@ -494,12 +518,14 @@ function AddMedicineSheet({
     <BottomSheet open={open} onClose={close} title={step.kind === 'new' ? t.pro.stock.newMedicineTitle : t.pro.stock.addButton}>
       {step.kind === 'chosen' ? (
         <ChosenMedicineForm
+          pharmacyId={pharmacyId}
           medicine={step.medicine}
           onAdd={async (input) => done(await onAdd(step.medicine.id, input))}
           onBack={() => setStep({ kind: 'search' })}
         />
       ) : step.kind === 'new' ? (
         <NewMedicineForm
+          pharmacyId={pharmacyId}
           initialName={text}
           onCreate={async (input) => done(await onCreate(input))}
           onCancel={() => setStep({ kind: 'search' })}
@@ -539,7 +565,7 @@ function AddMedicineSheet({
   )
 }
 
-type NewMedicineInput = { name: string; dci: string; form: string; barcode: string; quantity: number; price: number; expiresOn: string; batchNo: string; cost?: number }
+type NewMedicineInput = { name: string; dci: string; form: string } & AddInput
 
 /** « Did you mean…? »: close medicines, before a new one is created. */
 function SimilarList({
@@ -602,12 +628,14 @@ function SimilarList({
 
 /** Owner: medicine missing from the national reference. Checks « Did you mean…? » first. */
 function NewMedicineForm({
+  pharmacyId,
   initialName,
   onCreate,
   onCancel,
   findSimilar,
   onChoose,
 }: {
+  pharmacyId: string
   initialName: string
   onCreate: (input: NewMedicineInput) => Promise<AddResult>
   onCancel: () => void
@@ -628,10 +656,11 @@ function NewMedicineForm({
   const [cost, setCost] = useState('')
   const [busy, setBusy] = useState(false)
   const [similar, setSimilar] = useState<SimilarMedicine[] | null>(null)
+  const [supplier, setSupplier] = useState<SupplierChoice | null>(null)
 
   const create = async (n: number, p: number) => {
     setBusy(true)
-    setError(await onCreate({ name, dci, form, barcode, quantity: n, price: p, expiresOn, batchNo: batchNo.trim(), ...(parseCost(cost) ? { cost: parseCost(cost)! } : {}) }))
+    setError(await onCreate({ name, dci, form, barcode, quantity: n, price: p, expiresOn, batchNo: batchNo.trim(), ...(parseCost(cost) ? { cost: parseCost(cost)! } : {}), ...(supplier ? { supplier } : {}) }))
     setBusy(false)
   }
 
@@ -703,6 +732,7 @@ function NewMedicineForm({
       />
       <ExpiryField value={expiresOn} onChange={setExpiresOn} />
       <TextField label={t.expiry.batchNo} dir="ltr" maxLength={40} value={batchNo} onChange={(e) => setBatchNo(e.target.value)} hint={t.expiry.batchNoHint} />
+      <SupplierFields pharmacyId={pharmacyId} value={supplier} onChange={setSupplier} />
       <PriceTrio sale={price} onSale={setPrice} cost={cost} onCost={setCost} />
       {error && <Alert kind="error">{error}</Alert>}
       <div className="flex flex-wrap gap-2">
@@ -834,14 +864,27 @@ export function StockPanel({
     if (res !== undefined) setItems((list) => list?.filter((i) => i.medicine_id !== item.medicine_id) ?? null)
   }
 
-  const addFromCatalog = async (
-    medicineId: string,
-    input: { quantity: number; barcode: string; price: number; expiresOn: string; batchNo: string; cost?: number },
-  ): Promise<AddResult> => {
+  const purchase = (medicineId: string, input: AddInput & { supplier: SupplierChoice; cost: number }) =>
+    settle(
+      recordStockPurchase(pharmacyId, input.supplier, {
+        medicineId,
+        quantity: input.quantity,
+        unitCost: input.cost,
+        price: input.price,
+        expiresOn: input.expiresOn,
+        batchNo: input.batchNo,
+      }),
+    )
+
+  const addFromCatalog = async (medicineId: string, input: AddInput): Promise<AddResult> => {
     setError(null)
     setNotice(null)
     // A new batch: quantity + expiry date (034).
-    const added = await settle(addStockBatch(pharmacyId, medicineId, { quantity: input.quantity, expiresOn: input.expiresOn, batchNo: input.batchNo, price: input.price, cost: input.cost }))
+    const { supplier, cost } = input
+    const added =
+      supplier && cost
+        ? await purchase(medicineId, { ...input, supplier, cost })
+        : await settle(addStockBatch(pharmacyId, medicineId, { quantity: input.quantity, expiresOn: input.expiresOn, batchNo: input.batchNo, price: input.price, cost }))
     if (added.error) return proErrorMessage(added.error, t)
     const m = catalog.find((c) => c.id === medicineId)
     setNotice(t.pro.stock.addedNotice.replace('{name}', m?.name ?? ''))
@@ -858,9 +901,15 @@ export function StockPanel({
   const createMedicine = async (input: NewMedicineInput): Promise<AddResult> => {
     setError(null)
     setNotice(null)
-    const created = await settle(addMedicine(pharmacyId, input))
+    const { supplier, cost, ...medicine } = input
+    // With a supplier and a price the invoice brings the boxes: the medicine is created empty (it keeps its DCI).
+    const bought = supplier && cost ? { supplier, cost } : null
+    const created = await settle(addMedicine(pharmacyId, bought ? { ...medicine, quantity: 0, expiresOn: '', batchNo: '' } : { ...medicine, cost }))
     if (created.error) return proErrorMessage(created.error, t)
-    setNotice(t.pro.stock.addedNotice.replace('{name}', (created.data as { name: string }).name))
+    const { id, name } = created.data as { id: string; name: string }
+    const failed = bought ? (await purchase(id, { ...input, ...bought })).error : null
+    if (failed) setError(`${t.parties.addItem.savedEmpty} ${proErrorMessage(failed, t)}`)
+    else setNotice(t.pro.stock.addedNotice.replace('{name}', name))
     setCatalog(await fetchCatalog(pharmacyId))
     await reload()
     return null

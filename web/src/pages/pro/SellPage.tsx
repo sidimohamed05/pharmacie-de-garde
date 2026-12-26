@@ -427,7 +427,8 @@ function Seller({ membership }: { membership: Membership }) {
     )
   }
 
-  const methods = data.settings.methods.filter((m) => m.enabled)
+  // A sale on credit names a customer of the server's list: not without a connection.
+  const methods = data.settings.methods.filter((m) => m.enabled && !(m.code === 'credit' && data.offline))
   const problem =
     sum.problem === 'discount' ? tc.belowZero : sum.problem === 'raise' ? tc.raiseNotAllowed : sum.problem === 'limit' ? t.pro.errors.discount_too_high : null
 
@@ -466,7 +467,7 @@ function Seller({ membership }: { membership: Membership }) {
       )}
 
       {paying && sum.problem === null ? (
-        <PaymentStep total={sum.total} methods={methods} busy={busy} error={error} onBack={() => setPaying(false)} onConfirm={(p, c) => void sell(p, c)} />
+        <PaymentStep pharmacyId={pharmacyId} total={sum.total} methods={methods} busy={busy} error={error} onBack={() => setPaying(false)} onConfirm={(p, c) => void sell(p, c)} />
       ) : (
         <>
           {/* Stays at the top while the cart scrolls; above the bottom bar only while its list is open. */}

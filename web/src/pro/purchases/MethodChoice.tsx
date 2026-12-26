@@ -19,7 +19,8 @@ export function MethodChoice({
   onChange: (code: string) => void
 }) {
   const { t } = useI18n()
-  const codes = methods.length > 0 ? methods.map((m) => m.code) : ['cash']
+  // « Credit » is a way of selling, never of paying.
+  const codes = methods.length > 0 ? methods.map((m) => m.code).filter((c) => c !== 'credit') : ['cash']
   return (
     <fieldset>
       <legend className="mb-1.5 text-sm font-medium">{t.purchases.method}</legend>

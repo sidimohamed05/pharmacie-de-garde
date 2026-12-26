@@ -7,15 +7,20 @@ import { useI18n } from '../../i18n/context'
 import { amountDraft, parseAmount } from '../../lib/amount'
 import type { CartPayment, SalePaymentMethod } from '../../data'
 import { cents, fromCents } from './money'
+import { CustomerPicker } from '../parties/CustomerPicker'
 import { methodName } from './methodName'
 
-type Part = { method: string; /** null = whatever is left. */ amount: string | null; reference: string }
+type Part = { method: string; /** null = whatever is left. */ amount: string | null; reference: string; /** « credit » only. */ customerId?: string | null }
 
 /** A recorded sale whose split is being corrected: it starts from what was recorded, and no cash is handed over. */
-export type PaymentEdit = { payments: { method: string; amount: number; reference: string | null }[]; submitLabel: string }
+export type PaymentEdit = {
+  payments: { method: string; amount: number; reference: string | null; customer_id?: string | null }[]
+  submitLabel: string
+}
 
 /** The total shared between one method or several; the sale closes when nothing is left. Cash for everything by default. */
 export function PaymentStep({
+  pharmacyId,
   total,
   methods,
   busy,
@@ -24,6 +29,7 @@ export function PaymentStep({
   onConfirm,
   edit,
 }: {
+  pharmacyId: string
   total: number
   methods: SalePaymentMethod[]
   busy: boolean
@@ -37,7 +43,7 @@ export function PaymentStep({
   const tc = t.cart
   const [parts, setParts] = useState<Part[]>(() =>
     edit
-      ? edit.payments.map((p) => ({ method: p.method, amount: edit.payments.length === 1 ? null : String(p.amount), reference: p.reference ?? '' }))
+      ? edit.payments.map((p) => ({ method: p.method, amount: edit.payments.length === 1 ? null : String(p.amount), reference: p.reference ?? '', customerId: p.customer_id }))
       : [{ method: 'cash', amount: null, reference: '' }],
   )
   const [received, setReceived] = useState('')
@@ -50,7 +56,9 @@ export function PaymentStep({
   const cashCents = cash ? value(cash) : 0
   const got = received.trim() === '' ? null : parseAmount(received)
   const receivedShort = cash !== undefined && received.trim() !== '' && (got === null || cents(got) < cashCents)
-  const ready = left === 0 && parts.every((p) => value(p) > 0) && !receivedShort
+  const credit = parts.find((p) => p.method === 'credit')
+  const needsCustomer = credit !== undefined && !credit.customerId
+  const ready = left === 0 && parts.every((p) => value(p) > 0) && !receivedShort && !needsCustomer
 
   const toggle = (code: string) =>
     setParts((list) => {
@@ -58,6 +66,12 @@ export function PaymentStep({
         const rest = list.filter((p) => p.method !== code)
         // A single part left takes the whole total again.
         return rest.length === 1 ? [{ ...rest[0], amount: null }] : rest
+      }
+      if (code === 'credit') {
+        // One method holding the whole total: the sale goes on credit. Adding cash then asks what was paid in cash.
+        if (list.length === 1 && list[0].amount === null) return [{ method: code, amount: null, reference: '' }]
+        // « 500 in cash, the rest on credit »: the credit takes what is left, the others keep the amounts shown.
+        return [...list.map((p) => (p.amount === null ? { ...p, amount: String(fromCents(value(p))) } : p)), { method: code, amount: null, reference: '' }]
       }
       return [...list, { method: code, amount: list.some((p) => p.amount === null) ? '' : null, reference: '' }]
     })
@@ -72,7 +86,12 @@ export function PaymentStep({
         e.preventDefault()
         if (!ready) return
         onConfirm(
-          parts.map((p) => ({ method: p.method, amount: fromCents(value(p)), ...(p.reference.trim() ? { reference: p.reference.trim() } : {}) })),
+          parts.map((p) => ({
+            method: p.method,
+            amount: fromCents(value(p)),
+            ...(p.reference.trim() ? { reference: p.reference.trim() } : {}),
+            ...(p.method === 'credit' && p.customerId ? { customer_id: p.customerId } : {}),
+          })),
           cash && got !== null ? got : null,
         )
       }}
@@ -135,7 +154,15 @@ export function PaymentStep({
                 {tc.fillRest}
               </Button>
             )}
-            {p.method === 'cash' ? (
+            {p.method === 'credit' ? (
+              <CustomerPicker
+                pharmacyId={pharmacyId}
+                value={p.customerId ?? null}
+                // A correction: what this sale already put on the customer is in his debt.
+                amount={fromCents(value(p) - cents(edit?.payments.find((x) => x.method === 'credit' && x.customer_id === p.customerId)?.amount ?? 0))}
+                onChange={(customerId) => patch(p.method, { customerId })}
+              />
+            ) : p.method === 'cash' ? (
               edit ? null : <>
                 <TextField
                   label={tc.received}
@@ -176,6 +203,7 @@ export function PaymentStep({
           </span>
         </p>
       )}
+      {needsCustomer && <p className="text-sm font-semibold text-warn-ink">{t.parties.credit.needCustomer}</p>}
       {error && <Alert kind="error">{error}</Alert>}
       <Button type="submit" loading={busy} loadingLabel={tc.selling} disabled={!ready} className="h-14 w-full text-lg">
         {edit?.submitLabel ?? tc.confirm}

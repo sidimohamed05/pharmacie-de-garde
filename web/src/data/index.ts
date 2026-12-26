@@ -54,6 +54,8 @@ export * from './saleLocation'
 // Suppliers, purchases, supplier debts (056, 057).
 export * from './purchases'
 export * from './purchaseFiles'
+// Customers on credit, GTI payments file, money journal (062, 063).
+export * from './parties'
 export * from './adminMedicines'
 export * from './presence'
 export * from './stats'

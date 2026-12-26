@@ -1,7 +1,7 @@
 import { Save } from 'lucide-react'
 import { useEffect, useState, type FormEvent } from 'react'
 import { Alert, Button, Form, TextField } from '../components/Form'
-import { getSaleSettings, setSaleSettings, type SalePaymentMethod } from '../data'
+import { getSaleSettings, setCreditSettings, setSaleSettings, type SalePaymentMethod } from '../data'
 import { useI18n } from '../i18n/context'
 import { methodName } from './cart/methodName'
 import { proErrorMessage } from './errors'
@@ -14,6 +14,8 @@ export function SaleSettingsPanel({ pharmacyId }: { pharmacyId: string }) {
   const ts = t.saleSettings
   const [rows, setRows] = useState<Row[] | null>(null)
   const [canEdit, setCanEdit] = useState(false)
+  // undefined: the database does not know credit sales.
+  const [canCredit, setCanCredit] = useState<boolean>()
   const [max, setMax] = useState('0')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -24,7 +26,8 @@ export function SaleSettingsPanel({ pharmacyId }: { pharmacyId: string }) {
     getSaleSettings(pharmacyId).then(
       (s) => {
         if (!active) return
-        setRows(s.methods.map((m) => ({ ...m, code_text: m.merchant_code ?? '' })))
+        setRows(s.methods.filter((m) => m.code !== 'credit').map((m) => ({ ...m, code_text: m.merchant_code ?? '' })))
+        setCanCredit(s.worker_can_credit)
         setCanEdit(s.worker_can_edit_price)
         setMax(String(s.worker_max_discount))
       },
@@ -54,6 +57,7 @@ export function SaleSettingsPanel({ pharmacyId }: { pharmacyId: string }) {
         workerMax: percent,
         methods: rows.map((r) => ({ code: r.code, enabled: r.enabled, merchant_code: r.code_text.trim() })),
       })
+      if (canCredit !== undefined) await setCreditSettings(pharmacyId, canCredit)
       setSaved(true)
     } catch (e) {
       setError(proErrorMessage(e, t))
@@ -90,6 +94,20 @@ export function SaleSettingsPanel({ pharmacyId }: { pharmacyId: string }) {
                 setSaved(false)
               }}
             />
+          )}
+          {canCredit !== undefined && (
+            <label className="flex min-h-11 items-center gap-3 text-sm font-medium">
+              <input
+                type="checkbox"
+                className="size-5 accent-navy"
+                checked={canCredit}
+                onChange={(e) => {
+                  setCanCredit(e.target.checked)
+                  setSaved(false)
+                }}
+              />
+              {t.parties.workerCredit}
+            </label>
           )}
           <fieldset className="flex flex-col gap-2">
             <legend className="mb-1 text-sm font-semibold">{ts.methods}</legend>
