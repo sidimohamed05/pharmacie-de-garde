@@ -148,6 +148,16 @@ begin
     names := array_append(names, 'the sales log knows the expiry date of the box sold'::text);
     oks := array_append(oks, d = future); details := array_append(details, coalesce(d::text, 'null'));
 
+    perform set_config('role', 'authenticated', true);
+    perform set_config('request.jwt.claims', as_o, true);
+    select count(*) into n from public.stock_costs(a);
+    perform set_config('request.jwt.claims', as_w, true);
+    select count(*) into n2 from public.stock_costs(a);
+    perform set_config('role', 'postgres', true);
+    names := array_append(names, 'purchase prices of the stock: the owner reads them, a worker gets nothing'::text);
+    oks := array_append(oks, n > 0 and n2 = 0); details := array_append(details, n || ' / ' || n2);
+    perform set_config('role', 'authenticated', true);
+
     -- ------------------------------------------------------------------ C. registry: approve all, empty
     perform set_config('request.jwt.claims', as_adm, true);
     rel := public.start_registry_release('Test 049', current_date, 't049.csv', 3);

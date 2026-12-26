@@ -909,4 +909,23 @@ $$;
 revoke all on function public.delete_my_account(text) from public, anon;
 grant execute on function public.delete_my_account(text) to authenticated;
 
+-- The purchase price of each stock item, shown in the stock list (owner, co-owner, viewer; empty for a worker).
+create function public.stock_costs(p_pharmacy_id uuid)
+returns table (medicine_id uuid, unit_cost numeric)
+language plpgsql security definer set search_path = ''
+as $$
+begin
+  perform private.assert_not_anonymous();
+  if not private.is_member(p_pharmacy_id) then
+    raise exception 'not_member';
+  end if;
+  return query
+    select c.medicine_id, c.unit_cost from private.inventory_costs c
+    where c.pharmacy_id = p_pharmacy_id and private.can_see_profit(p_pharmacy_id)
+    order by c.medicine_id;
+end;
+$$;
+revoke all on function public.stock_costs(uuid) from public, anon;
+grant execute on function public.stock_costs(uuid) to authenticated;
+
 notify pgrst, 'reload schema';
