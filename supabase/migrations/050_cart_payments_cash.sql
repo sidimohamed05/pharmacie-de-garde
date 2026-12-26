@@ -468,6 +468,48 @@ begin
 end;
 $$;
 
+-- What the selling screen needs, in one list (kept on the phone for sales without a connection): the price, the boxes
+-- that can be sold (expired ones out) and every barcode that finds the medicine in this pharmacy. Members who sell.
+create function public.sell_catalog(p_pharmacy_id uuid)
+returns table (medicine_id uuid, name text, dci text, form text, sale_price numeric, quantity integer, expired integer, barcodes text[])
+language plpgsql stable security definer set search_path = ''
+as $$
+begin
+  perform private.assert_not_anonymous();
+  perform private.assert_can_write(p_pharmacy_id);
+  return query
+    with expired_boxes as (
+      select b.medicine_id as id, sum(b.quantity)::integer as n from private.stock_batches b
+      where b.pharmacy_id = p_pharmacy_id and b.expires_on < private.today_nkc()
+      group by b.medicine_id
+    ),
+    codes as (
+      select c.id, array_agg(distinct c.code) as list from (
+        select m.id, private.normalize_barcode(m.barcode) as code from public.medicines m
+          join public.inventory i on i.medicine_id = m.id and i.pharmacy_id = p_pharmacy_id
+        union all
+        select b.medicine_id, b.barcode from public.pharmacy_barcodes b where b.pharmacy_id = p_pharmacy_id
+        union all
+        select d.medicine_id, d.code from private.barcode_codes d
+          join public.inventory i on i.medicine_id = d.medicine_id and i.pharmacy_id = p_pharmacy_id
+          where d.status in ('official', 'confirmed')
+        union all
+        select v.medicine_id, v.code from private.barcode_votes v where v.pharmacy_id = p_pharmacy_id
+      ) c
+      where c.code is not null
+      group by c.id
+    )
+    select i.medicine_id, m.name, m.dci, m.form, i.sale_price,
+           greatest(0, i.quantity - coalesce(e.n, 0)), coalesce(e.n, 0), coalesce(c.list, '{}')
+    from public.inventory i
+    join public.medicines m on m.id = i.medicine_id
+    left join expired_boxes e on e.id = i.medicine_id
+    left join codes c on c.id = i.medicine_id
+    where i.pharmacy_id = p_pharmacy_id
+    order by m.name, i.medicine_id;
+end;
+$$;
+
 -- -----------------------------------------------------------------------------
 -- 4. Log, totals, closing
 -- -----------------------------------------------------------------------------
@@ -920,13 +962,13 @@ revoke all on function public.get_sale_settings(uuid), public.set_sale_settings(
   public.sell_cart(uuid, uuid, jsonb, numeric, jsonb, numeric, timestamptz),
   public.sale_tickets(uuid, date, date, uuid, text, integer, integer), public.payment_summary(uuid, date, date, text),
   public.cash_day(uuid, date), public.close_cash(uuid, date, jsonb, text, uuid),
-  public.last_import(uuid), public.undo_last_import(uuid, uuid)
+  public.last_import(uuid), public.undo_last_import(uuid, uuid), public.sell_catalog(uuid)
   from public, anon;
 grant execute on function public.get_sale_settings(uuid), public.set_sale_settings(uuid, boolean, numeric, jsonb),
   public.sell_cart(uuid, uuid, jsonb, numeric, jsonb, numeric, timestamptz),
   public.sale_tickets(uuid, date, date, uuid, text, integer, integer), public.payment_summary(uuid, date, date, text),
   public.cash_day(uuid, date), public.close_cash(uuid, date, jsonb, text, uuid),
-  public.last_import(uuid), public.undo_last_import(uuid, uuid)
+  public.last_import(uuid), public.undo_last_import(uuid, uuid), public.sell_catalog(uuid)
   to authenticated;
 
 notify pgrst, 'reload schema';

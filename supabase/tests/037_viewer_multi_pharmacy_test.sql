@@ -106,7 +106,7 @@ begin
           'expiring_batches', 'stock_expiry_summary', 'present_count', 'pharmacy_stats', 'pharmacy_sales', 'team_phones',
           'former_members', 'search_medicines', 'my_pharmacies', 'my_pharmacies_summary', 'pharmacy_transactions', 'pharmacy_sellers', 'pharmacies_group_summary', 'join_pharmacy', 'leave_pharmacy',
           'create_pharmacy', 'create_reservation', 'cancel_reservation', 'register_push_token', 'unregister_push_token',
-          'delete_my_face', 'delete_my_face_device', 'delete_my_account', 'sale_expiries', 'stock_costs', 'get_sale_settings', 'sale_tickets', 'payment_summary', 'cash_day',
+          'delete_my_face', 'delete_my_face_device', 'delete_my_account', 'sale_expiries', 'stock_costs', 'get_sale_settings', 'sale_tickets', 'payment_summary', 'cash_day', 'sell_catalog',
           'get_pricing_rules', -- 046: the margin rule is public information for any signed-in account
           'enroll_face' -- an account that works in another pharmacy may enrol; tested below with a viewer-only account
         )

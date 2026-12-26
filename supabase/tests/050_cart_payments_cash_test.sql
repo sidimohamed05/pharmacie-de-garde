@@ -124,6 +124,13 @@ begin
       and (select sale_price from public.inventory where pharmacy_id = a and medicine_id = m3) is null);
     details := array_append(details, 'rollback');
 
+    perform set_config('role', 'authenticated', true);
+    perform set_config('request.jwt.claims', as_w, true);
+    select count(*), coalesce(sum(c.quantity), 0) into n, q from public.sell_catalog(a) c;
+    names := array_append(names, 'the selling list: every stocked medicine with price, boxes and barcodes'::text);
+    oks := array_append(oks, n = 3 and q = 32); details := array_append(details, n || ' / ' || q);
+    perform set_config('role', 'postgres', true);
+
     -- Mixed payment, a new price, 10 %: list 200 + 250 + 2 x 50 = 550, paid 500.
     perform set_config('role', 'authenticated', true);
     perform set_config('request.jwt.claims', as_w, true);
