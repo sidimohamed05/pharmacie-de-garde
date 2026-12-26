@@ -23,7 +23,6 @@ export type AccountRow = {
   credit: number
   balance: number
   counted: boolean
-  beforeOpening: boolean
   /** Extra line under the movement. */
   extra?: ReactNode
 }
@@ -192,12 +191,6 @@ export function StatementView({
                   </span>
                   {r.extra}
                   {!r.counted && <span className="block text-xs font-semibold">{t.parties.forRecord}</span>}
-                  {r.beforeOpening && (
-                    <span className="mt-1 flex items-start gap-1 font-semibold text-warn-ink">
-                      <TriangleAlert size={14} aria-hidden="true" className="mt-0.5 shrink-0" />
-                      {tp.beforeOpening}
-                    </span>
-                  )}
                 </td>
                 <td className={side}>{amount(r.debit)}</td>
                 <td className={side}>{amount(r.credit)}</td>

@@ -1,9 +1,10 @@
-import { BadgeCheck, Banknote, Clock, Undo2 } from 'lucide-react'
+import { BadgeCheck, Banknote, Clock, Undo2, TriangleAlert } from 'lucide-react'
 import { useState } from 'react'
 import { Alert, Button, Form, TextField } from '../../components/Form'
 import { DateText, Money, Num } from '../../components/Numbers'
 import { BottomSheet } from '../../components/ui/BottomSheet'
 import { returnPurchase, type Purchase, type PurchaseRights } from '../../data'
+import { nouakchottToday } from '../../lib/days'
 import { useI18n } from '../../i18n/context'
 import { proErrorMessage } from '../errors'
 import { useMethods } from '../sales/methods'
@@ -75,6 +76,14 @@ export function InvoiceView({
           </dd>
           <dt className="text-slate">{tp.terms}</dt>
           <dd>{tp.termsNames[purchase.terms]}</dd>
+          {purchase.status === 'approved' && purchase.return_until && (
+            <>
+              <dt className="text-slate">{tp.returnUntil}</dt>
+              <dd>
+                <DateText day={purchase.return_until} />
+              </dd>
+            </>
+          )}
           {purchase.due_date && (
             <>
               <dt className="text-slate">{tp.dueDate}</dt>
@@ -104,6 +113,12 @@ export function InvoiceView({
             </>
           )}
         </dl>
+        {purchase.in_opening && (
+          <p className="flex items-start gap-2 rounded-control bg-warn-soft p-2 text-sm font-semibold">
+            <TriangleAlert size={16} aria-hidden="true" className="mt-0.5 shrink-0 text-warn-ink" />
+            {tp.inOpening}
+          </p>
+        )}
         {purchase.note && (
           <p className="rounded-control bg-mist p-2 text-sm">
             <bdi>{purchase.note}</bdi>
@@ -157,6 +172,22 @@ export function InvoiceView({
                 <bdi className="font-bold break-words">{l.name}</bdi>
                 <span className="text-sm text-slate">
                   × <Num value={l.quantity} />
+                  {!!l.free_quantity && (
+                    <>
+                      {' ('}
+                      {tp.colFree}: <Num value={l.free_quantity} />
+                      {')'}
+                    </>
+                  )}
+                  {!!l.public_price && (
+                    <>
+                      {' · '}
+                      <abbr title={tp.publicPrice} className="no-underline">
+                        PVP
+                      </abbr>
+                      : <Money value={l.public_price} />
+                    </>
+                  )}
                   {l.sale_price !== null && (
                     <>
                       {' · '}
@@ -168,6 +199,16 @@ export function InvoiceView({
                   <span className="text-sm text-slate">
                     <Money value={l.gross_total} /> · {tp.lineDiscount}:{' '}
                     {l.discount_kind === 'percent' ? <bdi dir="ltr">{l.discount_value}%</bdi> : <Money value={l.discount_value} />}
+                  </span>
+                )}
+                {!!l.free_quantity && l.net_total !== null && (
+                  <span className="text-sm text-slate">
+                    {tp.boxCost}: <Money value={Math.round((l.net_total / l.quantity) * 100) / 100} />
+                  </span>
+                )}
+                {l.supplier_code && (
+                  <span className="text-sm text-slate">
+                    {tp.supplierCode}: <bdi dir="ltr">{l.supplier_code}</bdi>
                   </span>
                 )}
                 {(l.batch_no || l.expires_on) && (
@@ -343,6 +384,14 @@ function ReturnForm({ pharmacyId, purchase, onDone }: { pharmacyId: string; purc
       className="flex flex-col gap-3"
     >
       <p className="text-sm text-slate">{tp.returnText}</p>
+      {purchase.return_until && nouakchottToday() > purchase.return_until && (
+        <p role="alert" className="flex items-start gap-2 rounded-control bg-warn-soft p-2 text-sm font-semibold">
+          <TriangleAlert size={16} aria-hidden="true" className="mt-0.5 shrink-0 text-warn-ink" />
+          <span>
+            {tp.returnLate} <DateText day={purchase.return_until} />
+          </span>
+        </p>
+      )}
       <ul className="flex flex-col gap-2">
         {purchase.lines
           .filter((l) => l.quantity > l.returned)

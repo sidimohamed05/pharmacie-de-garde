@@ -28,6 +28,9 @@ function toLine(row: InvoiceRow, match: PurchaseMatch | null, seesCosts: boolean
     ...newLine({ medicineId: match?.medicine_id ?? null, name: match?.name ?? row.name, form: match ? match.form : row.form, price: match?.sale_price }),
     barcode: row.codes[0] ?? '',
     quantity: String(row.quantity),
+    free: row.free ? String(row.free) : '',
+    supplierCode: row.supplierCode,
+    publicPrice: row.publicPrice === null ? '' : String(row.publicPrice),
     cost: seesCosts ? typed(cost.unit, cost.total) : emptyPrice,
     discount: seesCosts && kind && cost.discount !== null ? { kind, text: String(cost.discount) } : noDiscount,
     ...(sale.text ? { sale, saleAuto: false } : {}),
@@ -39,11 +42,14 @@ function toLine(row: InvoiceRow, match: PurchaseMatch | null, seesCosts: boolean
 /** A supplier's file → the lines of the draft: read here, shown, then « add all ». Nothing is saved yet. */
 export function ImportLines({
   pharmacyId,
+  supplierId,
   room,
   seesCosts,
   onAdd,
 }: {
   pharmacyId: string
+  /** The invoice's supplier: its own codes find the medicines. '' = not chosen yet. */
+  supplierId: string
   /** How many lines the invoice can still take. */
   room: number
   seesCosts: boolean
@@ -71,7 +77,11 @@ export function ImportLines({
       if (!parsed || parsed.rows.length === 0) setError(tp.importNoColumns)
       else {
         const rows = parsed.rows.slice(0, room)
-        const matches = await matchPurchaseRows(pharmacyId, rows.map((r) => ({ name: r.name, codes: r.codes })))
+        const matches = await matchPurchaseRows(
+          pharmacyId,
+          rows.map((r) => ({ name: r.name, codes: r.codes, supplier_code: r.supplierCode })),
+          supplierId || null,
+        )
         setKind(parsed.discountKind)
         setPreview({ parsed, rows, matches, ids: rows.map(() => crypto.randomUUID()) })
       }
@@ -150,8 +160,9 @@ export function ImportLines({
           )}
           <ul className="max-h-72 divide-y divide-edge overflow-y-auto rounded-control border border-edge bg-white">
             {lines.map((l, i) => {
-              const quantity = preview.rows[i].quantity
-              const cost = lineDiscount(costTotalOf(quantity, l.cost), l.discount).net
+              const { quantity: paid, free } = preview.rows[i]
+              const quantity = paid + free
+              const cost = lineDiscount(costTotalOf(paid, l.cost), l.discount).net
               const sale = saleUnitOf(quantity, l.sale)
               return (
                 <li key={l.id} className="flex items-start justify-between gap-3 p-2.5 text-sm">
@@ -166,7 +177,13 @@ export function ImportLines({
                   </span>
                   <span className="flex shrink-0 flex-col items-end">
                     <span>
-                      × <Num value={quantity} />
+                      × <Num value={paid} />
+                      {free > 0 && (
+                        <span className="text-teal-dark">
+                          {' '}
+                          + <Num value={free} /> {tp.colFree}
+                        </span>
+                      )}
                     </span>
                     {seesCosts && cost !== null && (
                       <span>

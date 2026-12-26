@@ -135,6 +135,7 @@ export const router = createBrowserRouter([
           { path: '/admin/medicines', lazy: lazyDefault(() => import('./pages/admin/MedicinesPage')) },
           { path: '/admin/barcodes', lazy: lazyDefault(() => import('./pages/admin/BarcodesPage')) },
           { path: '/admin/unregistered', lazy: lazyDefault(() => import('./pages/admin/UnregisteredPage')) },
+          { path: '/admin/suppliers', lazy: lazyDefault(() => import('./pages/admin/SuppliersDirectoryPage')) },
           { path: '/admin/subscriptions', lazy: lazyDefault(() => import('./pages/admin/SubscriptionsPage')) },
           { path: '/admin/payments', lazy: lazyDefault(() => import('./pages/admin/PaymentsPage')) },
           { path: '/admin/security', lazy: lazyDefault(() => import('./pages/admin/SecurityPage')) },

@@ -146,6 +146,7 @@ function List({ pharmacyId }: { pharmacyId: string }) {
                     <Plural n={i.lines} forms={tp.lines} />
                   </span>
                   <InvoiceStatus status={i.status} />
+                  {i.in_opening && <span className="text-xs font-semibold text-warn-ink">{t.parties.forRecord}</span>}
                 </span>
                 {i.total !== null && (
                   <span className="flex shrink-0 flex-col items-end gap-0.5">

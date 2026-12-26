@@ -1,14 +1,16 @@
-import { LoaderCircle, ScrollText } from 'lucide-react'
+import { Camera, LoaderCircle, ScrollText } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { Navigate, useParams } from 'react-router'
 import { Alert } from '../../components/Form'
 import { Money, Phone } from '../../components/Numbers'
+import { BottomSheet } from '../../components/ui/BottomSheet'
 import { getSupplierStatement, isManagerRole, setSupplierOpening, type SupplierStatement } from '../../data'
 import { useI18n } from '../../i18n/context'
 import { proErrorMessage } from '../../pro/errors'
 import { useMembership } from '../../pro/membership'
 import { StatementView, type Account } from '../../pro/parties/StatementView'
 import { ProPage } from '../../pro/ProPage'
+import { InvoicePhotos } from '../../pro/purchases/InvoicePhotos'
 import { statementLabel } from '../../pro/purchases/statementLabel'
 import { useMethods } from '../../pro/sales/methods'
 
@@ -48,6 +50,8 @@ function Statement({
   const { name: methodName } = useMethods(pharmacyId)
   const [data, setData] = useState<SupplierStatement | null>(null)
   const [error, setError] = useState<string | null>(null)
+  // The payment whose receipt is open.
+  const [receipt, setReceipt] = useState<string | null>(null)
 
   const load = useCallback(async () => {
     try {
@@ -93,16 +97,30 @@ function Statement({
       credit: r.credit,
       balance: r.balance,
       counted: r.counted ?? true,
-      beforeOpening: r.before_opening,
-      extra: !!r.refunded && (
-        <span className="block text-slate">
-          {tp.returnValue}: <Money value={r.returned ?? 0} /> · {tp.refunded}: <Money value={r.refunded} />
-        </span>
+      extra: (
+        <>
+          {!!r.refunded && (
+            <span className="block text-slate">
+              {tp.returnValue}: <Money value={r.returned ?? 0} /> · {tp.refunded}: <Money value={r.refunded} />
+            </span>
+          )}
+          {r.payment_key && (
+            <button
+              type="button"
+              onClick={() => setReceipt(r.payment_key!)}
+              className="inline-flex min-h-9 items-center gap-1 font-semibold text-teal-dark underline print:hidden"
+            >
+              <Camera size={14} aria-hidden="true" />
+              {tp.receipt}
+            </button>
+          )}
+        </>
       ),
     })),
   }
 
   return (
+    <>
     <StatementView
       account={account}
       pharmacyName={pharmacyName}
@@ -141,5 +159,11 @@ function Statement({
         </>
       }
     />
+    <BottomSheet open={receipt !== null} onClose={() => setReceipt(null)} title={tp.receipt}>
+      {receipt && (
+        <InvoicePhotos pharmacyId={pharmacyId} invoiceId={receipt} exists canAdd={canSetOpening} canRemove={canSetOpening} title={tp.receiptPhoto} />
+      )}
+    </BottomSheet>
+    </>
   )
 }

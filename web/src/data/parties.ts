@@ -95,7 +95,6 @@ export type CustomerStatementRow = {
   balance: number
   /** false: kept for the record, outside the debt. */
   counted: boolean
-  before_opening: boolean
 }
 
 export type CustomerStatement = {
@@ -128,6 +127,8 @@ export type GtiParty = {
   /** The class saved by an earlier upload. */
   kind: GtiKind | null
   suggestion: 'supplier' | 'customer' | null
+  /** 065: the directory's distributor of this name. */
+  directory?: string | null
 }
 export type GtiPreview = { lines: number; left_out: number; parties: GtiParty[] }
 export type GtiCounts = {

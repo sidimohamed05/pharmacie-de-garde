@@ -17,6 +17,7 @@ export function InvoicePhotos({
   canAdd,
   canRemove,
   ensureSaved,
+  title,
 }: {
   pharmacyId: string
   invoiceId: string
@@ -25,6 +26,8 @@ export function InvoicePhotos({
   canAdd: boolean
   canRemove: boolean
   ensureSaved?: () => Promise<boolean>
+  /** Another name for these photos (the receipt of a payment). */
+  title?: string
 }) {
   const { t } = useI18n()
   const tp = t.purchases
@@ -92,9 +95,9 @@ export function InvoicePhotos({
   )
 
   return (
-    <section aria-label={tp.photos} className="flex flex-col gap-2 rounded-card border border-edge bg-white p-4">
+    <section aria-label={title ?? tp.photos} className="flex flex-col gap-2 rounded-card border border-edge bg-white p-4">
       <h2 className="font-bold">
-        {tp.photos}
+        {title ?? tp.photos}
         {files.length > 0 && (
           <>
             {' '}

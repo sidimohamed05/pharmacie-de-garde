@@ -102,7 +102,6 @@ function Statement({
       credit: r.credit,
       balance: r.balance,
       counted: r.counted,
-      beforeOpening: r.before_opening,
     })),
   }
 

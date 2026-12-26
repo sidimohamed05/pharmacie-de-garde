@@ -1,6 +1,8 @@
 import type { Purchase, PurchaseDraftLine, PurchaseLine } from '../../data'
 import { suggestSalePrice, type PricingRules } from '../bgte/rule.ts'
-import { costTotalOf, lineDiscount, noDiscount, parseQuantity, saleUnitOf, type Discount, type Figures, type Typed } from './calc.ts'
+import { parseAmount } from '../../lib/amount.ts'
+import { parsePrice } from '../price.ts'
+import { costTotalOf, lineDiscount, noDiscount, parseFree, parsePaid, round2, saleUnitOf, type Discount, type Figures, type Typed } from './calc.ts'
 
 /** A line of a draft as the editor holds it: the prices as they were typed (per box or for the line). */
 export type EditLine = {
@@ -10,7 +12,14 @@ export type EditLine = {
   name: string
   form: string
   barcode: string
+  /** The boxes paid for. */
   quantity: string
+  /** Boxes given free on top. */
+  free: string
+  /** The supplier's own code of the medicine. */
+  supplierCode: string
+  /** The supplier's suggested public price (PVP) of one box. */
+  publicPrice: string
   /** The price on the paper, before the line's discount. */
   cost: Typed
   discount: Discount
@@ -37,6 +46,9 @@ export function newLine(product: { medicineId: string | null; name: string; form
     form: product.form ?? '',
     barcode: '',
     quantity: '',
+    free: '',
+    supplierCode: '',
+    publicPrice: '',
     cost: emptyPrice,
     discount: noDiscount,
     sale: product.price ? { text: String(product.price), per: 'unit' } : emptyPrice,
@@ -51,7 +63,7 @@ export function newLine(product: { medicineId: string | null; name: string; form
 
 /** The line total the server keeps, shown as a price per box when that is exact to the cent. */
 function costOf(gross: number | null, quantity: number): Typed {
-  if (gross === null) return emptyPrice
+  if (gross === null || quantity === 0) return emptyPrice
   const cents = Math.round(gross * 100)
   return cents % quantity === 0 ? { text: String(cents / quantity / 100), per: 'unit' } : { text: String(gross), per: 'total' }
 }
@@ -63,8 +75,11 @@ export function fromServer(l: PurchaseLine): EditLine {
     name: l.name,
     form: l.form ?? '',
     barcode: l.barcode ?? '',
-    quantity: String(l.quantity),
-    cost: costOf(l.gross_total, l.quantity),
+    quantity: String(l.quantity - (l.free_quantity ?? 0)),
+    free: l.free_quantity ? String(l.free_quantity) : '',
+    supplierCode: l.supplier_code ?? '',
+    publicPrice: l.public_price ? String(l.public_price) : '',
+    cost: costOf(l.gross_total, l.quantity - (l.free_quantity ?? 0)),
     discount: l.discount_kind && l.discount_value !== null ? { kind: l.discount_kind, text: String(l.discount_value) } : noDiscount,
     sale: l.sale_price === null ? emptyPrice : { text: String(l.sale_price), per: 'unit' },
     expiry: l.expires_on ?? '',
@@ -76,16 +91,32 @@ export function fromServer(l: PurchaseLine): EditLine {
   }
 }
 
+/**
+ * Paid and free boxes of a line; `boxes` (what enters the stock) is null until the paid quantity is readable. A price or
+ * an amount of 0 means the boxes are given.
+ */
+export function boxesOf(line: EditLine): { paid: number | null; free: number; boxes: number | null } {
+  const free = parseFree(line.free)
+  const paid = parsePaid(line.quantity, free)
+  const boxes = paid === null ? null : paid + (free ?? 0)
+  if (boxes !== null && parseAmount(line.cost.text) === 0) return { paid: 0, free: boxes, boxes }
+  return { paid, free: free ?? 0, boxes }
+}
+
+/** What the paper asks for the line, before its discount. */
+export const grossOf = (line: EditLine): number | null => costTotalOf(boxesOf(line).paid, line.cost)
+
+/** Free boxes count in the boxes, so the cost of one box is the amount over paid + free. */
 export function figuresOf(line: EditLine): Figures {
-  const quantity = parseQuantity(line.quantity)
-  const { net } = lineDiscount(costTotalOf(quantity, line.cost), line.discount)
-  return { quantity: quantity ?? 0, costTotal: net, saleUnit: saleUnitOf(quantity, line.sale) }
+  const { boxes } = boxesOf(line)
+  const { net } = lineDiscount(grossOf(line), line.discount)
+  return { quantity: boxes ?? 0, costTotal: net, saleUnit: saleUnitOf(boxes, line.sale) }
 }
 
 /** The margin rule's price of one box, from what the line really costs; null without a quantity or a price. */
 export function ruleSaleOf(line: EditLine, rules: PricingRules): number | null {
   const { quantity, costTotal } = figuresOf(line)
-  return quantity && costTotal !== null ? suggestSalePrice(Math.round((costTotal / quantity) * 100) / 100, rules) : null
+  return quantity && costTotal ? suggestSalePrice(round2(costTotal / quantity), rules) : null
 }
 
 /** After a change of quantity, price or discount: a sale price nobody typed follows. */
@@ -97,7 +128,7 @@ export function withRule(line: EditLine, rules: PricingRules): EditLine {
 
 export function toServer(line: EditLine): PurchaseDraftLine {
   const f = figuresOf(line)
-  const gross = costTotalOf(parseQuantity(line.quantity), line.cost)
+  const gross = grossOf(line)
   const { value } = lineDiscount(gross, line.discount)
   return {
     id: line.id,
@@ -106,6 +137,9 @@ export function toServer(line: EditLine): PurchaseDraftLine {
     new_form: line.medicineId ? null : line.form.trim() || null,
     barcode: line.barcode || null,
     quantity: f.quantity,
+    free_quantity: boxesOf(line).free,
+    supplier_code: line.supplierCode.trim() || null,
+    public_price: parsePrice(line.publicPrice),
     cost_total: gross,
     discount_kind: value ? line.discount.kind : null,
     discount_value: value,
@@ -116,3 +150,64 @@ export function toServer(line: EditLine): PurchaseDraftLine {
 }
 
 export const linesOf = (purchase: Purchase): EditLine[] => purchase.lines.map(fromServer)
+
+const lotKey = (line: EditLine) => line.lot.replace(/\s+/g, '').toUpperCase()
+const productKey = (line: EditLine) => line.medicineId ?? `new:${line.name.replace(/\s+/g, ' ').trim().toUpperCase()}`
+const freeOnly = (line: EditLine) => boxesOf(line).paid === 0
+
+/**
+ * Two lines of the same medicine and batch are one: a supplier often writes the free boxes on their own line at price 0.
+ * Without a batch number, only such a free line joins another. A line that cannot be read yet is left as it is.
+ */
+function sameBoxes(a: EditLine, b: EditLine): boolean {
+  if (boxesOf(a).boxes === null || boxesOf(b).boxes === null || productKey(a) !== productKey(b)) return false
+  if (lotKey(a) !== lotKey(b) || (a.expiry && b.expiry && a.expiry !== b.expiry)) return false
+  if (freeOnly(a) || freeOnly(b)) return true
+  // A paid line with no price yet must not take the other's total for both.
+  return !!lotKey(a) && (grossOf(a) === null) === (grossOf(b) === null)
+}
+
+function join(a: EditLine, b: EditLine): EditLine {
+  // The paid line says the price; `first` keeps its place on the paper.
+  const [main, other] = freeOnly(a) && !freeOnly(b) ? [b, a] : [a, b]
+  const x = boxesOf(main)
+  const y = boxesOf(other)
+  const paid = (x.paid ?? 0) + (y.paid ?? 0)
+  const free = x.free + y.free
+  const gross = freeOnly(other) ? grossOf(main) : grossOf(main) === null ? null : round2(grossOf(main)! + (grossOf(other) ?? 0))
+  let discount = main.discount
+  if (!freeOnly(other) && !(main.discount.kind === 'percent' && other.discount.kind === 'percent' && main.discount.text === other.discount.text)) {
+    const off = (line: EditLine) => {
+      const g = grossOf(line)
+      return g === null ? 0 : g - (lineDiscount(g, line.discount).net ?? g)
+    }
+    const total = round2(off(main) + off(other))
+    discount = total ? { kind: 'amount', text: String(total) } : noDiscount
+  }
+  const unit = main.cost.per === 'unit' && (freeOnly(other) || (other.cost.per === 'unit' && other.cost.text === main.cost.text))
+  return {
+    ...main,
+    id: a.id,
+    quantity: String(paid),
+    free: free ? String(free) : '',
+    cost: unit ? main.cost : gross === null || paid === 0 ? emptyPrice : { text: String(gross), per: 'total' },
+    discount,
+    sale: main.sale.text ? main.sale : other.sale,
+    saleAuto: main.sale.text ? main.saleAuto : other.saleAuto,
+    expiry: main.expiry || other.expiry,
+    expiryText: null,
+    barcode: main.barcode || other.barcode,
+    supplierCode: main.supplierCode || other.supplierCode,
+    publicPrice: main.publicPrice || other.publicPrice,
+  }
+}
+
+export function mergeLines(lines: readonly EditLine[]): { lines: EditLine[]; merged: number } {
+  const out: EditLine[] = []
+  for (const line of lines) {
+    const at = out.findIndex((other) => sameBoxes(other, line))
+    if (at === -1) out.push(line)
+    else out[at] = join(out[at], line)
+  }
+  return { lines: out, merged: lines.length - out.length }
+}

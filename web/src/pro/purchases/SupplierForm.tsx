@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { AmountEcho } from '../../components/AmountEcho'
 import { Alert, Button, Form, TextField } from '../../components/Form'
 import { Chip, ChipRow } from '../../components/ui/Chip'
-import { saveSupplier, setSupplierOpening, type PurchaseTerms, type Supplier } from '../../data'
+import { saveSupplier, setSupplierOpening, setSupplierReturnHours, type PurchaseTerms, type Supplier } from '../../data'
 import { useI18n } from '../../i18n/context'
 import { amountDraft, parseAmount } from '../../lib/amount'
 import { nouakchottToday } from '../../lib/days'
@@ -36,6 +36,7 @@ export function SupplierForm({
     days: String(supplier?.credit_days ?? 30),
     opening: supplier?.opening_balance ? String(supplier.opening_balance) : '',
     openingDate: supplier?.opening_date ?? nouakchottToday(),
+    returnDays: supplier?.return_hours ? String(Math.ceil(supplier.return_hours / 24)) : '',
   })
   const [phones, setPhones] = useState<string[]>(supplier?.other_phones ?? [])
   const [terms, setTerms] = useState<PurchaseTerms>(supplier?.terms ?? 'cash')
@@ -54,6 +55,8 @@ export function SupplierForm({
         if (terms === 'credit' && !(Number.isInteger(days) && days >= 1 && days <= 365)) return setError(t.pro.errors.invalid_terms)
         const opening = input.opening.trim() === '' ? 0 : parseAmount(input.opening)
         if (opening === null) return setError(t.pro.errors.invalid_amount)
+        const returnDays = input.returnDays.trim() === '' ? null : Number(input.returnDays)
+        if (returnDays !== null && !(returnDays >= 1 && returnDays <= 90)) return setError(t.pro.errors.invalid_input)
         setBusy(true)
         setError(null)
         try {
@@ -73,6 +76,8 @@ export function SupplierForm({
           const date = opening > 0 ? input.openingDate : null
           if (canSetOpening && (opening !== (supplier?.opening_balance ?? 0) || (opening > 0 && date !== supplier?.opening_date)))
             await setSupplierOpening(pharmacyId, id, opening, date)
+          if (canSetOpening && input.returnDays !== (supplier?.return_hours ? String(Math.ceil(supplier.return_hours / 24)) : ''))
+            await setSupplierReturnHours(pharmacyId, id, returnDays === null ? null : returnDays * 24)
           onSaved(id)
         } catch (err) {
           setError(proErrorMessage(err, t))
@@ -155,6 +160,17 @@ export function SupplierForm({
           />
           <TextField label={tp.openingDate} type="date" dir="ltr" max={nouakchottToday()} value={input.openingDate} onChange={set('openingDate')} />
         </fieldset>
+      )}
+      {canSetOpening && (
+        <TextField
+          label={t.directory.returnDays}
+          inputMode="numeric"
+          dir="ltr"
+          autoComplete="off"
+          value={input.returnDays}
+          onChange={(e) => setInput((i) => ({ ...i, returnDays: amountDraft(e.target.value).replace(/\D/g, '').slice(0, 2) }))}
+          hint={supplier?.directory ? t.directory.returnDaysHint : undefined}
+        />
       )}
       <TextField label={tp.bankAccount} maxLength={60} dir="ltr" autoComplete="off" value={input.bankAccount} onChange={set('bankAccount')} />
       <TextField label={tp.note} maxLength={300} dir="auto" autoComplete="off" value={input.note} onChange={set('note')} />

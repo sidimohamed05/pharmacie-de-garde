@@ -1,5 +1,5 @@
-import { parseAmount } from '../../lib/amount.ts'
-import { parseCost, parsePrice } from '../price.ts'
+import { parseAmount, parseUnitCost } from '../../lib/amount.ts'
+import { MAX_COST, parseCost, parsePrice } from '../price.ts'
 
 /*
  * The figures of a purchase invoice. A price is typed per box OR for the whole line; the other one follows.
@@ -10,15 +10,34 @@ export type Per = 'unit' | 'total'
 export type Typed = { text: string; per: Per }
 
 export const round2 = (n: number): number => Math.round((n + Number.EPSILON) * 100) / 100
+export const round4 = (n: number): number => Math.round((n + Number.EPSILON) * 10000) / 10000
+
+/** The price of one box as written on the paper: more than 0, up to 4 decimals. */
+export function unitCostOf(text: string): number | null {
+  const n = parseUnitCost(text)
+  return n !== null && n > 0 && n <= MAX_COST ? n : null
+}
 
 export function parseQuantity(text: string): number | null {
   const n = Number(text.trim())
   return /^\d{1,6}$/.test(text.trim()) && n >= 1 && n <= 100000 ? n : null
 }
 
-/** Purchase price of the whole line, or null. */
+/** The free boxes typed on a line: '' is none; null = not a number. */
+export function parseFree(text: string): number | null {
+  const s = text.trim()
+  return s === '' ? 0 : /^\d{1,6}$/.test(s) && Number(s) <= 100000 ? Number(s) : null
+}
+
+/** The boxes paid for. 0 is possible only on a line that has free boxes. */
+export function parsePaid(text: string, free: number | null): number | null {
+  return free && (text.trim() === '' || text.trim() === '0') ? 0 : parseQuantity(text)
+}
+
+/** Purchase price of the whole line (of the boxes paid), or null. */
 export function costTotalOf(quantity: number | null, cost: Typed): number | null {
-  const value = parseCost(cost.text)
+  if (quantity === 0) return 0
+  const value = cost.per === 'total' ? parseCost(cost.text) : unitCostOf(cost.text)
   if (value === null || quantity === null) return null
   return cost.per === 'total' ? value : round2(value * quantity)
 }

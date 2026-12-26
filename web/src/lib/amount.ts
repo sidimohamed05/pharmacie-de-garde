@@ -1,6 +1,7 @@
 /*
  * Money typed by hand. « 10.000 », « 10 000 » and « 10,000 » are ten thousand: a separator followed by
- * exactly 3 digits groups thousands. 1 or 2 digits after it are decimals (« 10,50 »). Anything else is not an amount.
+ * exactly 3 digits groups thousands. 1 or 2 digits after it are decimals (« 10,50 »). After another separator, more
+ * zeros are still decimals (« 2 900,000 » is 2900). Anything else is not an amount.
  */
 
 const westernDigits = (text: string): string =>
@@ -18,9 +19,22 @@ export function parseAmount(text: string): number | null {
   const plain = /^(\d+)(?:[.,](\d{1,2}))?$/.exec(s)
   if (plain) return Number(`${plain[1]}.${plain[2] ?? '0'}`)
   // Grouped: the same separator between every group, and another one before the decimals.
-  const grouped = /^([1-9]\d{0,2}(?:([ .,])\d{3})(?:\2\d{3})*)(?:([.,])(\d{1,2}))?$/.exec(s)
+  const grouped = /^([1-9]\d{0,2}(?:([ .,])\d{3})(?:\2\d{3})*)(?:([.,])(\d{1,2})0*)?$/.exec(s)
   if (!grouped || grouped[3] === grouped[2]) return null
   return Number(`${grouped[1].replace(/[ .,]/g, '')}.${grouped[4] ?? '0'}`)
+}
+
+/**
+ * A supplier's purchase price of one box: up to 4 decimals (« 12,3456 »). Three digits after a single separator still
+ * group thousands (« 10,000 »), unless the number cannot be read that way (« 0,125 », « 1234,500 »).
+ */
+export function parseUnitCost(text: string): number | null {
+  const s = normalize(text).trim()
+  const plain = /^(\d+)[.,](\d{1,4})$/.exec(s)
+  if (plain && (plain[2].length !== 3 || plain[1].startsWith('0') || plain[1].length > 3)) return Number(`${plain[1]}.${plain[2]}`)
+  const grouped = /^([1-9]\d{0,2}(?:([ .,])\d{3})(?:\2\d{3})*)([.,])(\d{1,4})$/.exec(s)
+  if (grouped && grouped[3] !== grouped[2]) return Number(`${grouped[1].replace(/[ .,]/g, '')}.${grouped[4]}`)
+  return parseAmount(text)
 }
 
 /** What a money field keeps while typing: digits and separators (nothing is cut, so « 10.000 » stays whole). */

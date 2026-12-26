@@ -8,8 +8,8 @@ import { nouakchottToday } from '../../lib/days'
 import { parseExpiry } from '../../lib/expiry'
 import type { PricingRules } from '../bgte/rule'
 import { markupPercent } from '../price'
-import { costTotalOf, lineDiscount, parseQuantity, saleUnitOf } from './calc'
-import { ruleSaleOf, withRule, type EditLine } from './lines'
+import { lineDiscount, round2, round4, saleUnitOf } from './calc'
+import { boxesOf, grossOf, ruleSaleOf, withRule, type EditLine } from './lines'
 import { PriceHint } from './PriceHint'
 
 /*
@@ -18,11 +18,10 @@ import { PriceHint } from './PriceHint'
  * cell, and from the last one of the last line back to the search box.
  */
 
-const columns = 'xl:grid-cols-[minmax(8rem,1fr)_4rem_5.5rem_5.5rem_6rem_7rem_6.5rem_6rem_2.5rem]'
+const columns = 'xl:grid-cols-[minmax(8rem,1fr)_4rem_4rem_5.5rem_5.5rem_6rem_7rem_6.5rem_6rem_2.5rem]'
 const inputClass =
   'h-10 w-full min-w-0 rounded-control border border-edge bg-white px-2 text-navy read-only:bg-mist focus-visible:border-navy focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-navy aria-invalid:border-danger'
 
-const two = (n: number) => Math.round(n * 100) / 100
 const latin = (text: string) => text.replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))
 
 function Cell({ label, children }: { label: string; children: ReactNode }) {
@@ -76,6 +75,7 @@ export function InvoiceLines({
       <div aria-hidden="true" className={`hidden gap-2 border-b border-edge px-1 pb-2 text-xs font-bold text-slate xl:grid ${columns}`}>
         <span>{tp.colName}</span>
         <span>{tp.colQty}</span>
+        <span>{tp.colFree}</span>
         <span>{tp.colLot}</span>
         <span>{tp.colExpiry}</span>
         <span>{seesCosts && tp.colCost}</span>
@@ -118,19 +118,21 @@ function Row({
 }) {
   const { t } = useI18n()
   const tp = t.purchases
-  const quantity = parseQuantity(line.quantity)
-  const gross = costTotalOf(quantity, line.cost)
+  const { paid, free, boxes } = boxesOf(line)
+  const gross = grossOf(line)
   const discount = lineDiscount(gross, line.discount)
-  const sale = saleUnitOf(quantity, line.sale)
-  const unitCost = line.cost.per === 'unit' ? line.cost.text : gross !== null && quantity ? String(two(gross / quantity)) : ''
+  const sale = saleUnitOf(boxes, line.sale)
+  // The price on the paper is that of a box paid for.
+  const unitCost = line.cost.per === 'unit' ? line.cost.text : gross !== null && paid ? String(round4(gross / paid)) : ''
   const discounted = !!discount.value
   const amount = discounted ? String(discount.net ?? '') : line.cost.per === 'total' ? line.cost.text : gross !== null ? String(gross) : ''
   const salePrice = line.sale.per === 'unit' ? line.sale.text : sale !== null ? String(sale) : ''
   const expiry = line.expiryText ?? (line.expiry ? `${line.expiry.slice(5, 7)}/${line.expiry.slice(0, 4)}` : '')
   const badExpiry = !!line.expiryText?.trim() && !line.expiry
   const past = !!line.expiry && line.expiry < nouakchottToday()
-  const unit = discount.net !== null && quantity ? two(discount.net / quantity) : null
-  const profit = seesCosts && sale !== null && discount.net !== null && quantity ? two(sale * quantity - discount.net) : null
+  // What a box really costs: the amount over the paid and the free ones.
+  const unit = discount.net !== null && boxes ? round2(discount.net / boxes) : null
+  const profit = seesCosts && sale !== null && discount.net !== null && boxes ? round2(sale * boxes - discount.net) : null
   const rule = ruleSaleOf(line, rules)
 
   return (
@@ -163,6 +165,21 @@ function Row({
           )
         )}
         {seesCosts && <PriceHint memory={memory} onUse={(cost) => onPatch({ cost: { text: String(cost), per: 'unit' } }, true)} />}
+        <input
+          dir="ltr"
+          autoComplete="off"
+          maxLength={40}
+          aria-label={tp.supplierCode}
+          placeholder={tp.supplierCode}
+          value={line.supplierCode}
+          onChange={(e) => onPatch({ supplierCode: e.target.value })}
+          className="h-8 w-40 max-w-full rounded-control border border-edge bg-white px-2 text-xs text-navy"
+        />
+        {seesCosts && free > 0 && unit !== null && (
+          <p className="text-xs text-slate">
+            {tp.boxCost}: <Money value={unit} />
+          </p>
+        )}
         {line.note && <p className="rounded-control bg-mist p-1.5 text-xs">{line.note}</p>}
         {profit !== null && unit !== null && (
           <p className={`text-xs font-semibold ${profit < 0 ? 'text-danger' : 'text-teal-dark'}`}>
@@ -187,6 +204,15 @@ function Row({
           dir="ltr"
           value={line.quantity}
           onChange={(e) => onPatch({ quantity: latin(e.target.value).replace(/\D/g, '').slice(0, 6) }, true)}
+        />
+      </Cell>
+      <Cell label={tp.colFree}>
+        <Input
+          cell="free"
+          inputMode="numeric"
+          dir="ltr"
+          value={line.free}
+          onChange={(e) => onPatch({ free: latin(e.target.value).replace(/\D/g, '').slice(0, 6) }, true)}
         />
       </Cell>
       <Cell label={tp.colLot}>
@@ -269,6 +295,20 @@ function Row({
             <Num value={rule} />
           </button>
         )}
+        <span className="flex items-center gap-1 text-xs text-slate">
+          <abbr title={tp.publicPrice} className="no-underline">
+            PVP
+          </abbr>
+          <input
+            inputMode="decimal"
+            dir="ltr"
+            autoComplete="off"
+            aria-label={tp.publicPrice}
+            value={line.publicPrice}
+            onChange={(e) => onPatch({ publicPrice: amountDraft(e.target.value) })}
+            className="h-8 w-full min-w-0 rounded-control border border-edge bg-white px-2 text-navy"
+          />
+        </span>
         {rule !== null && sale !== null && sale > rule && (
           <span className="inline-flex items-start gap-1 text-xs font-medium text-warn-ink">
             <TriangleAlert size={14} aria-hidden="true" className="shrink-0" />

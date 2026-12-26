@@ -142,6 +142,11 @@ export function GtiSync({ pharmacyId }: { pharmacyId: string }) {
           <Num value={party.lines} /> {tg.lines} · <Money value={party.amount} />
         </span>
       </p>
+      {party.directory && (
+        <p className="text-sm font-semibold text-teal-dark">
+          {tg.inDirectory}: <bdi>{party.directory}</bdi>
+        </p>
+      )}
       <div role="group" aria-label={party.name} className="flex flex-wrap gap-2">
         {KINDS.map((kind) => (
           <button

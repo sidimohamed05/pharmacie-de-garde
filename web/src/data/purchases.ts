@@ -1,4 +1,5 @@
 import { client, failServer } from './client'
+import type { DirectoryEntry } from './directory'
 import type { SalePaymentMethod } from './sales'
 
 /*
@@ -43,6 +44,9 @@ export type Supplier = {
   /** 063. */
   has_opening?: boolean
   gti_lines?: number
+  /** 065: the pharmacy's own return delay, and the directory entry this supplier is. */
+  return_hours?: number | null
+  directory?: DirectoryEntry | null
   invoices: number
   purchases_total: number | null
   debt: number | null
@@ -76,6 +80,8 @@ export type PurchaseSummary = {
   total: number | null
   outstanding: number | null
   created_by: string | null
+  /** 064: dated on or before the opening balance — kept for the record, outside the debt. */
+  in_opening?: boolean
 }
 
 export type PurchaseLine = {
@@ -85,7 +91,13 @@ export type PurchaseLine = {
   form: string | null
   is_new: boolean
   barcode: string | null
+  /** Every box of the line, free ones included. */
   quantity: number
+  /** 066. */
+  free_quantity?: number
+  supplier_code?: string | null
+  /** The supplier's suggested public price (PVP) of one box. */
+  public_price?: number | null
   /** quantity × price as written on the paper, before the line's discount. */
   gross_total: number | null
   discount_kind: DiscountKind | null
@@ -123,6 +135,10 @@ export type Purchase = {
   created_by: string | null
   approved_by: string | null
   approved_at: string | null
+  in_opening?: boolean
+  /** 066: how long after the invoice date the supplier takes goods back. */
+  return_hours?: number | null
+  return_until?: string | null
   lines: PurchaseLine[]
   payments: { day: string; method: PaymentMethodCode; amount: number; reference: string | null; by: string | null }[]
   returns: {
@@ -143,6 +159,9 @@ export type PurchaseDraftLine = {
   new_form: string | null
   barcode: string | null
   quantity: number
+  free_quantity: number
+  supplier_code: string | null
+  public_price: number | null
   /** Before the line's discount: the server takes it off. */
   cost_total: number | null
   discount_kind: DiscountKind | null
@@ -230,8 +249,8 @@ export type StatementRow = {
   returned: number | null
   refunded: number | null
   balance: number
-  /** An invoice dated before the opening balance: probably counted twice. */
-  before_opening: boolean
+  /** 066: a payment's key, for the photo of its receipt. */
+  payment_key?: string | null
   /** false: kept for the record, outside the debt (absent before 063). */
   counted?: boolean
 }
@@ -333,9 +352,16 @@ export async function approvePurchase(
 
 export type PurchaseMatch = { medicine_id: string; name: string; form: string | null; sale_price: number | null }
 
-/** For an imported file: by barcode, then by exact name. null where the pharmacy does not know the line. */
-export async function matchPurchaseRows(pharmacyId: string, rows: { name: string; codes: string[] }[]): Promise<(PurchaseMatch | null)[]> {
-  const { data, error } = await client().rpc('match_purchase_rows', { p_pharmacy_id: pharmacyId, p_rows: rows })
+/**
+ * For an imported file: by barcode, by the supplier's own code, then by name (also the one in parentheses). null where
+ * the line is not known.
+ */
+export async function matchPurchaseRows(
+  pharmacyId: string,
+  rows: { name: string; codes: string[]; supplier_code?: string }[],
+  supplierId: string | null = null,
+): Promise<(PurchaseMatch | null)[]> {
+  const { data, error } = await client().rpc('match_purchase_rows', { p_pharmacy_id: pharmacyId, p_rows: rows, p_supplier_id: supplierId })
   if (error) failServer('matchPurchaseRows', error)
   return (data as (PurchaseMatch | null)[]).map((m) => (m?.medicine_id ? m : null))
 }
@@ -344,7 +370,16 @@ export async function matchPurchaseRows(pharmacyId: string, rows: { name: string
 
 export async function paySupplier(
   pharmacyId: string,
-  input: { key: string; supplierId: string; amount: number; method: PaymentMethodCode; invoiceId?: string | null; reference?: string },
+  input: {
+    key: string
+    supplierId: string
+    amount: number
+    method: PaymentMethodCode
+    invoiceId?: string | null
+    /** The invoices the pharmacist chose; none = the opening balance, then the oldest due first. */
+    invoiceIds?: string[] | null
+    reference?: string
+  },
 ): Promise<void> {
   const { error } = await client().rpc('pay_supplier', {
     p_pharmacy_id: pharmacyId,
@@ -354,6 +389,7 @@ export async function paySupplier(
     p_method: input.method,
     p_invoice_id: input.invoiceId ?? null,
     p_reference: input.reference ?? null,
+    p_invoice_ids: input.invoiceIds ?? null,
   })
   if (error) failServer('paySupplier', error)
 }

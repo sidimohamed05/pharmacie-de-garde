@@ -1,4 +1,4 @@
-import { Archive, ArchiveRestore, Banknote, LoaderCircle, Pencil, Plus, Receipt, ScrollText, Search, Trash2, TriangleAlert, Truck } from 'lucide-react'
+import { Archive, ArchiveRestore, Banknote, FileSpreadsheet, LoaderCircle, Pencil, Plus, Receipt, ScrollText, Search, Trash2, TriangleAlert, Truck } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { Link, Navigate } from 'react-router'
 import { Alert, Button } from '../../components/Form'
@@ -11,6 +11,9 @@ import { fold } from '../../lib/search'
 import { proErrorMessage } from '../../pro/errors'
 import { useMembership } from '../../pro/membership'
 import { ProPage } from '../../pro/ProPage'
+import { AddSupplier } from '../../pro/purchases/AddSupplier'
+import { DirectoryDetails } from '../../pro/purchases/DirectoryDetails'
+import { ImportAccounts } from '../../pro/purchases/ImportAccounts'
 import { PaymentForm } from '../../pro/purchases/PaymentForm'
 import { SupplierForm } from '../../pro/purchases/SupplierForm'
 
@@ -29,7 +32,7 @@ export default function SuppliersPage() {
   )
 }
 
-type Sheet = { kind: 'edit'; supplier: Supplier | null } | { kind: 'pay'; supplier: Supplier } | { kind: 'delete'; supplier: Supplier }
+type Sheet = { kind: 'add' } | { kind: 'import' } | { kind: 'edit'; supplier: Supplier } | { kind: 'pay'; supplier: Supplier } | { kind: 'delete'; supplier: Supplier }
 
 function List({ pharmacyId }: { pharmacyId: string }) {
   const { t } = useI18n()
@@ -110,7 +113,7 @@ function List({ pharmacyId }: { pharmacyId: string }) {
           />
         </div>
         {rights.can_write && (
-          <Button type="button" onClick={() => setSheet({ kind: 'edit', supplier: null })}>
+          <Button type="button" onClick={() => setSheet({ kind: 'add' })}>
             <Plus size={20} aria-hidden="true" />
             {tp.newSupplier}
           </Button>
@@ -121,6 +124,12 @@ function List({ pharmacyId }: { pharmacyId: string }) {
           <Receipt size={16} aria-hidden="true" />
           {tp.title}
         </Link>
+        {rights.can_manage && rights.can_write && (
+          <button type="button" onClick={() => setSheet({ kind: 'import' })} className={action}>
+            <FileSpreadsheet size={16} aria-hidden="true" />
+            {t.directory.importTitle}
+          </button>
+        )}
         {hasArchived && (
           <button type="button" aria-pressed={archived} onClick={() => setArchived((a) => !a)} className={`${action} aria-pressed:border-navy aria-pressed:bg-navy aria-pressed:text-white`}>
             <Archive size={16} aria-hidden="true" />
@@ -174,6 +183,7 @@ function List({ pharmacyId }: { pharmacyId: string }) {
                       <bdi>{line}</bdi>
                     </p>
                   ))}
+                  <DirectoryDetails supplier={s} />
                 </div>
                 {s.debt !== null && (
                   <p className="shrink-0 text-end">
@@ -252,8 +262,36 @@ function List({ pharmacyId }: { pharmacyId: string }) {
       <BottomSheet
         open={sheet !== null}
         onClose={() => setSheet(null)}
-        title={sheet?.kind === 'pay' ? tp.pay : sheet?.kind === 'delete' ? tp.delete : sheet?.supplier ? tp.edit : tp.newSupplier}
+        title={
+          sheet?.kind === 'pay' ? tp.pay : sheet?.kind === 'delete' ? tp.delete : sheet?.kind === 'edit' ? tp.edit : sheet?.kind === 'import' ? t.directory.importTitle : tp.newSupplier
+        }
       >
+        {sheet?.kind === 'add' && (
+          <AddSupplier
+            pharmacyId={pharmacyId}
+            canSetOpening={rights.can_manage}
+            onFromDirectory={async (id) => {
+              // Straight to the pharmacy's own data: customer number, terms, representative, opening balance.
+              const suppliers = await getSuppliers(pharmacyId)
+              setData({ rights, suppliers })
+              const added = suppliers.find((s) => s.id === id)
+              setSheet(added ? { kind: 'edit', supplier: added } : null)
+            }}
+            onCreated={() => {
+              setSheet(null)
+              void load()
+            }}
+          />
+        )}
+        {sheet?.kind === 'import' && (
+          <ImportAccounts
+            pharmacyId={pharmacyId}
+            onDone={() => {
+              setSheet(null)
+              void load()
+            }}
+          />
+        )}
         {sheet?.kind === 'edit' && (
           <SupplierForm
             pharmacyId={pharmacyId}

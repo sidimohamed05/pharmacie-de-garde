@@ -30,18 +30,18 @@ import { amountDraft, parseAmount } from '../../lib/amount'
 import { addDays, nouakchottToday } from '../../lib/days'
 import { parseScan } from '../../sell/gs1'
 import { couldBeCode, isValidBarcode, scanFeedback, startsAsCode, unlockFeedback } from '../../sell/scan'
-import { parseCost } from '../price'
+import { parseCost, parsePrice } from '../price'
 import { usePricingRules } from '../pricingRules'
 import { proErrorMessage } from '../errors'
 import { MedicineSuggestBox } from '../MedicineSuggestBox'
 import { useMethods } from '../sales/methods'
-import { costTotalOf, invoiceTotals, lineDiscount, parseQuantity } from './calc'
+import { invoiceTotals, lineDiscount, parseFree, unitCostOf } from './calc'
 import { ImportLines, MAX_LINES } from './ImportLines'
 import { InvoicePhotos } from './InvoicePhotos'
 import { InvoiceLines } from './InvoiceLines'
-import { figuresOf, linesOf, newLine, toServer, withRule, type EditLine } from './lines'
+import { boxesOf, figuresOf, grossOf, linesOf, mergeLines, newLine, toServer, withRule, type EditLine } from './lines'
 import { MethodChoice } from './MethodChoice'
-import { SupplierForm } from './SupplierForm'
+import { AddSupplier } from './AddSupplier'
 
 const BarcodeScanner = lazy(() => import('../../sell/BarcodeScanner').then((m) => ({ default: m.BarcodeScanner })))
 
@@ -73,11 +73,12 @@ function termsOf(supplier: Supplier | undefined, date: string): Partial<Head> {
 
 /** What stops a line from being saved: nothing typed is ever dropped silently. */
 function lineProblem(line: EditLine) {
-  const quantity = parseQuantity(line.quantity)
-  if (quantity === null) return 'invalid_quantity'
+  const { paid, boxes } = boxesOf(line)
+  if (parseFree(line.free) === null || boxes === null || boxes > 100000) return 'invalid_quantity'
   if (line.medicineId === null && line.name.trim().length < 2) return 'invalid_medicine_name'
-  if (line.cost.text.trim() && parseCost(line.cost.text) === null) return 'invalid_cost'
-  if (lineDiscount(costTotalOf(quantity, line.cost), line.discount).invalid) return 'invalid_discount'
+  if (paid !== 0 && line.cost.text.trim() && (line.cost.per === 'unit' ? unitCostOf : parseCost)(line.cost.text) === null) return 'invalid_cost'
+  if (lineDiscount(grossOf(line), line.discount).invalid) return 'invalid_discount'
+  if (line.publicPrice.trim() && parsePrice(line.publicPrice) === null) return 'invalid_price'
   if (line.sale.text.trim() && parseCost(line.sale.text) === null) return 'invalid_price'
   if (line.expiryText?.trim() && !line.expiry) return 'invalid_expiry'
   return null
@@ -161,6 +162,7 @@ export function InvoiceEditor({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [message, setMessage] = useState<string | null>(null)
+  const [mergedCount, setMergedCount] = useState(0)
   const searchRef = useRef<HTMLInputElement>(null)
   const rules = usePricingRules(pharmacyId)
 
@@ -249,7 +251,7 @@ export function InvoiceEditor({
     setBusy(false)
   }
 
-  const draft = (): PurchaseDraft => ({
+  const draft = (ready: EditLine[]): PurchaseDraft => ({
     id: invoiceId,
     supplier_id: head.supplierId,
     ref: head.ref.trim(),
@@ -260,7 +262,7 @@ export function InvoiceEditor({
     note: head.note,
     reference: head.reference,
     version,
-    lines: lines.map(toServer),
+    lines: ready.map(toServer),
   })
 
   const problem = (): string | null => {
@@ -288,9 +290,14 @@ export function InvoiceEditor({
     if (wrong) return null
     setBusy(true)
     try {
-      const next = await savePurchaseDraft(pharmacyId, draft())
+      const { lines: ready, merged } = mergeLines(lines)
+      const next = await savePurchaseDraft(pharmacyId, draft(ready))
       setVersion(next)
-      setSaved(snapshot)
+      if (merged) {
+        setLines(ready)
+        setMergedCount(merged)
+      }
+      setSaved(JSON.stringify([head, ready]))
       dirty.current = false
       return next
     } catch (e) {
@@ -423,6 +430,12 @@ export function InvoiceEditor({
             </div>
           )}
         </div>
+        {chosen?.has_opening && chosen.opening_date && head.date && head.date <= chosen.opening_date && (
+          <p role="status" className="flex items-start gap-2 rounded-control bg-warn-soft p-2 text-sm font-semibold">
+            <TriangleAlert size={16} aria-hidden="true" className="mt-0.5 shrink-0 text-warn-ink" />
+            {tp.inOpening}
+          </p>
+        )}
         {initial && (
           <p className="text-sm text-slate">
             {tp.enteredOn}: <DateText day={initial.created_at.slice(0, 10)} />
@@ -606,6 +619,11 @@ export function InvoiceEditor({
         />
       )}
 
+      {mergedCount > 0 && (
+        <p role="status" className="rounded-card bg-teal-soft p-3 text-sm font-semibold">
+          <Plural n={mergedCount} forms={tp.mergedLines} />
+        </p>
+      )}
       {error && <Alert kind="error">{error}</Alert>}
       {message && <Alert kind="success">{message}</Alert>}
 
@@ -639,11 +657,15 @@ export function InvoiceEditor({
 
       <BottomSheet open={sheet === 'supplier'} onClose={() => setSheet(null)} title={tp.newSupplier}>
         {sheet === 'supplier' && (
-          <SupplierForm
+          <AddSupplier
             pharmacyId={pharmacyId}
-            supplier={null}
             canSetOpening={rights.can_manage}
-            onSaved={async (id) => {
+            onFromDirectory={async (id) => {
+              await onSuppliersChanged()
+              set({ supplierId: id })
+              setSheet(null)
+            }}
+            onCreated={async (id) => {
               await onSuppliersChanged()
               set({ supplierId: id })
               setSheet(null)
@@ -655,10 +677,13 @@ export function InvoiceEditor({
         {sheet === 'import' && (
           <ImportLines
             pharmacyId={pharmacyId}
+            supplierId={head.supplierId}
             room={MAX_LINES - lines.length}
             seesCosts={seesCosts}
             onAdd={(more) => {
-              setLines((all) => [...all, ...more.map((l) => withRule(l, rules))])
+              const { lines: ready, merged } = mergeLines([...lines, ...more])
+              setLines(ready.map((l) => withRule(l, rules)))
+              setMergedCount(merged)
               setSheet(null)
               focusSearch()
             }}

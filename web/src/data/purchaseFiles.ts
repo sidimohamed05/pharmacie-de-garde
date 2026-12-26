@@ -29,6 +29,7 @@ export async function getInvoiceFiles(pharmacyId: string, invoiceId: string): Pr
   return signed.data.flatMap((f) => (f.path && f.signedUrl ? [{ path: f.path, url: f.signedUrl }] : []))
 }
 
+/** The photos of a payment's receipt live beside the invoice photos, under the payment's key (066). */
 export async function addInvoiceFile(pharmacyId: string, invoiceId: string, file: File): Promise<void> {
   if (!file.type.startsWith('image/')) throw new Error('image_unreadable')
   let blob: Blob

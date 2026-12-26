@@ -7,10 +7,16 @@ import { cip7ToCip13, cleanCell, cleanCode, codeKind, HEADER_SYNONYMS, isNameles
 import { normalize } from '../import/text.ts'
 import type { Table } from '../import/types.ts'
 
-export type InvoiceRole = 'name' | 'code' | 'form' | 'dosage' | 'quantity' | 'cost' | 'costTotal' | 'discount' | 'sale' | 'saleTotal' | 'expiry' | 'lot'
+export type InvoiceRole = 'free' | 'supplierCode' | 'publicPrice' | 'name' | 'code' | 'form' | 'dosage' | 'quantity' | 'cost' | 'costTotal' | 'discount' | 'sale' | 'saleTotal' | 'expiry' | 'lot'
+
+/** « PVP » and its spellings: the supplier's suggestion, not the pharmacy's sale price. */
+const PUBLIC_PRICE = ['pvp', 'prix public', 'ppv', 'prix public conseille', 'prix public suggere', 'suggested public price', 'سعر العموم المقترح']
 
 const SYNONYMS: Record<InvoiceRole, string[]> = {
   name: HEADER_SYNONYMS.name,
+  free: ['gratuit', 'gratuits', 'gratuite', 'qte gratuite', 'quantite gratuite', 'ug', 'u g', 'unites gratuites', 'free', 'free qty', 'bonus', 'مجاني', 'الوحدات المجانية'],
+  supplierCode: [...HEADER_SYNONYMS.ref, 'code fournisseur', 'code interne', 'رمز المورد'],
+  publicPrice: PUBLIC_PRICE,
   code: HEADER_SYNONYMS.code,
   form: HEADER_SYNONYMS.form,
   dosage: HEADER_SYNONYMS.dosage,
@@ -34,7 +40,7 @@ const SYNONYMS: Record<InvoiceRole, string[]> = {
     'السعر',
   ],
   costTotal: ['total', 'total ht', 'total ttc', 'total achat', 'montant', 'montant ht', 'montant ttc', 'prix total', 'amount', 'الإجمالي', 'المجموع', 'المبلغ'],
-  sale: [...HEADER_SYNONYMS.price.filter((s) => s !== 'pu'), 'pu public', 'sale price', 'سعر البيع للوحدة'],
+  sale: [...HEADER_SYNONYMS.price.filter((s) => s !== 'pu' && !PUBLIC_PRICE.includes(s)), 'pu public', 'sale price', 'سعر البيع للوحدة'],
   saleTotal: ['total vente', 'montant vente', 'total public', 'إجمالي البيع'],
   // « Remise % » and « Remise (MRU) » are the same column name: the header is read again for which of the two.
   discount: ['remise', 'rem', 'taux remise', 'montant remise', 'remise ligne', 'discount', 'rabais', 'الخصم', 'خصم', 'التخفيض'],
@@ -45,7 +51,11 @@ const INDEX = new Map<string, InvoiceRole>()
 for (const [role, list] of Object.entries(SYNONYMS) as [InvoiceRole, string[]][])
   for (const s of list) INDEX.set(normalize(s), role)
 
+/** Columns in the old ouguiya (« A-UM », « MRO ») are never read. */
+const OLD_CURRENCY = /(^|[^a-z])(a[\s.\-_/]{0,2}um|mro)([^a-z]|$)/i
+
 export function invoiceRole(text: string): InvoiceRole | null {
+  if (OLD_CURRENCY.test(text)) return null
   const h = normalize(text)
   if (!h || h.length > 40) return null
   const exact = INDEX.get(h)
@@ -81,7 +91,12 @@ export type InvoiceRow = {
   form: string
   /** Every code of the line that can name the product (real barcodes; CIP7 as its CIP13 candidates). */
   codes: string[]
+  /** The boxes paid for. */
   quantity: number
+  /** Free boxes: their own column, or a line at price 0. */
+  free: number
+  supplierCode: string
+  publicPrice: number | null
   cost: number | null
   costTotal: number | null
   sale: number | null
@@ -126,6 +141,11 @@ const amount = (text: string): number | null => {
   const n = parseNumber(text)
   return n !== null && n > 0 && n <= 10_000_000 ? Math.round(n * 100) / 100 : null
 }
+/** A price of one box keeps its 4 decimals. */
+const unitPrice = (text: string): number | null => {
+  const n = parseNumber(text)
+  return n !== null && n > 0 && n <= 10_000_000 ? Math.round(n * 10000) / 10000 : null
+}
 
 /** null: no line names both the product and the quantity. */
 export function parseInvoiceTable(table: Table): ParsedInvoice | null {
@@ -142,9 +162,16 @@ export function parseInvoiceTable(table: Table): ParsedInvoice | null {
     if (row.every((c) => cleanCell(c) === '')) continue
     let name = get(row, 'name')
     const number = parseNumber(get(row, 'quantity'))
-    const quantity = number === null ? null : Math.round(number)
+    let quantity = number === null ? 0 : Math.round(number)
+    let free = Math.max(0, Math.round(parseNumber(get(row, 'free')) ?? 0))
+    const zero = (role: InvoiceRole) => parseNumber(get(row, role)) === 0
+    // A line at price 0 (no amount either): its boxes are given.
+    if (quantity > 0 && (zero('cost') || zero('costTotal')) && !unitPrice(get(row, 'cost')) && !amount(get(row, 'costTotal'))) {
+      free += quantity
+      quantity = 0
+    }
     // No product, a total line, a title repeated, or nothing delivered.
-    if (isNameless(name) || TOTAL_LINE.test(normalize(name)) || INDEX.get(normalize(name)) === 'name' || !quantity || quantity < 1 || quantity > 100000) {
+    if (isNameless(name) || TOTAL_LINE.test(normalize(name)) || INDEX.get(normalize(name)) === 'name' || quantity < 0 || quantity + free < 1 || quantity + free > 100000) {
       skipped++
       continue
     }
@@ -164,7 +191,10 @@ export function parseInvoiceTable(table: Table): ParsedInvoice | null {
       form: get(row, 'form').slice(0, 200),
       codes: kind === 'gtin' ? [code] : kind === 'cip7' ? cip7ToCip13(code) : [],
       quantity,
-      cost: amount(get(row, 'cost')),
+      free,
+      supplierCode: (cleanCode(get(row, 'supplierCode')) || code).slice(0, 40),
+      publicPrice: amount(get(row, 'publicPrice')),
+      cost: unitPrice(get(row, 'cost')),
       costTotal: amount(get(row, 'costTotal')),
       sale: amount(get(row, 'sale')),
       saleTotal: amount(get(row, 'saleTotal')),
