@@ -450,8 +450,8 @@ function PriceLabel({ item, onEdit }: { item: StockItem; onEdit?: () => void }) 
 type AddStep = { kind: 'search' } | { kind: 'chosen'; medicine: Medicine } | { kind: 'new' }
 
 /**
- * Owner: « Add a medicine » sheet. Search the national reference → choose → quantity (+ barcode) → add.
- * Not found: add a new medicine, after « Did you mean…? » (026). Citizens see it at once.
+ * Owner: « Add a medicine » sheet. A free name field; the national registry only suggests (right name, barcode).
+ * Pick a suggestion, or add what was typed (after « Did you mean…? », 026). Citizens see it at once.
  */
 function AddMedicineSheet({
   pharmacyId,
@@ -512,7 +512,7 @@ function AddMedicineSheet({
             value={query}
             onChange={setQuery}
             onPick={(m) => setStep({ kind: 'chosen', medicine: m })}
-            label={t.pro.stock.searchReference}
+            label={t.pro.stock.medicineName}
             placeholder={t.pro.stock.searchCatalogPlaceholder}
             hint={t.pro.stock.searchReferenceHint}
             noMatch={t.pro.stock.noReferenceMatch}
@@ -524,14 +524,11 @@ function AddMedicineSheet({
               )
             }
           />
-          <button
-            type="button"
-            className="inline-flex min-h-11 items-center gap-2 self-start text-sm font-semibold text-teal-dark underline underline-offset-2"
-            onClick={() => setStep({ kind: 'new' })}
-          >
+          {/* The registry only suggests: whatever is typed can be added as it is. */}
+          <Button type="button" disabled={text.length < 2} onClick={() => setStep({ kind: 'new' })}>
             <PackagePlus size={18} aria-hidden="true" />
-            {t.pro.stock.notInReference}
-          </button>
+            {text.length < 2 ? t.pro.stock.addByName : <Template text={t.pro.stock.addNamed} values={{ name: <bdi>{text}</bdi> }} />}
+          </Button>
         </div>
       )}
     </BottomSheet>
