@@ -161,8 +161,8 @@ begin
 
     select i.sale_price into q from public.inventory i join public.medicines m on m.id = i.medicine_id
     where i.pharmacy_id = a and m.name = 'TEST056 NOUVEAU';
-    names := array_append(names, 'no sale price written: the margin rule (90 + 25 % -> 115)'::text);
-    oks := array_append(oks, q = 115); details := array_append(details, coalesce(q::text, 'null'));
+    names := array_append(names, 'no sale price written: the margin rule (90 + 25 % = 112.5 -> 113, nearest ouguiya)'::text);
+    oks := array_append(oks, q = 113); details := array_append(details, coalesce(q::text, 'null'));
 
     names := array_append(names, 'the invoice keeps the source of each item and the totals'::text);
     oks := array_append(oks, (select total from private.purchase_invoices where id = i1) = 3960

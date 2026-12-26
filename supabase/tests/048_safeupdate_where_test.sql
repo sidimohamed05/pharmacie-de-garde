@@ -27,7 +27,7 @@ begin
     as_usr := json_build_object('sub', usr, 'role', 'authenticated', 'is_anonymous', false)::text;
 
     -- A. source check
-    foreach src in array array['public.admin_set_payment_settings(numeric,text,text,text)', 'private.admin_set_pricing(numeric,numeric,numeric,numeric)'] loop
+    foreach src in array array['public.admin_set_payment_settings(numeric,text,text,text)', 'private.admin_set_pricing(numeric,numeric,numeric,text)'] loop
       names := array_append(names, ('source of ' || src || ' has an explicit WHERE on its UPDATE')::text);
       oks := array_append(oks, pg_get_functiondef(src::regprocedure) ~* 'where\s+true');
       details := array_append(details, src);
@@ -54,9 +54,9 @@ begin
     -- C. pricing settings, as the supervisor
     perform set_config('role', 'authenticated', true);
     perform set_config('request.jwt.claims', as_adm, true);
-    perform public.admin_set_pricing(3000, 30, 12, 10);
+    perform public.admin_set_pricing(3000, 30, 12, 'up10');
     perform set_config('role', 'postgres', true);
-    select count(*) into n from private.pricing_settings where threshold = 3000 and low_rate = 30 and high_rate = 12 and rounding = 10
+    select count(*) into n from private.pricing_settings where threshold = 3000 and low_rate = 30 and high_rate = 12 and rounding_mode = 'up10'
       and updated_by = adm;
     names := array_append(names, 'admin_set_pricing updates the single row and records the supervisor'::text);
     oks := array_append(oks, n = 1 and (select count(*) from private.pricing_settings) = 1);
@@ -71,7 +71,7 @@ begin
     perform set_config('request.jwt.claims', as_usr, true);
     got := '';
     begin perform public.admin_set_payment_settings(1, null, null, null); got := 'ok'; exception when others then got := sqlerrm; end;
-    begin perform public.admin_set_pricing(3000, 30, 12, 10); got := got || ' / ok'; exception when others then got := got || ' / ' || sqlerrm; end;
+    begin perform public.admin_set_pricing(3000, 30, 12, 'up10'); got := got || ' / ok'; exception when others then got := got || ' / ' || sqlerrm; end;
     names := array_append(names, 'a non-supervisor is still refused by both'::text);
     oks := array_append(oks, got = 'not_admin / not_admin'); details := array_append(details, got);
 

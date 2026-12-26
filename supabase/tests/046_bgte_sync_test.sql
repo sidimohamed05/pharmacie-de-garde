@@ -66,19 +66,19 @@ begin
     as_o2 := json_build_object('sub', o2, 'role', 'authenticated', 'is_anonymous', false)::text;
     as_o3 := json_build_object('sub', o3, 'role', 'authenticated', 'is_anonymous', false)::text;
 
-    -- ------------------------------------------------------------------ A. the margin rule (1999 / 2000 / 2001)
+    -- ------------------------------------------------------------------ A. the margin rule (199 / 200 / 201, as of 061)
     perform set_config('role', 'postgres', true);
-    p1 := private.suggest_sale_price(a, 1999);
-    p2 := private.suggest_sale_price(a, 2000);
-    p3 := private.suggest_sale_price(a, 2001);
-    names := array_append(names, 'rule: 1999 -> x1.25 rounded up to 5 (2498.75 -> 2500)'::text);
-    oks := array_append(oks, p1 = 2500); details := array_append(details, coalesce(p1::text, 'null'));
-    names := array_append(names, 'rule: 2000 -> x1.15 (2300, exactly on the threshold)'::text);
-    oks := array_append(oks, p2 = 2300); details := array_append(details, coalesce(p2::text, 'null'));
-    names := array_append(names, 'rule: 2001 -> x1.15 rounded up to 5 (2301.15 -> 2305)'::text);
-    oks := array_append(oks, p3 = 2305); details := array_append(details, coalesce(p3::text, 'null'));
-    names := array_append(names, 'rule: small prices and rounding up (100 -> 125, 101 -> 130, 1000 -> 1250); no price -> null'::text);
-    oks := array_append(oks, private.suggest_sale_price(a, 100) = 125 and private.suggest_sale_price(a, 101) = 130 and private.suggest_sale_price(a, 1000) = 1250
+    p1 := private.suggest_sale_price(a, 199);
+    p2 := private.suggest_sale_price(a, 200);
+    p3 := private.suggest_sale_price(a, 201);
+    names := array_append(names, 'rule: 199 -> x1.25 to the nearest ouguiya (248.75 -> 249)'::text);
+    oks := array_append(oks, p1 = 249); details := array_append(details, coalesce(p1::text, 'null'));
+    names := array_append(names, 'rule: 200 -> x1.15 (230, exactly on the threshold)'::text);
+    oks := array_append(oks, p2 = 230); details := array_append(details, coalesce(p2::text, 'null'));
+    names := array_append(names, 'rule: 201 -> x1.15 to the nearest ouguiya (231.15 -> 231)'::text);
+    oks := array_append(oks, p3 = 231); details := array_append(details, coalesce(p3::text, 'null'));
+    names := array_append(names, 'rule: small prices (100 -> 125, 101 -> 126, 1000 -> 1150); no price -> null'::text);
+    oks := array_append(oks, private.suggest_sale_price(a, 100) = 125 and private.suggest_sale_price(a, 101) = 126 and private.suggest_sale_price(a, 1000) = 1150
                         and private.suggest_sale_price(a, 0) is null and private.suggest_sale_price(a, null) is null and private.suggest_sale_price(a, -5) is null);
     details := array_append(details, concat_ws(' / ', private.suggest_sale_price(a, 100), private.suggest_sale_price(a, 101), private.suggest_sale_price(a, 1000)));
 
@@ -88,8 +88,8 @@ begin
     names := array_append(names, 'owner sets the pharmacy''s own low rate (30), the high rate stays global'::text);
     oks := array_append(oks, (j ->> 'low_rate')::numeric = 30 and (j ->> 'high_rate')::numeric = 15 and (j ->> 'custom')::boolean); details := array_append(details, j::text);
     perform set_config('role', 'postgres', true);
-    names := array_append(names, 'the pharmacy''s rate is used (1000 -> 1300) and other pharmacies keep the global one (1000 -> 1250)'::text);
-    oks := array_append(oks, private.suggest_sale_price(a, 1000) = 1300 and private.suggest_sale_price(cc, 1000) = 1250); details := array_append(details, 'rates');
+    names := array_append(names, 'the pharmacy''s rate is used (100 -> 130) and other pharmacies keep the global one (100 -> 125)'::text);
+    oks := array_append(oks, private.suggest_sale_price(a, 100) = 130 and private.suggest_sale_price(cc, 100) = 125); details := array_append(details, 'rates');
     perform set_config('role', 'authenticated', true);
     perform set_config('request.jwt.claims', as_w, true);
     begin perform public.set_pharmacy_pricing(a, 10, 10); got := 'ok'; exception when others then got := sqlerrm; end;
@@ -97,7 +97,7 @@ begin
     oks := array_append(oks, got = 'not_owner'); details := array_append(details, got);
     j := public.get_pricing_rules(a);
     names := array_append(names, 'a worker reads the rules (to fill the price form)'::text);
-    oks := array_append(oks, (j ->> 'low_rate')::numeric = 30 and (j ->> 'threshold')::numeric = 2000 and (j ->> 'rounding')::numeric = 5); details := array_append(details, j::text);
+    oks := array_append(oks, (j ->> 'low_rate')::numeric = 30 and (j ->> 'threshold')::numeric = 200 and j ->> 'rounding_mode' = 'nearest'); details := array_append(details, j::text);
     perform set_config('request.jwt.claims', as_x, true);
     begin perform public.get_pricing_rules(a); got := 'ok'; exception when others then got := sqlerrm; end;
     names := array_append(names, 'a stranger does not read another pharmacy''s rules'::text);
@@ -109,21 +109,21 @@ begin
     j := public.set_pharmacy_pricing(a, null, null);
     names := array_append(names, 'null / null brings the pharmacy back to the global rates'::text);
     oks := array_append(oks, (j ->> 'low_rate')::numeric = 25 and not (j ->> 'custom')::boolean); details := array_append(details, j::text);
-    begin perform public.admin_set_pricing(3000, 20, 10, 10); got := 'ok'; exception when others then got := sqlerrm; end;
+    begin perform public.admin_set_pricing(3000, 20, 10, 'up10'); got := 'ok'; exception when others then got := sqlerrm; end;
     names := array_append(names, 'an owner cannot change the global rule'::text);
     oks := array_append(oks, got = 'not_admin'); details := array_append(details, got);
     perform set_config('request.jwt.claims', as_adm, true);
-    j := public.admin_set_pricing(3000, 20, 10, 10);
+    j := public.admin_set_pricing(3000, 20, 10, 'up10');
     perform set_config('role', 'postgres', true);
     names := array_append(names, 'the supervisor changes the global rule (3000 / 20 % / 10 % / step 10) and it is journaled'::text);
     oks := array_append(oks, private.suggest_sale_price(cc, 2999) = 3600 and private.suggest_sale_price(cc, 3000) = 3300
                         and exists (select 1 from private.admin_log where action = 'pricing_defaults')); details := array_append(details, j::text);
     perform set_config('role', 'authenticated', true);
     perform set_config('request.jwt.claims', as_adm, true);
-    j := public.admin_set_pricing(2000, 25, 15, 5);
+    j := public.admin_set_pricing(200, 25, 15, 'nearest');
     perform set_config('role', 'postgres', true);
-    names := array_append(names, 'the global rule is restored (2000 / 25 / 15 / 5)'::text);
-    oks := array_append(oks, private.suggest_sale_price(cc, 1999) = 2500); details := array_append(details, 'restored');
+    names := array_append(names, 'the global rule is restored (200 / 25 / 15 / nearest)'::text);
+    oks := array_append(oks, private.suggest_sale_price(cc, 199) = 249); details := array_append(details, 'restored');
 
     -- ------------------------------------------------------------------ B. who may upload
     perform set_config('role', 'authenticated', true);
@@ -399,9 +399,9 @@ begin
                         and (select state = 'pending' and code = '6111000046999' and pharmacy_id = a from private.private_products where medicine_id = mp1)
                         and (select state = 'pending' and code is null from private.private_products where medicine_id = mp2)
                         and not exists (select 1 from private.bgte_links where pharmacy_id = a and bgte_key = 'x3')); details := array_append(details, coalesce(mp1::text, 'null'));
-    names := array_append(names, 'the pharmacy product has its name, quantity, and the pharmacy''s own prices (file price 600; none -> its own rule on its own cost: 50 -> 65)'::text);
+    names := array_append(names, 'the pharmacy product has its name, quantity, and the pharmacy''s own prices (file price 600; none -> its own rule on its own cost: 50 -> 63)'::text);
     oks := array_append(oks, (select quantity = 6 and sale_price = 600 from public.inventory where pharmacy_id = a and medicine_id = mp1)
-                        and (select quantity = 20 and sale_price = 65 from public.inventory where pharmacy_id = a and medicine_id = mp2)
+                        and (select quantity = 20 and sale_price = 63 from public.inventory where pharmacy_id = a and medicine_id = mp2)
                         and (select unit_cost = 400 from private.inventory_costs where pharmacy_id = a and medicine_id = mp1)); details := array_append(details, 'prices');
     names := array_append(names, 'the registry medicine keeps the pharmacy''s file price (100), never the official one (120)'::text);
     oks := array_append(oks, (select quantity = 3 and sale_price = 100 from public.inventory where pharmacy_id = a and medicine_id = mreg)); details := array_append(details, 'registry price not used');
@@ -591,12 +591,12 @@ begin
     select sale_price into price0 from public.inventory where pharmacy_id = a and medicine_id = mp2;
     perform set_config('role', 'authenticated', true);
     perform set_config('request.jwt.claims', as_adm, true);
-    perform public.admin_set_pricing(2000, 40, 15, 5);
+    perform public.admin_set_pricing(200, 40, 15, 'nearest');
     perform set_config('request.jwt.claims', as_k, true);
     j := public.set_pharmacy_pricing(a, 40, 20);
     perform set_config('role', 'postgres', true);
     names := array_append(names, 'changing the rule (global, and by the co-owner for the pharmacy) changes no current price'::text);
-    oks := array_append(oks, (select sale_price from public.inventory where pharmacy_id = a and medicine_id = mp2) = price0 and price0 = 65
+    oks := array_append(oks, (select sale_price from public.inventory where pharmacy_id = a and medicine_id = mp2) = price0 and price0 = 63
                         and (j ->> 'custom')::boolean); details := array_append(details, concat_ws(' / ', price0, j::text));
     perform set_config('role', 'authenticated', true);
     perform set_config('request.jwt.claims', as_w, true);
@@ -608,7 +608,7 @@ begin
     perform set_config('role', 'postgres', true);
     names := array_append(names, 'recompute preview: counts + examples, nothing changed'::text);
     oks := array_append(oks, not (j ->> 'applied')::boolean and (j ->> 'changed')::int >= 2 and jsonb_array_length(j -> 'sample') >= 2
-                        and (select sale_price from public.inventory where pharmacy_id = a and medicine_id = mp2) = 65
+                        and (select sale_price from public.inventory where pharmacy_id = a and medicine_id = mp2) = 63
                         and not exists (select 1 from private.pricing_log where scope = 'recompute')); details := array_append(details, (j - 'sample')::text);
     perform set_config('role', 'authenticated', true);
     perform set_config('request.jwt.claims', as_o, true);
@@ -621,7 +621,7 @@ begin
     perform set_config('request.jwt.claims', as_k, true);
     perform public.set_pharmacy_pricing(a, null, null);
     perform set_config('request.jwt.claims', as_adm, true);
-    perform public.admin_set_pricing(2000, 25, 15, 5);
+    perform public.admin_set_pricing(200, 25, 15, 'nearest');
     perform set_config('role', 'postgres', true);
     names := array_append(names, 'back to the global rule changes no price either; every change is in the pricing log (global, pharmacy, recompute)'::text);
     oks := array_append(oks, (select sale_price from public.inventory where pharmacy_id = a and medicine_id = mp2) = 70
@@ -634,7 +634,7 @@ begin
     names := array_append(names, 'the new functions are closed to anon, open to authenticated; private tables have no client privilege'::text);
     oks := array_append(oks, not has_function_privilege('anon', 'public.bgte_match(uuid,jsonb)', 'execute')
                         and not has_function_privilege('anon', 'public.bgte_sync_chunk(uuid,jsonb,integer)', 'execute')
-                        and not has_function_privilege('anon', 'public.admin_set_pricing(numeric,numeric,numeric,numeric)', 'execute')
+                        and not has_function_privilege('anon', 'public.admin_set_pricing(numeric,numeric,numeric,text)', 'execute')
                         and has_function_privilege('authenticated', 'public.bgte_start_sync(uuid,text,boolean,boolean)', 'execute')
                         and not has_table_privilege('authenticated', 'private.bgte_links', 'select')
                         and not has_table_privilege('authenticated', 'private.inventory_costs', 'select')
