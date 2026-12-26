@@ -27,6 +27,7 @@ import { buildTemplate, downloadBlob } from '../import/template'
 import { ImportFileError, type Table } from '../import/types'
 import { parseBgteTable } from './parse'
 import { REQUIRED_ROLES, type BgteColumns, type BgteRole, type BgteRow, type ParsedFile } from './types'
+import { UndoImport } from './UndoImport'
 
 const MAX_FILE_LINES = 50000
 const ROLE_LABEL: BgteRole[] = ['name', 'stock', 'code', 'pump', 'price', 'expiry', 'form', 'dosage', 'ref', 'family']
@@ -631,6 +632,7 @@ export function BgteSync({ pharmacyId, pharmacyName, onBehalf = false }: { pharm
           {t.pro.import.downloadTemplate}
         </Button>
       </div>
+      {!onBehalf && <UndoImport pharmacyId={pharmacyId} onUndone={() => void reload()} />}
       {log.length > 0 && (
         <section>
           <h2 className="mb-2 text-lg font-bold">{tb.logTitle}</h2>
