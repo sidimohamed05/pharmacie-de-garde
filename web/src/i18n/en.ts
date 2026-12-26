@@ -1212,6 +1212,8 @@ const en: Messages = {
     },
   },
   transactions: {
+    correctedOnly: 'Sales changed after the closing:',
+    showAll: 'All sales',
     deletedAccount: 'Deleted account',
     expiry: 'Expiry date',
     title: 'Transactions',
@@ -2511,6 +2513,14 @@ const en: Messages = {
     saved: 'Saved.',
   },
   till: {
+    automatic: 'Counted as expected automatically; type an amount if it differs.',
+    changedAfter: {
+      one: '{n} sale changed afterwards',
+      two: '{n} sales changed afterwards',
+      few: '{n} sales changed afterwards',
+      many: '{n} sales changed afterwards',
+      other: '{n} sales changed afterwards',
+    },
     title: 'Till',
     own: 'Your own sales only.',
     daily: 'By day',

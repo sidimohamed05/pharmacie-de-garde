@@ -1,13 +1,14 @@
 import { Download, LoaderCircle, Wallet } from 'lucide-react'
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
-import { Navigate } from 'react-router'
+import { Link, Navigate, useSearchParams } from 'react-router'
 import { AmountEcho } from '../../components/AmountEcho'
 import { Alert, Button, Form, TextField } from '../../components/Form'
 import { DateText, MonthText, Num, Price, TimeOfDay } from '../../components/Numbers'
+import { Plural } from '../../components/Template'
 import { closeCash, getCashDay, getPaymentSummary, getSaleSettings, type CashDay, type PaymentSummary, type SalePaymentMethod } from '../../data'
 import { useI18n } from '../../i18n/context'
 import { amountDraft, parseAmount } from '../../lib/amount'
-import { addDays, nouakchottToday } from '../../lib/days'
+import { addDays, isDay, nouakchottToday } from '../../lib/days'
 import { buildWorkbook } from '../../lib/xlsx'
 import { methodName } from '../../pro/cart/methodName'
 import { proErrorMessage } from '../../pro/errors'
@@ -202,7 +203,10 @@ function Summary({ pharmacyId, name }: { pharmacyId: string; name: (code: string
 function Closing({ pharmacyId, name, readOnly }: { pharmacyId: string; name: (code: string) => string; readOnly: boolean }) {
   const { t, dir } = useI18n()
   const tc = t.till
-  const [day, setDay] = useState(nouakchottToday)
+  // The day is kept in the URL: coming back from the corrected sales shows the same closing.
+  const [params, setParams] = useSearchParams()
+  const asked = params.get('day')
+  const day = isDay(asked) && asked <= nouakchottToday() ? asked : nouakchottToday()
   const [data, setData] = useState<CashDay | null>(null)
   const [counted, setCounted] = useState<Record<string, string>>({})
   const [note, setNote] = useState('')
@@ -228,7 +232,9 @@ function Closing({ pharmacyId, name, readOnly }: { pharmacyId: string; name: (co
   }, [pharmacyId, day, version, t])
 
   const expected = data?.expected ?? []
-  const ready = expected.length > 0 && expected.every((e) => parseAmount(counted[e.method] ?? '') !== null)
+  const typed = (method: string) => (counted[method] ?? '').trim()
+  // Cash is counted by hand; an electronic field left empty counts what is expected.
+  const ready = expected.length > 0 && expected.every((e) => (e.method !== 'cash' && !typed(e.method)) || parseAmount(typed(e.method)) !== null)
 
   const submit = async (event: FormEvent) => {
     event.preventDefault()
@@ -237,7 +243,8 @@ function Closing({ pharmacyId, name, readOnly }: { pharmacyId: string; name: (co
     setError(null)
     setDone(false)
     try {
-      await closeCash(pharmacyId, day, expected.map((e) => ({ method: e.method, counted: parseAmount(counted[e.method])! })), note.trim(), key)
+      const entered = expected.filter((e) => typed(e.method)).map((e) => ({ method: e.method, counted: parseAmount(typed(e.method))! }))
+      await closeCash(pharmacyId, day, entered, note.trim(), key)
       setDone(true)
       setCounted({})
       setNote('')
@@ -280,7 +287,15 @@ function Closing({ pharmacyId, name, readOnly }: { pharmacyId: string; name: (co
           max={today}
           onChange={(e) => {
             if (!e.target.value) return
-            setDay(e.target.value)
+            const next = e.target.value
+            setParams(
+              (old) => {
+                const out = new URLSearchParams(old)
+                out.set('day', next)
+                return out
+              },
+              { replace: true },
+            )
             setData(null)
             setCounted({})
             setDone(false)
@@ -314,8 +329,14 @@ function Closing({ pharmacyId, name, readOnly }: { pharmacyId: string; name: (co
                         dir="ltr"
                         autoComplete="off"
                         value={counted[e.method] ?? ''}
+                        placeholder={e.method === 'cash' ? undefined : String(e.amount)}
                         onChange={(ev) => setCounted((c) => ({ ...c, [e.method]: amountDraft(ev.target.value) }))}
-                        hint={<AmountEcho text={counted[e.method] ?? ''} />}
+                        hint={
+                          <>
+                            <AmountEcho text={counted[e.method] ?? ''} />
+                            {e.method !== 'cash' && !typed(e.method) && <span className="text-slate">{tc.automatic}</span>}
+                          </>
+                        }
                       />
                     )}
                     {difference !== null && (
@@ -361,6 +382,14 @@ function Closing({ pharmacyId, name, readOnly }: { pharmacyId: string; name: (co
                       </p>
                     ))}
                     {c.note && <p className="text-slate">{c.note}</p>}
+                    {c.changed_ids && c.changed_ids.length > 0 && (
+                      <Link
+                        to={`/pro/transactions?p=custom&from=${day}&to=${day}&ids=${c.changed_ids.join(',')}`}
+                        className="mt-1 inline-flex min-h-11 items-center font-semibold text-warn-ink underline"
+                      >
+                        <Plural n={c.changed_ids.length} forms={tc.changedAfter} />
+                      </Link>
+                    )}
                   </li>
                 ))}
               </ul>

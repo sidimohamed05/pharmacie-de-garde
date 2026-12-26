@@ -224,8 +224,8 @@ begin
     names := array_append(names, 'worker: the till expects his own sales only (cash 1000, bankily 200)'::text);
     oks := array_append(oks, (j ->> 'own_only')::boolean and jsonb_array_length(j -> 'expected') = 2);
     details := array_append(details, (j -> 'expected')::text);
-    begin perform public.close_cash(a, today, '[{"method":"cash","counted":1000}]'); got := 'ok'; exception when others then got := sqlerrm; end;
-    names := array_append(names, 'closing without one of the expected methods is refused'::text);
+    begin perform public.close_cash(a, today, '[{"method":"bankily","counted":200}]'); got := 'ok'; exception when others then got := sqlerrm; end;
+    names := array_append(names, 'closing without the expected cash is refused'::text);
     oks := array_append(oks, got = 'invalid_closing'); details := array_append(details, got);
     perform public.close_cash(a, today, '[{"method":"cash","counted":990},{"method":"bankily","counted":200}]', 'manque 10', ck);
     perform public.close_cash(a, today, '[{"method":"cash","counted":990},{"method":"bankily","counted":200}]', 'manque 10', ck);

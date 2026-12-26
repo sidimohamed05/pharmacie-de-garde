@@ -206,6 +206,8 @@ export type CashClose = {
   own_only: boolean
   note: string | null
   lines: { method: string; expected: number; counted: number; difference: number }[]
+  /** 053 (absent before it): sales this closing counted whose payment was corrected afterwards. */
+  changed_ids?: string[]
 }
 /** own_only: a worker, who counts and closes his own sales. */
 export type CashDay = { own_only: boolean; expected: { method: string; amount: number }[]; closes: CashClose[] }
@@ -216,7 +218,10 @@ export async function getCashDay(pharmacyId: string, day: string): Promise<CashD
   return data as CashDay
 }
 
-/** Errors: invalid_closing, invalid_period, viewer_read_only. */
+/**
+ * counted: cash, and the electronic methods where another amount was typed; the others count themselves (053).
+ * Errors: invalid_closing, invalid_period, viewer_read_only.
+ */
 export async function closeCash(
   pharmacyId: string,
   day: string,

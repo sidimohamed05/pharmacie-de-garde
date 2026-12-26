@@ -1,6 +1,6 @@
 import { ArrowRightLeft, Download, History, LoaderCircle, Receipt, Search, TriangleAlert, Wallet } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { Link, Navigate } from 'react-router'
+import { Link, Navigate, useSearchParams } from 'react-router'
 import { Alert, Button } from '../../components/Form'
 import { DateText, Num, Price, TimeOfDay } from '../../components/Numbers'
 import { Template } from '../../components/Template'
@@ -82,6 +82,9 @@ function Log({ pharmacyId, canSeeProfit }: { pharmacyId: string; canSeeProfit: b
   const [more, setMore] = useState(false)
   const { methods, name } = useMethods(pharmacyId)
   const [editing, setEditing] = useState<Ticket | null>(null)
+  // Coming from a closing: only the sales corrected after it (?ids=…, with the day as the period).
+  const ids = useSearchParams()[0].get('ids')
+  const [version, setVersion] = useState(0)
 
   // The search waits for a pause in typing.
   useEffect(() => {
@@ -106,7 +109,15 @@ function Log({ pharmacyId, canSeeProfit }: { pharmacyId: string; canSeeProfit: b
     let active = true
     setRows(null)
     setError(null)
-    getSaleTickets(pharmacyId, { from: period.from, to: period.to, seller: seller || null, query })
+    const asked = { from: period.from, to: period.to, seller: seller || null, query }
+    const load = ids
+      ? getAllSaleTickets(pharmacyId, asked).then((all) => {
+          const wanted = new Set(ids.split(','))
+          const tickets = all.filter((r) => wanted.has(r.id))
+          return { total_count: tickets.length, tickets }
+        })
+      : getSaleTickets(pharmacyId, asked)
+    load
       .then((d) => {
         if (!active) return
         setRows(d.tickets)
@@ -116,7 +127,7 @@ function Log({ pharmacyId, canSeeProfit }: { pharmacyId: string; canSeeProfit: b
     return () => {
       active = false
     }
-  }, [pharmacyId, period.from, period.to, seller, query, t])
+  }, [pharmacyId, period.from, period.to, seller, query, ids, version, t])
 
   const loadMore = async () => {
     if (!rows) return
@@ -135,6 +146,7 @@ function Log({ pharmacyId, canSeeProfit }: { pharmacyId: string; canSeeProfit: b
   // The corrected sale is read again where it is in the list: the list does not jump back to its start.
   const changed = async (id: string) => {
     setEditing(null)
+    if (ids) return setVersion((v) => v + 1)
     const at = rows?.findIndex((r) => r.id === id) ?? -1
     if (at < 0) return
     try {
@@ -152,9 +164,20 @@ function Log({ pharmacyId, canSeeProfit }: { pharmacyId: string; canSeeProfit: b
         <Wallet size={18} aria-hidden="true" />
         {t.till.title}
       </Link>
-      <PeriodPicker period={period} onChange={setPeriod} />
+      {ids ? (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-card bg-warn-soft p-4">
+          <p className="font-semibold">
+            {tt.correctedOnly} <DateText day={period.from} />
+          </p>
+          <Link to="/pro/transactions" className="inline-flex min-h-11 items-center font-semibold text-teal-dark underline">
+            {tt.showAll}
+          </Link>
+        </div>
+      ) : (
+        <PeriodPicker period={period} onChange={setPeriod} />
+      )}
       {!canSeeProfit && <p className="rounded-card bg-white p-4 text-sm text-slate">{tt.ownOnly}</p>}
-      <div className={`grid gap-3 rounded-card bg-white p-4 ${canSeeProfit ? 'sm:grid-cols-2' : ''}`}>
+      <div className={`gap-3 rounded-card bg-white p-4 ${ids ? 'hidden' : 'grid'} ${canSeeProfit ? 'sm:grid-cols-2' : ''}`}>
         {canSeeProfit && (
           <label className="flex flex-col gap-1.5 text-sm font-medium">
             {tt.seller}
@@ -205,7 +228,7 @@ function Log({ pharmacyId, canSeeProfit }: { pharmacyId: string; canSeeProfit: b
           )}
         </>
       )}
-      <ExportButton pharmacyId={pharmacyId} filter={filter} canSeeProfit={canSeeProfit} rtl={dir === 'rtl'} methodName={name} />
+      {!ids && <ExportButton pharmacyId={pharmacyId} filter={filter} canSeeProfit={canSeeProfit} rtl={dir === 'rtl'} methodName={name} />}
       <BottomSheet open={editing !== null} onClose={() => setEditing(null)} title={t.tickets.changePayment}>
         {editing && (
           <ChangePayment key={editing.id} pharmacyId={pharmacyId} ticket={editing} methods={methods} onDone={() => void changed(editing.id)} />

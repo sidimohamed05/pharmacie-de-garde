@@ -1,4 +1,4 @@
--- Dawaï — test of 052_change_payment. Paste into the SQL Editor (after 052) and run.
+-- Dawaï — test of 052_change_payment. Paste into the SQL Editor (after 052 and 053) and run.
 -- Everything it creates is rolled back; only the result table is returned. Expected: every row « نجح ».
 create or replace function pg_temp.test_052()
 returns table (test text, result text, detail text)
@@ -147,12 +147,12 @@ begin
     oks := array_append(oks, got = 'day_closed_confirm'); details := array_append(details, got);
     j := public.change_sale_payments(a, k1, bank, true);
     t := public.cash_day(a, today) -> 'closes' -> 0 -> 'lines';
-    names := array_append(names, 'confirmed: the closing expects cash 0 (difference 0) and Bankily 200 (nothing counted: -200)'::text);
+    names := array_append(names, 'confirmed: the closing expects cash 0 and Bankily 200, neither shows a difference (053)'::text);
     oks := array_append(oks, (j ->> 'closes')::int = 1
       and exists (select 1 from jsonb_array_elements(t) l where l.value ->> 'method' = 'cash'
                   and (l.value ->> 'expected')::numeric = 0 and (l.value ->> 'difference')::numeric = 0)
       and exists (select 1 from jsonb_array_elements(t) l where l.value ->> 'method' = 'bankily'
-                  and (l.value ->> 'expected')::numeric = 200 and (l.value ->> 'difference')::numeric = -200));
+                  and (l.value ->> 'expected')::numeric = 200 and (l.value ->> 'difference')::numeric = 0));
     details := array_append(details, t::text);
     t := public.sale_tickets(a, today, today) -> 'tickets' -> 0;
     names := array_append(names, 'the history marks the change made on a closed day'::text);

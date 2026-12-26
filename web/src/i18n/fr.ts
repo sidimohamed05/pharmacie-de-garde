@@ -1212,6 +1212,8 @@ const fr: Messages = {
     },
   },
   transactions: {
+    correctedOnly: 'Ventes modifiées après la clôture :',
+    showAll: 'Toutes les ventes',
     deletedAccount: 'Compte supprimé',
     expiry: 'Péremption',
     title: 'Transactions',
@@ -2511,6 +2513,14 @@ const fr: Messages = {
     saved: 'Enregistré.',
   },
   till: {
+    automatic: 'Compté automatiquement comme l’attendu ; saisissez un montant s’il diffère.',
+    changedAfter: {
+      one: '{n} vente modifiée ensuite',
+      two: '{n} ventes modifiées ensuite',
+      few: '{n} ventes modifiées ensuite',
+      many: '{n} ventes modifiées ensuite',
+      other: '{n} ventes modifiées ensuite',
+    },
     title: 'Caisse',
     own: 'Vos ventes uniquement.',
     daily: 'Par jour',
