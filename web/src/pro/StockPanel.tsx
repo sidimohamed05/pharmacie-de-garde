@@ -9,7 +9,7 @@ import { StockScanButton, StockScanSheet } from './StockScan'
 import { Ltr, Num, Price } from '../components/Numbers'
 import { Plural, Template } from '../components/Template'
 import { useI18n } from '../i18n/context'
-import { matchesQuery } from '../lib/search'
+import { fold, searchText } from '../lib/search'
 import {
   addMedicine,
   addStockBatch,
@@ -20,6 +20,7 @@ import {
   getStockCosts,
   getStock,
   getStockExpirySummary,
+  peekPharmacyCatalog,
   getUnnamedItems,
   linkBarcode,
   removeFromStock,
@@ -60,13 +61,9 @@ type Filter = StockFilter
 // Errors are logged by the data layer; the list stays as it was (empty on first load).
 const fetchStock = (pharmacyId: string): Promise<StockItem[]> => getStock(pharmacyId).catch(() => [])
 const fetchCosts = (pharmacyId: string) => getStockCosts(pharmacyId).catch(() => new Map<string, number>())
-const fetchCatalog = (pharmacyId: string): Promise<Medicine[]> => getPharmacyCatalog(pharmacyId).catch(() => [])
+const fetchCatalog = (pharmacyId: string): Promise<Medicine[]> => getPharmacyCatalog(pharmacyId).catch(() => peekPharmacyCatalog(pharmacyId))
 const fetchUnnamed = (pharmacyId: string) => getUnnamedItems(pharmacyId).catch(() => new Set<string>())
 const fetchSummary = (pharmacyId: string): Promise<Map<string, ExpirySummary>> => getStockExpirySummary(pharmacyId).catch(() => new Map())
-
-function matches(m: Medicine, query: string): boolean {
-  return matchesQuery(query, [m.name, m.dci, m.form, m.barcode])
-}
 
 function levelOf(quantity: number): 'out' | 'low' | 'ok' {
   if (quantity <= 0) return 'out'
@@ -768,7 +765,8 @@ export function StockPanel({
 }) {
   const { t } = useI18n()
   const [items, setItems] = useState<StockItem[] | null>(null)
-  const [catalog, setCatalog] = useState<Medicine[]>([])
+  // The catalog of the last visit shows at once; it is read again below.
+  const [catalog, setCatalog] = useState<Medicine[]>(() => peekPharmacyCatalog(pharmacyId))
   const [query, setQuery] = useState('')
   const [localFilter, setLocalFilter] = useState<Filter>('all')
   const filter = controlledFilter ?? localFilter
@@ -787,19 +785,20 @@ export function StockPanel({
 
   useEffect(() => {
     let active = true
-    const apply = (list: StockItem[]) => {
-      if (active) setItems(list)
+    // The four reads go together: none needs the answer of another.
+    const load = () => {
+      void fetchStock(pharmacyId).then((list) => active && setItems(list))
       void fetchUnnamed(pharmacyId).then((ids) => active && setUnnamed(ids))
       void fetchSummary(pharmacyId).then((map) => active && setSummary(map))
       void fetchCosts(pharmacyId).then((map) => active && setCosts(map))
     }
-    fetchStock(pharmacyId).then(apply)
+    load()
     // Changes by another device (or a sale) appear live. A file import sends one event
     // per row: reload once when they stop arriving.
     let timer: ReturnType<typeof setTimeout> | undefined
     const unsubscribe = subscribeStock(pharmacyId, () => {
       clearTimeout(timer)
-      timer = setTimeout(() => void fetchStock(pharmacyId).then(apply), 400)
+      timer = setTimeout(load, 400)
     })
     return () => {
       active = false
@@ -819,10 +818,11 @@ export function StockPanel({
   }, [pharmacyId])
 
   const reload = async () => {
-    setItems(await fetchStock(pharmacyId))
-    setSummary(await fetchSummary(pharmacyId))
-    setCosts(await fetchCosts(pharmacyId))
-    setUnnamed(await fetchUnnamed(pharmacyId))
+    const [list, map, costMap, ids] = await Promise.all([fetchStock(pharmacyId), fetchSummary(pharmacyId), fetchCosts(pharmacyId), fetchUnnamed(pharmacyId)])
+    setItems(list)
+    setSummary(map)
+    setCosts(costMap)
+    setUnnamed(ids)
   }
 
   const named = (medicineId: string, name: string) => {
@@ -951,6 +951,18 @@ export function StockPanel({
   // The stock list only has shared barcodes; the catalog also has the pharmacy's own.
   const barcodes = useMemo(() => new Map(catalog.map((m) => [m.id, m.barcode])), [catalog])
   const searched = useDeferredValue(query)
+  // The text each row is searched in, prepared once per list rather than at every letter typed.
+  const haystacks = useMemo(
+    () =>
+      new Map(
+        (items ?? []).map((i) => [
+          i.medicine_id,
+          searchText([i.medicine.name, i.medicine.dci, i.medicine.form, i.medicine.barcode ?? barcodes.get(i.medicine_id)]),
+        ]),
+      ),
+    [items, barcodes],
+  )
+  const needle = useMemo(() => fold(searched), [searched])
   const visible = useMemo(
     () =>
       (items ?? [])
@@ -958,10 +970,10 @@ export function StockPanel({
           (i) =>
             (filter === 'all' ||
               (filter === 'noprice' ? i.sale_price === null : filter === 'unnamed' ? unnamed.has(i.medicine_id) : levelOf(i.quantity) === filter)) &&
-            matches({ ...i.medicine, barcode: i.medicine.barcode ?? barcodes.get(i.medicine_id) ?? null }, searched),
+            (needle === '' || haystacks.get(i.medicine_id)!.includes(needle)),
         )
         .sort((a, b) => LEVEL_ORDER[levelOf(a.quantity)] - LEVEL_ORDER[levelOf(b.quantity)]),
-    [items, filter, searched, barcodes, unnamed],
+    [items, filter, needle, haystacks, unnamed],
   )
   // A big stock (after an import) is shown by pages: the rows have several controls each.
   const listKey = `${filter}|${searched}`

@@ -58,14 +58,33 @@ export async function getStockAlertCounts(pharmacyId: string, threshold: number)
  * The catalog as this pharmacy sees it: the registry, and the medicines added by pharmacies (026),
  * except the ones a supervisor hid (unless this pharmacy has them). Barcodes include the pharmacy's own (imported, added by hand or linked after a scan).
  */
-export function getPharmacyCatalog(pharmacyId: string): Promise<CatalogMedicine[]> {
-  return allPages<CatalogMedicine>('getPharmacyCatalog', (from, to, withCount) =>
+export async function getPharmacyCatalog(pharmacyId: string): Promise<CatalogMedicine[]> {
+  const epoch = catalogEpoch
+  const list = await allPages<CatalogMedicine>('getPharmacyCatalog', (from, to, withCount) =>
     client()
       .rpc('pharmacy_catalog', { p_pharmacy_id: pharmacyId }, withCount ? { count: 'exact' } : {})
       .order('name')
       .order('id')
       .range(from, to),
   )
+  if (epoch === catalogEpoch) catalogs.set(pharmacyId, list) // not after a sign-out
+  return list
+}
+
+/*
+ * The last catalog read of each pharmacy, in memory only: a screen opened again shows it at once while it
+ * reads the fresh one (always: nothing is skipped, so it cannot stay stale). Forgotten on sign-out.
+ */
+const catalogs = new Map<string, CatalogMedicine[]>()
+let catalogEpoch = 0
+
+export function peekPharmacyCatalog(pharmacyId: string): CatalogMedicine[] {
+  return catalogs.get(pharmacyId) ?? []
+}
+
+export function forgetPharmacyCatalogs(): void {
+  catalogEpoch += 1
+  catalogs.clear()
 }
 
 /** Medicine with this exact barcode, shared or known to this pharmacy only. Null = unknown. */

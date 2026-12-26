@@ -3,6 +3,11 @@ export function fold(text: string): string {
   return text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim()
 }
 
+/** The fields of a row as one searchable text: `includes(fold(query))` answers like matchesQuery. */
+export function searchText(fields: (string | null | undefined)[]): string {
+  return fields.map((v) => (v ? fold(v) : '')).join('\n')
+}
+
 /** True when any of the fields contains the query (folded). An empty query matches everything. */
 export function matchesQuery(query: string, fields: (string | null | undefined)[]): boolean {
   const q = fold(query)
