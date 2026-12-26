@@ -1245,6 +1245,8 @@ const en: Messages = {
     summary: 'Summary',
     salesCount: 'Sales: {n}',
     reservationsCount: 'Reservations: {n}',
+    matchedOne: 'This medicine alone:',
+    matchedMany: 'The matching medicines alone ({n}):',
   },
   bgte: {
     adminLink: 'Import a file for this pharmacy',

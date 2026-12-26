@@ -1243,6 +1243,8 @@ const ar = {
     summary: 'الملخص',
     salesCount: 'عمليات البيع: {n}',
     reservationsCount: 'الحجوزات: {n}',
+    matchedOne: 'هذا الدواء وحده:',
+    matchedMany: 'الأدوية المطابقة وحدها ({n}):',
   },
   bgte: {
     adminLink: 'استيراد ملف نيابةً عن الصيدلية',

@@ -1245,6 +1245,8 @@ const fr: Messages = {
     summary: 'Résumé',
     salesCount: 'Ventes : {n}',
     reservationsCount: 'Réservations : {n}',
+    matchedOne: 'Ce médicament seul :',
+    matchedMany: 'Les médicaments trouvés seuls ({n}) :',
   },
   bgte: {
     adminLink: 'Importer un fichier pour cette pharmacie',

@@ -194,6 +194,8 @@ export type SalesLogTotals = {
   /** null for a worker. */
   profit: number | null
   methods: { method: string; amount: number }[]
+  /** 055 (absent before it): the medicines matching the search, alone. null without a search; profit null for a worker. */
+  matched?: { medicines: number; boxes: number; amount: number; profit: number | null } | null
   days: { day: string; operations: number; total: number }[]
 }
 

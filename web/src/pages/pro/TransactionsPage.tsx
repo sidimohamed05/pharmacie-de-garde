@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 import { Link, Navigate, useSearchParams } from 'react-router'
 import { Alert, Button } from '../../components/Form'
 import { DateText, Num, Price, TimeOfDay } from '../../components/Numbers'
-import { Template } from '../../components/Template'
+import { Plural, Template } from '../../components/Template'
 import { BottomSheet } from '../../components/ui/BottomSheet'
 import {
   changeSalePayments,
@@ -522,6 +522,7 @@ function SummaryBar({ sums, canSeeProfit, methodName }: { sums: SalesLogTotals; 
           </p>
         </div>
       </div>
+      {sums.matched && <Matched matched={sums.matched} canSeeProfit={canSeeProfit} />}
       {parts.length > 0 && (
         <ul aria-label={t.till.byMethod} className="flex gap-2 overflow-x-auto">
           {parts.map((p) => (
@@ -532,6 +533,26 @@ function SummaryBar({ sums, canSeeProfit, methodName }: { sums: SalesLogTotals; 
         </ul>
       )}
     </section>
+  )
+}
+
+/** What was sold of the searched medicine alone: the figures above count its sales whole. */
+function Matched({ matched, canSeeProfit }: { matched: NonNullable<SalesLogTotals['matched']>; canSeeProfit: boolean }) {
+  const { t } = useI18n()
+  const tt = t.transactions
+  return (
+    <p className="rounded-control bg-mist px-3 py-2 text-sm font-semibold">
+      {matched.medicines > 1 ? <Template text={tt.matchedMany} values={{ n: <Num value={matched.medicines} /> }} /> : tt.matchedOne}{' '}
+      <Plural n={matched.boxes} forms={t.stats.boxesCount} />
+      {' · '}
+      <Price value={matched.amount} />
+      {canSeeProfit && matched.profit !== null && (
+        <span className="text-teal-dark">
+          {' · '}
+          {tt.profit}: <Price value={matched.profit} />
+        </span>
+      )}
+    </p>
   )
 }
 
