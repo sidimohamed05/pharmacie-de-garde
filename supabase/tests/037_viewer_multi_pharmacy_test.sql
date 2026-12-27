@@ -110,6 +110,7 @@ begin
           'get_purchase_settings', 'list_suppliers', 'list_purchases', 'get_purchase', 'purchase_alerts', 'purchase_stats', -- 056 / 057: reading
           'supplier_statement', -- 061: reading
           'stock_alert_export', -- 070: reading
+          'get_invoice_settings', 'sale_invoice', -- 071: reading
           'list_customers', 'customer_statement', -- 062: reading
           'gti_last', 'party_transactions', 'party_summary', 'supplier_price_memory', 'list_supplier_directory', -- 063: reading
           'get_pricing_rules', -- 046: the margin rule is public information for any signed-in account
