@@ -3,7 +3,7 @@ import { useEffect, useId, useMemo, useRef, useState, type ReactNode, type Ref }
 import { useBestSellers } from '../hooks/useBestSellers'
 import { useDebounced } from '../hooks/useDebounced'
 import { useI18n } from '../i18n/context'
-import { buildSuggestIndex, suggest, SUGGEST_DELAY_MS, SUGGEST_LIMIT, SUGGEST_MIN, type Suggestible, type Suggestion } from '../lib/suggest'
+import { buildSuggestIndex, suggest, suggestExact, SUGGEST_DELAY_MS, SUGGEST_LIMIT, SUGGEST_MIN, type Suggestible, type Suggestion } from '../lib/suggest'
 
 /**
  * A box where the pharmacist types a medicine name: suggestions from the second letter, typing
@@ -69,13 +69,25 @@ export function MedicineSuggestBox<T extends Suggestible>({
   const soldRank = useBestSellers(pharmacyId)
   const index = useMemo(() => buildSuggestIndex(items), [items])
   const settled = useDebounced(value.trim(), SUGGEST_DELAY_MS)
-  const results = useMemo(
-    () => suggest(index, settled, { stockIds, soldRank }, limit),
+  // The exact matches at once; those found despite a typing mistake are added under them a moment later.
+  const exact = useMemo(
+    () => suggestExact(index, settled, { stockIds, soldRank }, limit),
     [index, settled, stockIds, soldRank, limit],
   )
-  // The highlighted row follows the results: back to the first one when they change.
-  const [active, setActive] = useState({ forResults: results, row: 0 })
-  const row = active.forResults === results ? active.row : 0
+  const [completed, setCompleted] = useState<{ of: typeof exact; results: Suggestion<T>[] } | null>(null)
+  useEffect(() => {
+    const complete = exact.complete
+    if (!complete) return
+    // After the screen has shown the exact matches (and given up if another letter arrives first).
+    const timer = window.setTimeout(() => setCompleted({ of: exact, results: complete() }), 30)
+    return () => window.clearTimeout(timer)
+  }, [exact])
+  const whole = completed?.of === exact ? completed.results : null
+  const results = whole ?? exact.results
+  const pending = exact.complete !== null && whole === null
+  // The highlighted row follows the answer: back to the first one when it changes (not when rows are added under it).
+  const [active, setActive] = useState({ forResults: exact, row: 0 })
+  const row = active.forResults === exact ? active.row : 0
   const listRef = useRef<HTMLUListElement>(null)
   // Prominent box only: the list is open while the box has the focus, until Escape.
   const [open, setOpen] = useState(false)
@@ -83,11 +95,11 @@ export function MedicineSuggestBox<T extends Suggestible>({
 
   useEffect(() => {
     listRef.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' })
-  }, [row, results])
+  }, [row, exact])
 
   const move = (step: number) => {
     if (results.length === 0) return
-    setActive({ forResults: results, row: (row + step + results.length) % results.length })
+    setActive({ forResults: exact, row: (row + step + results.length) % results.length })
   }
   const pick = (s: Suggestion<T> | undefined) => {
     if (s && choosable(s)) onPick(s.item)
@@ -105,7 +117,7 @@ export function MedicineSuggestBox<T extends Suggestible>({
 
   const list = showList ? (
     results.length === 0 ? (
-      !typing && <div className={empty} onMouseDown={(e) => e.preventDefault()}>{noMatch ?? ts.noMatch}</div>
+      !typing && !pending && <div className={empty} onMouseDown={(e) => e.preventDefault()}>{noMatch ?? ts.noMatch}</div>
     ) : (
       <ul
         ref={listRef}
@@ -129,7 +141,7 @@ export function MedicineSuggestBox<T extends Suggestible>({
               className={`flex min-h-12 shrink-0 items-center justify-between gap-3 px-3 py-2.5 ${
                 disabled ? 'cursor-default' : 'cursor-pointer'
               } ${selected && !disabled ? 'bg-teal-soft' : !disabled ? 'hover:bg-teal-soft' : ''}`}
-              onMouseMove={() => !selected && setActive({ forResults: results, row: i })}
+              onMouseMove={() => !selected && setActive({ forResults: exact, row: i })}
               // mousedown, not click: the box keeps its focus (the phone keyboard stays open until the choice).
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => pick(s)}
@@ -221,7 +233,8 @@ export function MedicineSuggestBox<T extends Suggestible>({
                 const text = e.currentTarget.value.trim()
                 if (onSubmitText?.(text)) return e.preventDefault()
                 // Enter typed faster than the suggestions: answer for what is written now, not for the old letters.
-                const best = text === settled ? results[row] : suggest(index, text, { stockIds, soldRank }, limit)[0]
+                const shown = text === settled ? results[row] : undefined
+                const best = shown ?? (text === settled && !pending ? undefined : suggest(index, text, { stockIds, soldRank }, limit)[0])
                 if (!best) return
                 e.preventDefault()
                 pick(best)
