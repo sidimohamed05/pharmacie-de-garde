@@ -1,5 +1,5 @@
 -- Dawaï — test of 072_clock_gps. Paste into the SQL Editor (after 072) and run.
--- Everything it creates is rolled back; only the result table is returned. Expected: every row « نجح » (17 rows).
+-- Everything it creates is rolled back; only the result table is returned. Expected: every row « نجح » (16 rows).
 create or replace function pg_temp.test_072()
 returns table (test text, result text, detail text)
 language plpgsql
