@@ -529,7 +529,7 @@ Tout est collé dans Supabase, testé (toutes les lignes « نجح »), le code 
 - Ordre obligatoire : (1) push ; (2) l'utilisateur confirme que le champ du code est en ligne ; (3) Supabase : `Email OTP Length` = 6, puis `{{ .Token }}` dans les modèles « Confirm signup » et « Reset password ».
 - Vérifié : build, 60 tests, Chromium 390 px avec faux backend. Pas de migration.
 
-### 2026-12-27 — 072 الحضور بالزر والموقع (حذف التعرف على الوجه؛ المغادرة من أي مكان بقرار المستخدم) — ⏳ commit محلي، بانتظار لصق 072 ثم إذن الدفع
+### 2026-12-27 — 072 الحضور بالزر والموقع (حذف التعرف على الوجه؛ المغادرة من أي مكان بقرار المستخدم) — ✅ لُصقت ونجحت 16/16 (أكّده المستخدم) ودُفعت؛ ⏳ تجربة /pro/clock على الهاتف
 - الترتيب: `supabase/tests/072_precheck.sql` (قراءة فقط) ← لصق `072_clock_gps.sql` ← `072_clock_gps_test.sql` (16 سطراً) ← دفع.
 - محلياً (Postgres 17): 072 = 16/16؛ 015 صار 244 (كان 242)؛ الباقي كما هو. إخفاقات موجودة من قبل: 015_clock_wrappers (20/21)، 017 (27/28)، 035 (stubs).
 - دوال `check_in`/`check_out` القديمة وجداول الوجه باقية. **تنظيف لاحق (migration منفصلة)**: عدّل أولاً `remove_member` (033) و`delete_my_account` إن ذكرت الجدول، ثم احذف `check_in`/`check_out` (public + private)، `enroll_face`، `my_face_status`، `delete_my_face`، `delete_my_face_device`، `private.verify_presence/verify_face/to_embedding/face_match_threshold/max_face_references/max_face_devices`، `private.face_embeddings`، وامتداد `vector`.
