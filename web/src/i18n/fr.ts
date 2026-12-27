@@ -3131,7 +3131,8 @@ const fr: Messages = {
     reference: 'N° de transaction',
     drugSheet: 'Médicaments',
     txHeaders: ['Date', 'Heure', 'N° de vente', 'Type', 'Employé', 'Médicaments', 'Total', 'Remise'],
-    drugHeaders: ['Date', 'Heure', 'N° de vente', 'Médicament', 'Forme', 'Quantité', 'Prix initial', 'Prix payé', 'Remise', 'Montant', 'Modifié par', 'Péremption'],
+    drugHeaders: ['Date', 'Heure', 'N° de vente', 'Employé', 'Médicament', 'Forme', 'Quantité', 'Prix unitaire', 'Sous-total', 'Remise', 'Paiement'],
+    drugMoreHeaders: ['Prix initial', 'Modifié par', 'Péremption'],
   },
   returns: {
     cancelSale: 'Annuler toute la vente',
