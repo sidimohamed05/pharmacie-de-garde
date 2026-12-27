@@ -339,6 +339,9 @@
     background: #fff !important;
     min-height: 0 !important;
     height: auto !important;
+    /* An Arabic page starts at the right: anything too wide would push the paper's start off it. */
+    direction: ltr;
+    min-width: 0 !important;
   }
   body:has(> .invoice-print) > :not(.invoice-print) {
     display: none !important;
@@ -346,5 +349,8 @@
   body > .invoice-print {
     display: block;
     page: invoice;
+    /* A length of the paper (A4 less the margins), not of the screen: some browsers lay the page out wider. */
+    width: 100%;
+    max-width: 186mm;
   }
 }

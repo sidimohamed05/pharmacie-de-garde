@@ -15,19 +15,20 @@ const when = new Intl.DateTimeFormat('fr-FR', {
   timeZone: 'Africa/Nouakchott',
 })
 
-const head = 'border border-black px-1.5 py-1 font-bold'
-const cell = 'border border-black px-1.5 py-1 align-top'
-const figure = `${cell} text-end whitespace-nowrap tabular-nums`
+const head = 'border border-black px-1 py-1 font-bold'
+const cell = 'border border-black px-1 py-1 align-top'
+// A very large amount goes on two lines rather than over its neighbour.
+const figure = `${cell} text-end tabular-nums wrap-anywhere`
 
 export function InvoicePaper({ invoice }: { invoice: SaleInvoice }) {
   const { header } = invoice
   return (
-    <article dir="ltr" lang="fr" className="bg-white text-start text-[13px] leading-snug text-black">
+    <article dir="ltr" lang="fr" className="min-w-[34rem] bg-white text-start text-[13px] leading-snug text-black print:min-w-0">
       <header className="flex items-start justify-between gap-4 border-b-2 border-black pb-3">
         <div className="flex min-w-0 items-start gap-3">
           {invoice.logo && <img src={invoice.logo} alt="" className="max-h-16 max-w-24 shrink-0 object-contain" />}
           <div className="min-w-0">
-            <p className="text-lg font-extrabold break-words" dir="auto">
+            <p className="text-lg font-extrabold wrap-anywhere" dir="auto">
               {header.name}
             </p>
             {header.nif && <p>NIF : {header.nif}</p>}
@@ -36,9 +37,9 @@ export function InvoicePaper({ invoice }: { invoice: SaleInvoice }) {
         <p className="shrink-0 text-lg font-extrabold">FACTURE</p>
       </header>
 
-      <dl className="my-3 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5">
+      <dl className="my-3 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-0.5">
         <dt className="font-bold">Client :</dt>
-        <dd>
+        <dd className="wrap-anywhere">
           <bdi>{invoice.customer ?? 'Client cash'}</bdi>
         </dd>
         <dt className="font-bold">Référence :</dt>
@@ -53,7 +54,15 @@ export function InvoicePaper({ invoice }: { invoice: SaleInvoice }) {
         </p>
       )}
 
-      <table className="w-full border-collapse">
+      {/* Fixed shares of the page: no content can widen the table. */}
+      <table className="w-full table-fixed border-collapse">
+        <colgroup>
+          <col className="w-[18%]" />
+          <col className="w-[41%]" />
+          <col className="w-[8%]" />
+          <col className="w-[15%]" />
+          <col className="w-[18%]" />
+        </colgroup>
         <thead>
           <tr>
             <th className={`${head} text-start`}>Code/REF</th>
@@ -66,11 +75,8 @@ export function InvoicePaper({ invoice }: { invoice: SaleInvoice }) {
         <tbody>
           {invoice.lines.map((line, i) => (
             <tr key={i} className="break-inside-avoid">
-              <td className={`${cell} break-all`}>
-                {/* Room for a 13-digit barcode on one line. */}
-                <span className="inline-block min-w-[13ch] tabular-nums">{line.code}</span>
-              </td>
-              <td className={`${cell} w-full break-words`}>{line.name}</td>
+              <td className={`${cell} tabular-nums wrap-anywhere`}>{line.code}</td>
+              <td className={`${cell} wrap-anywhere`}>{line.name}</td>
               <td className={figure}>{line.quantity}</td>
               <td className={figure}>{amount.format(line.unit_price)}</td>
               <td className={figure}>{amount.format(line.subtotal)}</td>
@@ -93,7 +99,7 @@ export function InvoicePaper({ invoice }: { invoice: SaleInvoice }) {
       </dl>
 
       {(header.phones.length > 0 || header.bank_account || header.bank_name) && (
-        <footer className="mt-6 break-inside-avoid border-t border-black pt-2 text-center">
+        <footer className="mt-6 break-inside-avoid border-t border-black pt-2 text-center wrap-anywhere">
           {header.phones.length > 0 && <p>Tél : {header.phones.map(formatPhone).join('  ·  ')}</p>}
           {(header.bank_name || header.bank_account) && (
             <p>Compte bancaire : {[header.bank_name, header.bank_account].filter(Boolean).join(' — ')}</p>
