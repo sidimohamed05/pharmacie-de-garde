@@ -1,5 +1,5 @@
-import { CalendarClock, CalendarOff, CircleX, FileUp, Minus, PackagePlus, Pencil, Plus, ScanBarcode, Search, Tag as TagIcon, Trash2, TriangleAlert } from 'lucide-react'
-import { useDeferredValue, useEffect, useMemo, useState, type FormEvent } from 'react'
+import { CalendarClock, CalendarOff, CircleX, FileUp, LoaderCircle, Minus, PackagePlus, Pencil, Plus, ScanBarcode, Search, Tag as TagIcon, Trash2, TriangleAlert } from 'lucide-react'
+import { useDeferredValue, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
 import { Alert, Button, Form, TextField } from '../components/Form'
 import { BottomSheet } from '../components/ui/BottomSheet'
@@ -8,6 +8,7 @@ import { scanNote } from './boxScan'
 import { StockScanButton, StockScanSheet } from './StockScan'
 import { Ltr, Num, Price } from '../components/Numbers'
 import { Plural, Template } from '../components/Template'
+import { useAuth } from '../auth/context'
 import { useI18n } from '../i18n/context'
 import { fold, searchText } from '../lib/search'
 import {
@@ -21,6 +22,8 @@ import {
   getStock,
   getStockExpirySummary,
   peekPharmacyCatalog,
+  peekStockSnapshot,
+  stockSnapshotKeeper,
   getUnnamedItems,
   linkBarcode,
   removeFromStock,
@@ -58,12 +61,8 @@ type Medicine = CatalogMedicine
 export type StockFilter = 'all' | 'low' | 'out' | 'noprice' | 'unnamed'
 type Filter = StockFilter
 
-// Errors are logged by the data layer; the list stays as it was (empty on first load).
-const fetchStock = (pharmacyId: string): Promise<StockItem[]> => getStock(pharmacyId).catch(() => [])
-const fetchCosts = (pharmacyId: string) => getStockCosts(pharmacyId).catch(() => new Map<string, number>())
+// Errors are logged by the data layer.
 const fetchCatalog = (pharmacyId: string): Promise<Medicine[]> => getPharmacyCatalog(pharmacyId).catch(() => peekPharmacyCatalog(pharmacyId))
-const fetchUnnamed = (pharmacyId: string) => getUnnamedItems(pharmacyId).catch(() => new Set<string>())
-const fetchSummary = (pharmacyId: string): Promise<Map<string, ExpirySummary>> => getStockExpirySummary(pharmacyId).catch(() => new Map())
 
 function levelOf(quantity: number): 'out' | 'low' | 'ok' {
   if (quantity <= 0) return 'out'
@@ -105,7 +104,7 @@ function MedicineLabel({ m }: { m: Medicine }) {
 }
 
 const qtyInputClass =
-  'h-10 w-20 rounded-control border border-edge bg-white px-2 text-center tabular-nums focus-visible:border-navy focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-navy'
+  'h-10 w-20 rounded-control border border-edge bg-white px-2 text-center tabular-nums disabled:opacity-50 focus-visible:border-navy focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-navy'
 const iconButtonClass =
   'flex size-10 shrink-0 items-center justify-center rounded-control border border-edge bg-white text-navy hover:border-teal hover:bg-teal-soft disabled:cursor-not-allowed disabled:opacity-50'
 
@@ -119,7 +118,7 @@ function parseQuantity(text: string): number | null {
  * Under a stock row: what the dates say. Red + icon when boxes have expired (never sold, not shown to
  * citizens), amber + icon when some expire within 3 months, else only a quiet link. Opens the batches.
  */
-function ExpiryLine({ summary, quantity, onOpen, name }: { summary: ExpirySummary | undefined; quantity: number; onOpen: () => void; name: string }) {
+function ExpiryLine({ summary, quantity, onOpen, name, disabled }: { summary: ExpirySummary | undefined; quantity: number; onOpen: () => void; name: string; disabled: boolean }) {
   const { t } = useI18n()
   const tx = t.expiry
   const expired = summary?.expired ?? 0
@@ -131,8 +130,9 @@ function ExpiryLine({ summary, quantity, onOpen, name }: { summary: ExpirySummar
     <button
       type="button"
       onClick={onOpen}
+      disabled={disabled}
       aria-label={`${tx.manage} — ${name}`}
-      className={`-my-1 inline-flex min-h-8 flex-wrap items-center gap-x-2 gap-y-0.5 rounded-control px-1 text-xs font-medium hover:bg-teal-soft focus-visible:outline-2 focus-visible:outline-teal ${tone}`}
+      className={`-my-1 inline-flex min-h-8 flex-wrap items-center gap-x-2 gap-y-0.5 rounded-control px-1 text-xs font-medium hover:bg-teal-soft disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-teal ${tone}`}
     >
       <Icon size={14} aria-hidden="true" />
       {expired > 0 ? (
@@ -161,12 +161,15 @@ function ExpiryLine({ summary, quantity, onOpen, name }: { summary: ExpirySummar
 function QuantityControl({
   item,
   busy,
+  locked,
   onAdjust,
   onSet,
   onAddBatch,
 }: {
   item: StockItem
   busy: boolean
+  /** The quantity shown is not yet confirmed by the server: nothing can be changed. */
+  locked: boolean
   onAdjust: (delta: number) => void
   onSet: (quantity: number) => void
   /** « + » opens the new-batch form, where the expiry date can be entered (optional). */
@@ -189,7 +192,7 @@ function QuantityControl({
         type="button"
         className={iconButtonClass}
         aria-label={`${t.pro.stock.decrease} — ${name}`}
-        disabled={busy || item.quantity <= 0}
+        disabled={busy || locked || item.quantity <= 0}
         onClick={() => onAdjust(-1)}
       >
         <Minus size={18} aria-hidden="true" />
@@ -199,6 +202,7 @@ function QuantityControl({
         inputMode="numeric"
         aria-label={`${t.pro.stock.quantity} — ${name}`}
         className={qtyInputClass}
+        disabled={locked}
         value={draft ?? String(item.quantity)}
         onFocus={(e) => e.target.select()}
         onChange={(e) => setDraft(e.target.value.replace(/\D/g, '').slice(0, 6))}
@@ -216,7 +220,7 @@ function QuantityControl({
         className={iconButtonClass}
         aria-label={`${t.expiry.addBatch} — ${name}`}
         title={t.expiry.addBatch}
-        disabled={busy || item.quantity >= MAX_QUANTITY}
+        disabled={busy || locked || item.quantity >= MAX_QUANTITY}
         onClick={onAddBatch}
       >
         <Plus size={18} aria-hidden="true" />
@@ -445,7 +449,7 @@ function PriceForm({ item, onSave, onDone }: { item: StockItem; onSave: (medicin
 }
 
 /** Sale price on a stock row: the price, or « no price » (word + icon). The owner taps it to change it. */
-function PriceLabel({ item, onEdit }: { item: StockItem; onEdit?: () => void }) {
+function PriceLabel({ item, onEdit, disabled }: { item: StockItem; onEdit?: () => void; disabled: boolean }) {
   const { t } = useI18n()
   const body =
     item.sale_price === null ? (
@@ -463,8 +467,9 @@ function PriceLabel({ item, onEdit }: { item: StockItem; onEdit?: () => void }) 
     <button
       type="button"
       onClick={onEdit}
+      disabled={disabled}
       aria-label={`${t.pro.stock.priceAction} — ${item.medicine.name}`}
-      className="-my-1 inline-flex min-h-8 items-center gap-1.5 rounded-control px-1 text-xs hover:bg-teal-soft focus-visible:outline-2 focus-visible:outline-teal"
+      className="-my-1 inline-flex min-h-8 items-center gap-1.5 rounded-control px-1 text-xs hover:bg-teal-soft disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-teal"
     >
       {body}
       <Pencil size={12} aria-hidden="true" className="text-slate" />
@@ -513,7 +518,8 @@ function AddMedicineSheet({
 
   return (
     <BottomSheet open={open} onClose={close} title={step.kind === 'new' ? t.pro.stock.newMedicineTitle : t.pro.stock.addButton}>
-      {step.kind === 'chosen' ? (
+      {/* Built only while open: the search index of the whole catalog is not prepared for a closed sheet. */}
+      {!open ? null : step.kind === 'chosen' ? (
         <ChosenMedicineForm
           pharmacyId={pharmacyId}
           medicine={step.medicine}
@@ -750,21 +756,31 @@ function NewMedicineForm({
   )
 }
 
-/** Stock tab. The owner edits; a worker only reads (sales come later, by barcode). */
-export function StockPanel({
-  pharmacyId,
-  canEdit,
-  filter: controlledFilter,
-  onFilterChange,
-}: {
+type StockPanelProps = {
   pharmacyId: string
   canEdit: boolean
   /** Optional: filter kept by the parent (e.g. in the URL, so the summary can open "low"). */
   filter?: Filter
   onFilterChange?: (filter: Filter) => void
-}) {
+}
+
+/** Stock tab. The owner edits; a worker only reads (sales come later, by barcode). */
+export function StockPanel(props: StockPanelProps) {
+  const { user } = useAuth()
+  const cacheKey = `${user?.id}:${props.pharmacyId}:${props.canEdit}`
+  // Another account, pharmacy or right starts from nothing.
+  return <Stock key={cacheKey} cacheKey={cacheKey} {...props} />
+}
+
+function Stock({ cacheKey, pharmacyId, canEdit, filter: controlledFilter, onFilterChange }: StockPanelProps & { cacheKey: string }) {
   const { t } = useI18n()
-  const [items, setItems] = useState<StockItem[] | null>(null)
+  // What the last visit showed appears at once; editing waits for the server's answer.
+  const [kept] = useState(() => peekStockSnapshot(cacheKey))
+  const [keep] = useState(() => stockSnapshotKeeper(cacheKey))
+  const [fresh, setFresh] = useState(false)
+  const [failed, setFailed] = useState(false)
+  const readRef = useRef<() => Promise<void>>(() => Promise.resolve())
+  const [items, setItems] = useState<StockItem[] | null>(kept?.items ?? null)
   // The catalog of the last visit shows at once; it is read again below.
   const [catalog, setCatalog] = useState<Medicine[]>(() => peekPharmacyCatalog(pharmacyId))
   const [query, setQuery] = useState('')
@@ -777,28 +793,62 @@ export function StockPanel({
   const [adding, setAdding] = useState(false)
   const [barcodeItem, setBarcodeItem] = useState<StockItem | null>(null)
   const [priceItem, setPriceItem] = useState<StockItem | null>(null)
-  const [summary, setSummary] = useState<Map<string, ExpirySummary>>(new Map())
-  const [costs, setCosts] = useState<Map<string, number>>(new Map())
+  const [summary, setSummary] = useState<Map<string, ExpirySummary>>(kept?.summary ?? new Map())
+  const [costs, setCosts] = useState<Map<string, number>>(kept?.costs ?? new Map())
   const [batchesItem, setBatchesItem] = useState<{ item: StockItem; adding: boolean; prefill?: { expiry: string | null; lot: string | null } } | null>(null)
   const [scanOpen, setScanOpen] = useState(false)
-  const [unnamed, setUnnamed] = useState<Set<string>>(new Set())
+  const [unnamed, setUnnamed] = useState<Set<string>>(kept?.unnamed ?? new Set())
 
   useEffect(() => {
     let active = true
-    // The four reads go together: none needs the answer of another.
-    const load = () => {
-      void fetchStock(pharmacyId).then((list) => active && setItems(list))
-      void fetchUnnamed(pharmacyId).then((ids) => active && setUnnamed(ids))
-      void fetchSummary(pharmacyId).then((map) => active && setSummary(map))
-      void fetchCosts(pharmacyId).then((map) => active && setCosts(map))
+    let started = 0
+    // An older read that answers after a newer one must not bring old data back.
+    const newest = <V,>(apply: (value: V) => void) => {
+      let applied = 0
+      return (seq: number, value: V) => {
+        if (!active || seq < applied) return
+        applied = seq
+        apply(value)
+      }
     }
-    load()
+    const putItems = newest(setItems)
+    const putSummary = newest(setSummary)
+    const putCosts = newest(setCosts)
+    const putUnnamed = newest(setUnnamed)
+    const putState = newest((ok: boolean) => {
+      setFresh(ok)
+      setFailed(!ok)
+    })
+    // The four reads go together: none needs the answer of another. One that fails leaves what was shown.
+    const read = async () => {
+      const seq = ++started
+      const nothing = () => undefined // logged by the data layer
+      const list = getStock(pharmacyId).then(
+        (value) => {
+          putItems(seq, value)
+          return true
+        },
+        () => {
+          if (active) setItems((shown) => shown ?? [])
+          return false
+        },
+      )
+      const [ok] = await Promise.all([
+        list,
+        getStockExpirySummary(pharmacyId).then((value) => putSummary(seq, value), nothing),
+        getStockCosts(pharmacyId).then((value) => putCosts(seq, value), nothing),
+        getUnnamedItems(pharmacyId).then((value) => putUnnamed(seq, value), nothing), // a viewer is refused: none
+      ])
+      putState(seq, ok)
+    }
+    readRef.current = read
+    void read()
     // Changes by another device (or a sale) appear live. A file import sends one event
     // per row: reload once when they stop arriving.
     let timer: ReturnType<typeof setTimeout> | undefined
     const unsubscribe = subscribeStock(pharmacyId, () => {
       clearTimeout(timer)
-      timer = setTimeout(load, 400)
+      timer = setTimeout(read, 400)
     })
     return () => {
       active = false
@@ -808,6 +858,13 @@ export function StockPanel({
   }, [pharmacyId])
 
   useEffect(() => {
+    if (fresh && items) keep({ items, summary, costs, unnamed })
+  }, [fresh, items, summary, costs, unnamed, keep])
+
+  // The reference catalog is large: read after the stock, so that it does not slow it down.
+  const stockRead = fresh || failed
+  useEffect(() => {
+    if (!stockRead) return
     let active = true
     fetchCatalog(pharmacyId).then((list) => {
       if (active) setCatalog(list)
@@ -815,15 +872,9 @@ export function StockPanel({
     return () => {
       active = false
     }
-  }, [pharmacyId])
+  }, [pharmacyId, stockRead])
 
-  const reload = async () => {
-    const [list, map, costMap, ids] = await Promise.all([fetchStock(pharmacyId), fetchSummary(pharmacyId), fetchCosts(pharmacyId), fetchUnnamed(pharmacyId)])
-    setItems(list)
-    setSummary(map)
-    setCosts(costMap)
-    setUnnamed(ids)
-  }
+  const reload = () => readRef.current()
 
   const named = (medicineId: string, name: string) => {
     setItems((list) => list?.map((i) => (i.medicine_id === medicineId ? { ...i, medicine: { ...i.medicine, name } } : i)) ?? null)
@@ -1006,6 +1057,22 @@ export function StockPanel({
       )}
 
       {!canEdit && <Alert kind="info">{t.pro.stock.readOnly}</Alert>}
+      {failed ? (
+        <div className="flex flex-col items-start gap-2">
+          <Alert kind="error">{t.pro.stock.updateFailed}</Alert>
+          <Button type="button" variant="secondary" onClick={() => void reload()}>
+            {t.pro.stock.updateRetry}
+          </Button>
+        </div>
+      ) : (
+        !fresh &&
+        items !== null && (
+          <p role="status" className="inline-flex items-center gap-2 rounded-card bg-warn-soft p-3 text-sm font-medium">
+            <LoaderCircle size={18} aria-hidden="true" className="motion-safe:animate-spin" />
+            {t.pro.stock.updating}
+          </p>
+        )
+      )}
       {error && <Alert kind="error">{error}</Alert>}
       {notice && <Alert kind="success">{notice}</Alert>}
       {canEdit && counts.noprice > 0 && filter !== 'noprice' && (
@@ -1036,8 +1103,8 @@ export function StockPanel({
           </div>
           {canEdit && (
             <div className="flex flex-wrap gap-2">
-              <StockScanButton onClick={() => setScanOpen(true)} />
-              <Button type="button" onClick={() => setAdding(true)}>
+              <StockScanButton disabled={!fresh} onClick={() => setScanOpen(true)} />
+              <Button type="button" disabled={!fresh} onClick={() => setAdding(true)}>
                 <Plus size={18} aria-hidden="true" />
                 {t.pro.stock.addButton}
               </Button>
@@ -1094,7 +1161,7 @@ export function StockPanel({
                 <div className="flex w-full min-w-0 flex-col items-start gap-1 sm:w-auto sm:flex-1">
                   <MedicineLabel m={item.medicine} />
                   <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                    <PriceLabel item={item} onEdit={canEdit ? () => setPriceItem(item) : undefined} />
+                    <PriceLabel item={item} disabled={!fresh} onEdit={canEdit ? () => setPriceItem(item) : undefined} />
                     {costs.has(item.medicine_id) && (
                       <span className="text-xs text-slate">
                         <Template text={t.expiry.boughtAt} values={{ price: <Price value={costs.get(item.medicine_id)!} /> }} />
@@ -1102,8 +1169,8 @@ export function StockPanel({
                     )}
                     <StockBadge quantity={item.quantity} />
                   </span>
-                  <ExpiryLine summary={summary.get(item.medicine_id)} quantity={item.quantity} onOpen={() => setBatchesItem({ item, adding: false })} name={item.medicine.name} />
-                  {canEdit && filter === 'unnamed' && (
+                  <ExpiryLine disabled={!fresh} summary={summary.get(item.medicine_id)} quantity={item.quantity} onOpen={() => setBatchesItem({ item, adding: false })} name={item.medicine.name} />
+                  {canEdit && fresh && filter === 'unnamed' && (
                     <UnnamedForm pharmacyId={pharmacyId} medicineId={item.medicine_id} label={item.medicine.name} onNamed={(name) => named(item.medicine_id, name)} />
                   )}
                 </div>
@@ -1112,6 +1179,7 @@ export function StockPanel({
                     <QuantityControl
                       item={item}
                       busy={busyId === item.medicine_id}
+                      locked={!fresh}
                       onAdjust={(d) => void adjust(item.medicine_id, d)}
                       onSet={(q) => void setStock(item.medicine_id, q)}
                       onAddBatch={() => setBatchesItem({ item, adding: true })}
@@ -1121,6 +1189,7 @@ export function StockPanel({
                       className={iconButtonClass}
                       aria-label={`${t.pro.stock.barcodeAction} — ${item.medicine.name}`}
                       title={t.pro.stock.barcodeAction}
+                      disabled={!fresh}
                       onClick={() => setBarcodeItem(item)}
                     >
                       <ScanBarcode size={18} aria-hidden="true" className={item.medicine.barcode ?? barcodes.get(item.medicine_id) ? 'text-teal-dark' : 'text-slate'} />
@@ -1130,7 +1199,7 @@ export function StockPanel({
                       className={iconButtonClass}
                       aria-label={`${t.pro.stock.remove} — ${item.medicine.name}`}
                       title={t.pro.stock.remove}
-                      disabled={busyId === item.medicine_id}
+                      disabled={!fresh || busyId === item.medicine_id}
                       onClick={() => void remove(item)}
                     >
                       <Trash2 size={18} aria-hidden="true" className="text-slate" />

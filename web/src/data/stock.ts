@@ -59,7 +59,7 @@ export async function getStockAlertCounts(pharmacyId: string, threshold: number)
  * except the ones a supervisor hid (unless this pharmacy has them). Barcodes include the pharmacy's own (imported, added by hand or linked after a scan).
  */
 export async function getPharmacyCatalog(pharmacyId: string): Promise<CatalogMedicine[]> {
-  const epoch = catalogEpoch
+  const epoch = cacheEpoch
   const list = await allPages<CatalogMedicine>('getPharmacyCatalog', (from, to, withCount) =>
     client()
       .rpc('pharmacy_catalog', { p_pharmacy_id: pharmacyId }, withCount ? { count: 'exact' } : {})
@@ -67,7 +67,7 @@ export async function getPharmacyCatalog(pharmacyId: string): Promise<CatalogMed
       .order('id')
       .range(from, to),
   )
-  if (epoch === catalogEpoch) catalogs.set(pharmacyId, list) // not after a sign-out
+  if (epoch === cacheEpoch) catalogs.set(pharmacyId, list) // not after a sign-out
   return list
 }
 
@@ -76,15 +76,34 @@ export async function getPharmacyCatalog(pharmacyId: string): Promise<CatalogMed
  * reads the fresh one (always: nothing is skipped, so it cannot stay stale). Forgotten on sign-out.
  */
 const catalogs = new Map<string, CatalogMedicine[]>()
-let catalogEpoch = 0
+let cacheEpoch = 0
 
 export function peekPharmacyCatalog(pharmacyId: string): CatalogMedicine[] {
   return catalogs.get(pharmacyId) ?? []
 }
 
-export function forgetPharmacyCatalogs(): void {
-  catalogEpoch += 1
+/** What the stock screen showed last, in memory only: shown at once on the next visit, while it is read again. */
+export type StockSnapshot = { items: StockItem[]; summary: Map<string, ExpirySummary>; costs: Map<string, number>; unnamed: Set<string> }
+const snapshots = new Map<string, StockSnapshot>()
+
+/** `key` names who is looking at which pharmacy with which rights: one never sees what was kept for another. */
+export function peekStockSnapshot(key: string): StockSnapshot | undefined {
+  return snapshots.get(key)
+}
+
+/** For one screen: keeps what it shows, as long as nobody has signed out since it opened. */
+export function stockSnapshotKeeper(key: string): (snapshot: StockSnapshot) => void {
+  const epoch = cacheEpoch
+  return (snapshot) => {
+    if (epoch === cacheEpoch) snapshots.set(key, snapshot)
+  }
+}
+
+/** Sign-out: nothing of a pharmacy stays in memory. */
+export function forgetStockCache(): void {
+  cacheEpoch += 1
   catalogs.clear()
+  snapshots.clear()
 }
 
 /** Medicine with this exact barcode, shared or known to this pharmacy only. Null = unknown. */

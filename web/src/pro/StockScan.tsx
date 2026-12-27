@@ -13,16 +13,17 @@ import { scanNote } from './boxScan'
 const BarcodeScanner = lazy(() => import('../sell/BarcodeScanner').then((m) => ({ default: m.BarcodeScanner })))
 
 /** The button of the stock page: « scan a box » (opens the sheet). */
-export function StockScanButton({ onClick }: { onClick: () => void }) {
+export function StockScanButton({ onClick, disabled }: { onClick: () => void; disabled?: boolean }) {
   const { t } = useI18n()
   return (
     <button
       type="button"
+      disabled={disabled}
       onClick={() => {
         unlockFeedback()
         onClick()
       }}
-      className="inline-flex h-11 items-center gap-2 rounded-control border border-edge bg-white px-3 text-sm font-semibold text-navy hover:border-teal focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal"
+      className="inline-flex h-11 items-center gap-2 rounded-control border border-edge bg-white px-3 text-sm font-semibold text-navy hover:border-teal focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal disabled:cursor-not-allowed disabled:opacity-50"
     >
       <ScanBarcode size={18} aria-hidden="true" />
       {t.barcodes.scanBox}
