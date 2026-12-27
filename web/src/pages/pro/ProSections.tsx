@@ -11,6 +11,7 @@ import { getJoinCode, signOut, isManagerRole } from '../../data'
 import { useIsAdmin } from '../../pro/adminFlag'
 import { useI18n } from '../../i18n/context'
 import { AttendancePanel } from '../../pro/AttendancePanel'
+import { InvoiceSettingsPanel } from '../../pro/invoice/InvoiceSettingsPanel'
 import { JoinCodeCard } from '../../pro/JoinCodeCard'
 import { LeavePharmacy } from '../../pro/LeavePharmacy'
 import { OwnershipPanel } from '../../pro/OwnershipPanel'
@@ -206,6 +207,7 @@ function PharmacistSettingsPage() {
             <SettingsPanel membership={membership} onSaved={() => void refresh()} />
             <SaleSettingsPanel key={membership.pharmacy_id} pharmacyId={membership.pharmacy_id} />
             <SaleLocationPanel key={`location-${membership.pharmacy_id}`} pharmacyId={membership.pharmacy_id} />
+            <InvoiceSettingsPanel key={`invoice-${membership.pharmacy_id}`} pharmacyId={membership.pharmacy_id} />
             <PurchaseSettingsPanel key={`purchases-${membership.pharmacy_id}`} pharmacyId={membership.pharmacy_id} />
             <PricingPanel pharmacyId={membership.pharmacy_id} />
             <BackupPanel membership={membership} />

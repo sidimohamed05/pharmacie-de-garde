@@ -18,13 +18,15 @@ type Props = {
   onClose: () => void
   title: ReactNode
   children: ReactNode
+  /** Room for a document on a large screen. */
+  wide?: boolean
 }
 
 /**
  * Modal sheet from the bottom of the screen. Native <dialog>: focus is kept inside,
  * Esc closes it, the page behind is inert. A tap on the backdrop closes it too.
  */
-export function BottomSheet({ open, onClose, title, children }: Props) {
+export function BottomSheet({ open, onClose, title, children, wide = false }: Props) {
   const { t } = useI18n()
   const ref = useRef<HTMLDialogElement>(null)
   const titleId = useId()
@@ -44,7 +46,7 @@ export function BottomSheet({ open, onClose, title, children }: Props) {
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose()
       }}
-      className="m-0 mt-auto max-h-[85dvh] w-full max-w-none bg-transparent p-0 backdrop:bg-navy/45 sm:mx-auto sm:max-w-md"
+      className={`m-0 mt-auto max-h-[85dvh] w-full max-w-none bg-transparent p-0 backdrop:bg-navy/45 sm:mx-auto ${wide ? 'sm:max-w-3xl' : 'sm:max-w-md'}`}
     >
       <SheetSurface className="max-h-[85dvh] overflow-y-auto">
         <div className="mb-3 flex items-center justify-between gap-3">

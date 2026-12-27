@@ -8,6 +8,7 @@ import { BottomSheet } from '../../components/ui/BottomSheet'
 import {
   changeSalePayments,
   getAllSaleTickets,
+  isManagerRole,
   getSalesLogTotals,
   getSaleLocationFlags,
   getSaleTickets,
@@ -30,6 +31,7 @@ import { useMembership } from '../../pro/membership'
 import { PeriodPicker, usePeriod } from '../../pro/period'
 import { ProPage } from '../../pro/ProPage'
 import { ExcelButton } from '../../pro/ExcelButton'
+import { InvoiceSheet } from '../../pro/invoice/InvoiceSheet'
 import { downloadTickets } from '../../pro/sales/export'
 import { methodTone, useMethods } from '../../pro/sales/methods'
 import { ReturnBadge, ReturnBlock, ReturnForm } from '../../pro/sales/returns'
@@ -45,12 +47,28 @@ export default function TransactionsPage() {
   if (!membership || membership.status !== 'active') return <Navigate to="/pro" replace />
   return (
     <ProPage title={t.transactions.title} subtitle={<bdi>{membership.pharmacy.name}</bdi>} icon={Receipt} back="/pro" trail={[{ label: t.proNav.home, to: '/pro' }]}>
-      <Log key={membership.pharmacy_id} pharmacyId={membership.pharmacy_id} canSeeProfit={membership.role !== 'worker'} />
+      <Log
+        key={membership.pharmacy_id}
+        pharmacyId={membership.pharmacy_id}
+        canSeeProfit={membership.role !== 'worker'}
+        canIssue={membership.role !== 'viewer'}
+        canEditHeader={isManagerRole(membership.role)}
+      />
     </ProPage>
   )
 }
 
-function Log({ pharmacyId, canSeeProfit }: { pharmacyId: string; canSeeProfit: boolean }) {
+function Log({
+  pharmacyId,
+  canSeeProfit,
+  canIssue,
+  canEditHeader,
+}: {
+  pharmacyId: string
+  canSeeProfit: boolean
+  canIssue: boolean
+  canEditHeader: boolean
+}) {
   const { t, dir } = useI18n()
   const tt = t.transactions
   const [period, setPeriod] = usePeriod('7')
@@ -68,6 +86,8 @@ function Log({ pharmacyId, canSeeProfit }: { pharmacyId: string; canSeeProfit: b
   const ids = useSearchParams()[0].get('ids')
   const [version, setVersion] = useState(0)
   const [giving, setGiving] = useState<{ ticket: Ticket; mode: 'cancel' | 'return' } | null>(null)
+  // 071: the sale whose invoice is open.
+  const [invoicing, setInvoicing] = useState<string | null>(null)
 
   // Summary and day totals: the server's figures for these filters, whatever is loaded below.
   const [sums, setSums] = useState<SalesLogTotals | null>(null)
@@ -282,7 +302,7 @@ function Log({ pharmacyId, canSeeProfit }: { pharmacyId: string; canSeeProfit: b
                 </div>
                 <ul className="flex flex-col gap-2">
                   {g.tickets.map((r) => (
-                    <TicketCard key={r.id} ticket={r} flag={flags.get(r.id)} canSeeProfit={canSeeProfit} methodName={name} onChangePayment={() => setEditing(r)} onGiveBack={(mode) => setGiving({ ticket: r, mode })} />
+                    <TicketCard key={r.id} ticket={r} flag={flags.get(r.id)} canSeeProfit={canSeeProfit} methodName={name} onChangePayment={() => setEditing(r)} onGiveBack={(mode) => setGiving({ ticket: r, mode })} onInvoice={() => setInvoicing(r.id)} />
                   ))}
                 </ul>
               </section>
@@ -299,6 +319,9 @@ function Log({ pharmacyId, canSeeProfit }: { pharmacyId: string; canSeeProfit: b
         {editing && (
           <ChangePayment key={editing.id} pharmacyId={pharmacyId} ticket={editing} methods={methods} onDone={() => void changed(editing.id)} />
         )}
+      </BottomSheet>
+      <BottomSheet open={invoicing !== null} onClose={() => setInvoicing(null)} title={t.invoice.title} wide>
+        {invoicing && <InvoiceSheet key={invoicing} pharmacyId={pharmacyId} ticketId={invoicing} canIssue={canIssue} canEditHeader={canEditHeader} />}
       </BottomSheet>
       <BottomSheet open={giving !== null} onClose={() => setGiving(null)} title={giving?.mode === 'cancel' ? t.returns.cancelSale : t.returns.returnItems}>
         {giving && (
@@ -386,6 +409,7 @@ function TicketCard({
   methodName,
   onChangePayment,
   onGiveBack,
+  onInvoice,
 }: {
   ticket: Ticket
   flag?: SaleLocationFlag
@@ -393,6 +417,7 @@ function TicketCard({
   methodName: (code: string) => string
   onChangePayment: () => void
   onGiveBack: (mode: 'cancel' | 'return') => void
+  onInvoice: () => void
 }) {
   const { t } = useI18n()
   const tt = t.transactions
@@ -546,8 +571,11 @@ function TicketCard({
       {ticket.returns?.map((entry) => (
         <ReturnBlock key={entry.id} entry={entry} methodName={methodName} />
       ))}
-      {(ticket.can_change_payment || ticket.can_return) && (
-        <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap gap-2">
+          <Button type="button" variant="secondary" onClick={onInvoice}>
+            <Receipt size={18} aria-hidden="true" />
+            {t.invoice.get}
+          </Button>
           {ticket.can_change_payment && (
             <Button type="button" variant="secondary" onClick={onChangePayment}>
               <ArrowRightLeft size={18} aria-hidden="true" />
@@ -566,8 +594,7 @@ function TicketCard({
               </Button>
             </>
           )}
-        </div>
-      )}
+      </div>
     </li>
   )
 }

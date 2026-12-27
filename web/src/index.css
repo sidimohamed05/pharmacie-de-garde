@@ -322,3 +322,29 @@
     display: none !important;
   }
 }
+
+/* The invoice of a sale (071): when its sheet is open, printing gives the invoice alone, on A4. */
+.invoice-print {
+  display: none;
+}
+
+@page invoice {
+  size: A4;
+  margin: 12mm;
+}
+
+@media print {
+  html:has(.invoice-print),
+  body:has(> .invoice-print) {
+    background: #fff !important;
+    min-height: 0 !important;
+    height: auto !important;
+  }
+  body:has(> .invoice-print) > :not(.invoice-print) {
+    display: none !important;
+  }
+  body > .invoice-print {
+    display: block;
+    page: invoice;
+  }
+}

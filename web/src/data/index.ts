@@ -49,6 +49,8 @@ export * from './viewer'
 export * from './stock'
 // Cart sales, payments, log and cash closing (050).
 export * from './sales'
+// Invoices of sales, on request (071).
+export * from './invoices'
 // Sales inside the pharmacy only (059).
 export * from './saleLocation'
 // Suppliers, purchases, supplier debts (056, 057).
