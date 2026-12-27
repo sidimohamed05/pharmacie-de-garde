@@ -7,7 +7,7 @@ import { createSaleInvoice, getInvoiceSettings, getSaleInvoice, type InvoiceSett
 import { useI18n } from '../../i18n/context'
 import { isNativeApp } from '../../lib/native'
 import { proErrorMessage } from '../errors'
-import { InvoicePaper } from './InvoicePaper'
+import { InvoicePaper, InvoicePrint } from './InvoicePaper'
 
 /**
  * « Invoice » of one sale (071). Opening it only reads; a number is taken by the button inside, once. A viewer
@@ -133,12 +133,7 @@ export function InvoiceSheet({
           <InvoicePaper invoice={invoice} />
         </div>
         {/* What the printer gets: a copy outside the app, alone on the page (see index.css). */}
-        {createPortal(
-          <div className="invoice-print">
-            <InvoicePaper invoice={invoice} />
-          </div>,
-          document.body,
-        )}
+        {createPortal(<InvoicePrint invoice={invoice} />, document.body)}
       </div>
     )
 

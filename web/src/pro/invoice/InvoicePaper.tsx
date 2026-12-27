@@ -23,7 +23,7 @@ const figure = `${cell} text-end tabular-nums wrap-anywhere`
 export function InvoicePaper({ invoice }: { invoice: SaleInvoice }) {
   const { header } = invoice
   return (
-    <article dir="ltr" lang="fr" className="min-w-[34rem] bg-white text-start text-[13px] leading-snug text-black print:min-w-0">
+    <article dir="ltr" lang="fr" className="min-w-[34rem] bg-white text-start text-[13px] leading-snug text-black print:min-w-0 print:text-[12px]">
       <header className="flex items-start justify-between gap-4 border-b-2 border-black pb-3">
         <div className="flex min-w-0 items-start gap-3">
           {invoice.logo && <img src={invoice.logo} alt="" className="max-h-16 max-w-24 shrink-0 object-contain" />}
@@ -107,5 +107,18 @@ export function InvoicePaper({ invoice }: { invoice: SaleInvoice }) {
         </footer>
       )}
     </article>
+  )
+}
+
+/*
+ * What the printer gets (see index.css). The @page rule is unnamed, so it does not depend on a browser's support for
+ * named pages, and it exists only while an invoice is open.
+ */
+export function InvoicePrint({ invoice }: { invoice: SaleInvoice }) {
+  return (
+    <div className="invoice-print">
+      <style>{'@page { size: A4; margin: 12mm 15mm; }'}</style>
+      <InvoicePaper invoice={invoice} />
+    </div>
   )
 }
