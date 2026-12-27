@@ -1,80 +1,38 @@
+import type { SalePosition } from '../lib/saleLocation'
 import { client, fail, failServer, subscribeTable } from './client'
 import type { Unsubscribe } from './types'
 
 /*
- * Pharmacist side: face references (never readable), clocking in / out, attendance.
- * The face comparison and the distance are computed by the server only.
+ * Pharmacist side: clocking in / out and attendance. The server checks the position (072):
+ * the same rules as a sale inside the pharmacy, with the attendance radius.
  */
 
-export type FaceDeviceKind = 'phone' | 'computer'
-/** Null id and kind: references saved before devices were recorded (017). */
-export type FaceDevice = { device_id: string | null; kind: FaceDeviceKind | null; enrolled_at: string }
-export type FaceStatus = {
-  enrolled: boolean
-  references: number
-  enrolled_at: string | null
-  devices: FaceDevice[]
-  max_devices: number
-}
-
-/** Whether the signed-in user has face references (never the data itself). */
-export async function getFaceStatus(): Promise<FaceStatus> {
-  const { data, error } = await client().rpc('my_face_status')
-  if (error) failServer('getFaceStatus', error)
-  return data as FaceStatus
-}
-
-/** Saves 1–10 references for this device (replaces only this device's). Explicit consent is required. */
-export async function enrollFace(embeddings: number[][], device: { id: string; kind: FaceDeviceKind }): Promise<void> {
-  const { error } = await client().rpc('enroll_face', {
-    p_embeddings: embeddings,
-    p_consent: true,
-    p_device_id: device.id,
-    p_device_kind: device.kind,
-  })
-  if (error) failServer('enrollFace', error)
-}
-
-/** Removes the references of one device (null = those saved before 017). */
-export async function deleteMyFaceDevice(deviceId: string | null): Promise<void> {
-  const { error } = await client().rpc('delete_my_face_device', { p_device_id: deviceId })
-  if (error) failServer('deleteMyFaceDevice', error)
-}
-
-/** Removes the references of every device. */
-export async function deleteMyFace(): Promise<void> {
-  const { error } = await client().rpc('delete_my_face')
-  if (error) failServer('deleteMyFace', error)
-}
-
-/** Result codes of check_in / check_out (004, 005). */
+/** Result codes of clock_in_here / clock_out_here (072). */
 export type ClockCode =
   | 'ok'
-  | 'face_mismatch'
   | 'too_far'
-  | 'no_face_enrolled'
   | 'already_checked_in'
   | 'not_checked_in'
   | 'location_required'
+  | 'location_stale'
+  | 'location_inaccurate'
+  | 'mock_location'
   | 'pharmacy_location_missing'
-  | 'invalid_embedding'
 
 export type ClockResult = {
   result: ClockCode
   distance_m?: number | null
   radius_m?: number
-  demo_mode?: boolean
   check_in_at?: string
   check_out_at?: string
 }
 
-/** Clock in or out with a face embedding and the GPS position (null if unknown). */
-export async function clock(action: 'in' | 'out', embedding: number[], pos: { lat: number; lng: number } | null, pharmacyId: string | null = null): Promise<ClockResult> {
-  const { data, error } = await client().rpc(action === 'in' ? 'check_in' : 'check_out', {
-    p_embedding: embedding,
-    p_lat: pos?.lat ?? null,
-    p_lng: pos?.lng ?? null,
+/** Clock in or out. `location` null = no fix; `device`: an approved computer needs none. */
+export async function clock(action: 'in' | 'out', pharmacyId: string, location: SalePosition | null, device: string | null): Promise<ClockResult> {
+  const { data, error } = await client().rpc(action === 'in' ? 'clock_in_here' : 'clock_out_here', {
     p_pharmacy_id: pharmacyId,
+    p_location: location,
+    p_device: device,
   })
   if (error) failServer(action === 'in' ? 'checkIn' : 'checkOut', error)
   return data as ClockResult
@@ -117,7 +75,7 @@ export type Shift = {
   user_id: string
   check_in_at: string
   check_out_at: string | null
-  method: 'face' | 'pin'
+  method: 'gps' | 'face' | 'pin'
   distance_m: number | null
   profile: { full_name: string | null; email: string | null } | null
 }

@@ -1,4 +1,4 @@
-import { getFaceStatus, getOpenShift, getPresentCount, getStockAlertCounts, subscribeMyAttendance, subscribePharmacyAttendance, subscribePharmacyStatus, subscribeStock, type FaceStatus, type OpenShift } from '../data'
+import { getOpenShift, getPresentCount, getStockAlertCounts, subscribeMyAttendance, subscribePharmacyAttendance, subscribePharmacyStatus, subscribeStock, type OpenShift } from '../data'
 import { useLiveQuery } from '../hooks/useLiveQuery'
 import { LOW_STOCK_THRESHOLD } from './stockLevels'
 
@@ -34,16 +34,13 @@ export function useStockAlerts(pharmacyId: string): StockAlerts | null | undefin
   return q.state === 'ok' ? q.data : q.state === 'error' ? null : undefined
 }
 
-export type MyPresence = { shift: OpenShift; face: FaceStatus | null }
+export type MyPresence = { shift: OpenShift }
 
-/** The signed-in member's open shift and face status, live on their own attendance rows. */
+/** The signed-in member's open shift, live on their own attendance rows. */
 export function useMyPresence(pharmacyId: string, userId: string | undefined): MyPresence | undefined {
   const q = useLiveQuery(
     userId ? `me-${pharmacyId}-${userId}` : null,
-    async () => {
-      const [shift, face] = await Promise.all([getOpenShift(pharmacyId, userId!), getFaceStatus().catch(() => null)])
-      return { shift, face }
-    },
+    async () => ({ shift: await getOpenShift(pharmacyId, userId!) }),
     (cb) => subscribeMyAttendance(userId!, cb),
   )
   return q.state === 'ok' ? q.data : undefined

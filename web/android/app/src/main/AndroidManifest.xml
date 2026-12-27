@@ -49,7 +49,7 @@
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-feature android:name="android.hardware.location.gps" android:required="false" />
-    <!-- Camera in the web view: barcode scan, face check at clock-in. Asked only when used. -->
+    <!-- Camera in the web view: barcode scan. Asked only when used. -->
     <uses-permission android:name="android.permission.CAMERA" />
     <!-- Android 13+: notifications are asked for (lib/push.ts, only after the person taps « enable »). -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />

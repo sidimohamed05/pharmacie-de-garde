@@ -7,8 +7,7 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "lint": "oxlint",
-    "preview": "vite preview",
-    "models:copy": "node scripts/copy-face-models.mjs"
+    "preview": "vite preview"
   },
   "dependencies": {
     "@capacitor/android": "^9.2.0",
@@ -22,7 +21,6 @@
     "@fontsource/ibm-plex-sans": "^5.3.1",
     "@fontsource/ibm-plex-sans-arabic": "^5.3.1",
     "@supabase/supabase-js": "^2.120.0",
-    "@vladmandic/human": "^3.3.6",
     "@zxing/browser": "^0.2.1",
     "@zxing/library": "^0.23.0",
     "fflate": "^0.8.4",

@@ -8,7 +8,7 @@ import { RouteError } from './pages/RouteError'
 /*
  * Only the citizen home is in the first download. Every other page is its own file, fetched when it is
  * opened (and kept by the service worker for use offline): the map (Leaflet), the pharmacist side,
- * the supervisor side, the face (Human / TensorFlow) and barcode (ZXing) screens.
+ * the supervisor side, and barcode (ZXing) screens.
  */
 
 const RELOADED_AT = 'dawai-chunk-reload'
@@ -48,7 +48,6 @@ const lazyNamed =
 // array and the bundler drops the pages entirely (/dev/* then shows "page not found").
 const devRoutes = import.meta.env.DEV
   ? [
-      { path: '/dev/face', lazy: lazyDefault(() => import('./dev/FaceLab')) },
       { path: '/dev/supabase', lazy: lazyDefault(() => import('./dev/ConnectionCheck')) },
       { path: '/dev/ui', lazy: lazyDefault(() => import('./dev/UiKit')) },
     ]
@@ -112,8 +111,6 @@ export const router = createBrowserRouter([
               { path: '/pro/created', lazy: lazyNamed(() => import('./pages/pro/PharmacyCreated'), 'PharmacyCreated') },
               { path: '/pro/overview', lazy: lazyDefault(() => import('./pages/pro/OverviewPage')) },
               { path: '/pro/join', lazy: lazyNamed(() => import('./pages/pro/JoinPharmacy'), 'JoinPharmacy') },
-              // Face screens are code-split: they load Human (TensorFlow) only when opened.
-              { path: '/pro/face', lazy: lazyDefault(() => import('./pages/pro/FaceEnroll')) },
               { path: '/pro/clock', lazy: lazyDefault(() => import('./pages/pro/ClockPage')) },
               { path: '/pro/sell', lazy: lazyDefault(() => import('./pages/pro/SellPage')) },
             ],

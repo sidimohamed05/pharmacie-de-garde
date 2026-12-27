@@ -116,5 +116,5 @@ self.addEventListener('fetch', (event) => {
     return
   }
   if (PRECACHE.includes(url.pathname)) event.respondWith(staticFile(request))
-  // Everything else (face models, …): left to the browser.
+  // Everything else (…): left to the browser.
 })

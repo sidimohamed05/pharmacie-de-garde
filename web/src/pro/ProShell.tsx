@@ -7,11 +7,10 @@ import {
   LogOut,
   Package,
   ScanBarcode,
-  ScanFace,
+  MapPinCheck,
   BarChart3,
   Receipt,
   Settings,
-  ShieldAlert,
   ShieldCheck,
   Smartphone,
   ShoppingCart,
@@ -24,10 +23,9 @@ import {
 } from 'lucide-react'
 import { Link, Outlet, useLocation, useNavigate } from 'react-router'
 import logoMark from '../assets/logo-mark.svg'
-import { DateText, Num, TimeOfDay } from '../components/Numbers'
+import { Num } from '../components/Numbers'
 import { Plural, Template } from '../components/Template'
 import { BottomNav } from '../components/ui/BottomNav'
-import { useAuth } from '../auth/context'
 import { OwnershipOffers } from './OwnershipPanel'
 import { signOut, isManagerRole } from '../data'
 import { useI18n } from '../i18n/context'
@@ -37,7 +35,6 @@ import { useAccountKind } from '../auth/useAccountKind'
 import { useIsAdmin } from './adminFlag'
 import { ViewerShell } from './ViewerShell'
 import { usePharmacyViewerLinks } from './viewerLinks'
-import { useNewFaceDevices } from './faceDevice'
 import { AccessGate } from './AccessGate'
 import { PharmacySwitcher } from './PharmacySwitcher'
 import { useMayCredit } from './parties/useMayCredit'
@@ -51,7 +48,7 @@ type NavDef = { key: NavKey; to: string; icon: LucideIcon; ownerOnly?: boolean; 
 const NAV: NavDef[] = [
   { key: 'home', to: '/pro', icon: HomeIcon },
   { key: 'requests', to: '/pro/requests', icon: CalendarCheck, hideForViewer: true },
-  { key: 'clock', to: '/pro/clock', icon: ScanFace, hideForViewer: true },
+  { key: 'clock', to: '/pro/clock', icon: MapPinCheck, hideForViewer: true },
   { key: 'sell', to: '/pro/sell', icon: ScanBarcode, hideForViewer: true },
   { key: 'stock', to: '/pro/stock', icon: Package },
   { key: 'stats', to: '/pro/stats', icon: BarChart3, ownerOnly: true },
@@ -68,7 +65,7 @@ const NAV: NavDef[] = [
 
 function currentKey(pathname: string): NavKey | undefined {
   if (pathname === '/pro') return 'home'
-  if (pathname.startsWith('/pro/face') || pathname.startsWith('/pro/subscription')) return 'settings'
+  if (pathname.startsWith('/pro/subscription')) return 'settings'
   return NAV.find((n) => n.key !== 'home' && pathname.startsWith(n.to))?.key
 }
 
@@ -163,7 +160,7 @@ function Sidebar({ membership }: { membership: Membership }) {
   )
 }
 
-/** Phone: floating navy bar, face clock-in in the middle (design/mockups/ProHome.dc.html). */
+/** Phone: floating navy bar, clock-in in the middle (design/mockups/ProHome.dc.html). */
 function MobileNav({ membership }: { membership: Membership }) {
   const { t } = useI18n()
   const { pathname } = useLocation()
@@ -194,7 +191,7 @@ function MobileNav({ membership }: { membership: Membership }) {
             ? { key: 'team', label: t.proNav.team, icon: Users, to: '/pro/team' }
             : { key: 'settings', label: t.proNav.account, icon: Settings, to: '/pro/settings' },
         ]}
-        action={viewer ? { label: t.proNav.attendance, icon: ClipboardList, to: '/pro/attendance' } : { label: t.proNav.clock, icon: ScanFace, to: '/pro/clock' }}
+        action={viewer ? { label: t.proNav.attendance, icon: ClipboardList, to: '/pro/attendance' } : { label: t.proNav.clock, icon: MapPinCheck, to: '/pro/clock' }}
       />
     </div>
   )
@@ -280,54 +277,6 @@ function RequestToast() {
   )
 }
 
-/** Someone enrolled a face on this account from another device: the owner of the account must know. */
-function FaceDeviceAlert() {
-  const { t } = useI18n()
-  const { user } = useAuth()
-  const { pathname } = useLocation()
-  const { devices, dismiss } = useNewFaceDevices(user?.id)
-  if (devices.length === 0 || pathname.startsWith('/pro/face')) return null
-  const texts = t.presence.devices
-  return (
-    <div role="alert" className="px-4 py-3 lg:px-8">
-      <div className="mx-auto flex max-w-5xl flex-col gap-3 rounded-[20px] bg-warn-soft p-4 text-navy">
-        <div className="flex items-start gap-3">
-          <ShieldAlert size={22} aria-hidden="true" className="mt-0.5 shrink-0 text-warn-ink" />
-          <div className="min-w-0 flex-1 text-sm">
-            <p className="font-bold">{texts.alertTitle}</p>
-            {devices.map((d) => (
-              <p key={`${d.device_id}${d.enrolled_at}`}>
-                {d.kind ? texts[d.kind] : texts.old}
-                {' · '}
-                <Template
-                  text={texts.enrolledAt}
-                  values={{ date: <DateText day={d.enrolled_at.slice(0, 10)} />, time: <TimeOfDay iso={d.enrolled_at} /> }}
-                />
-              </p>
-            ))}
-            <p className="mt-1">{texts.alertHelp}</p>
-          </div>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <Link
-            to="/pro/face"
-            className="inline-flex h-11 items-center rounded-control bg-navy px-4 text-sm font-bold text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-navy"
-          >
-            {texts.alertReview}
-          </Link>
-          <button
-            type="button"
-            onClick={dismiss}
-            className="inline-flex h-11 items-center rounded-control border border-navy/30 px-4 text-sm font-bold hover:bg-navy/10"
-          >
-            {texts.alertMine}
-          </button>
-        </div>
-      </div>
-    </div>
-  )
-}
-
 function ActiveShell({ membership, children }: { membership: Membership; children: ReactNode }) {
   const { t } = useI18n()
   const requests = useReservationRequests(membership.role === 'viewer' ? null : membership.pharmacy_id)
@@ -344,7 +293,6 @@ function ActiveShell({ membership, children }: { membership: Membership; childre
           </div>
           <RequestToast />
           <OwnershipOffers />
-          <FaceDeviceAlert />
           <ProPushPrompt />
           <AccessGate membership={membership}>{children}</AccessGate>
         </div>

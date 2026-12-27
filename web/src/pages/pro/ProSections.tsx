@@ -2,7 +2,7 @@ import { useAccountKind } from '../../auth/useAccountKind'
 import { ViewerLinksPanel } from '../../pro/ViewerLinksPanel'
 import { ViewerSettingsPage } from './ViewerPages'
 import { useEffect, useState, type ReactNode } from 'react'
-import { CalendarCheck, CreditCard, ChevronLeft, ChevronRight, ClipboardList, LogOut, Package, House, ScanFace, Settings, ShieldCheck, Users } from 'lucide-react'
+import { CalendarCheck, CreditCard, ChevronLeft, ChevronRight, ClipboardList, LogOut, Package, House, Settings, ShieldCheck, Users } from 'lucide-react'
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router'
 import { DeleteAccount } from '../../components/DeleteAccount'
 import { LanguageSwitcher } from '../../components/LanguageSwitcher'
@@ -134,13 +134,6 @@ export function AccountSection() {
   return (
     <section className="flex flex-col gap-1 rounded-card bg-white p-3">
       <h2 className="px-3 pt-2 pb-1 text-lg">{t.proSettings.account}</h2>
-      {membership?.status === 'active' && membership.role !== 'viewer' && (
-        <Link to="/pro/face" className={row}>
-          <ScanFace size={20} aria-hidden="true" className="text-teal-dark" />
-          <span className="flex-1 font-semibold">{t.presence.manageFace}</span>
-          <Chevron size={18} aria-hidden="true" className="text-slate" />
-        </Link>
-      )}
       {membership?.status === 'active' && membership.role !== 'viewer' && (
         <Link to="/pro/subscription" className={row}>
           <CreditCard size={20} aria-hidden="true" className="text-teal-dark" />

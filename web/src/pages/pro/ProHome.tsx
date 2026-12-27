@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { Bell, Check, Clock, KeyRound, LoaderCircle, LogIn, LogOut, Package, Phone as PhoneIcon, ScanBarcode, ScanFace, Receipt, Settings, Store, TriangleAlert, type LucideIcon, Wallet, ShoppingCart, Truck, ArrowLeftRight, UsersRound } from 'lucide-react'
+import { Bell, Check, Clock, KeyRound, LoaderCircle, LogIn, LogOut, Package, Phone as PhoneIcon, ScanBarcode, Receipt, Settings, Store, TriangleAlert, type LucideIcon, Wallet, ShoppingCart, Truck, ArrowLeftRight, UsersRound } from 'lucide-react'
 import { HolderLine } from '../../citizen/HolderLine'
 import { Link, Navigate, useSearchParams } from 'react-router'
 import { useAuth } from '../../auth/context'
@@ -133,16 +133,15 @@ function StatusHeader({ membership, name }: { membership: Membership; name: stri
   const { user } = useAuth()
   const status = useLiveQuery(membership.pharmacy_id, () => getPharmacyStatus(membership.pharmacy_id), (cb) => subscribePharmacyStatus(membership.pharmacy_id, cb))
   const myPresence = useMyPresence(membership.pharmacy_id, user?.id)
-  // A supervisor does not clock in and has no face: no presence, no « enrol your face » button.
+  // A supervisor does not clock in: no presence, no button.
   const me = membership.role === 'viewer' ? null : myPresence
   const open = status.state === 'ok' ? Boolean(status.data?.is_open) : null
   const shift = me?.shift ?? null
-  const enrolled = me?.face?.enrolled ?? false
 
   let detail: ReactNode = null
   if (shift) detail = <Template text={open ? t.proHome.sinceVisible : t.proHome.since} values={{ time: <TimeOfDay iso={shift.check_in_at} /> }} />
-  else if (me) detail = enrolled ? t.proHome.notIn : t.presence.enrollFirst
-  if (!shift && open === false && me) detail = enrolled ? t.proHome.closedHint : t.presence.enrollFirst
+  else if (me) detail = t.proHome.notIn
+  if (!shift && open === false && me) detail = t.proHome.closedHint
 
   return (
     <header className="relative overflow-hidden bg-navy px-5 pt-4.5 pb-18 text-white lg:rounded-b-[28px] lg:px-8 lg:pt-8 lg:pb-8">
@@ -183,12 +182,7 @@ function StatusHeader({ membership, name }: { membership: Membership; name: stri
           </div>
         </div>
         {me &&
-          (!enrolled ? (
-            <Link to="/pro/face" className="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-[12px] bg-lime px-3.5 text-[13px] font-bold text-navy focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lime">
-              <ScanFace size={18} aria-hidden="true" />
-              {t.proHome.enroll}
-            </Link>
-          ) : shift ? (
+          (shift ? (
             <Link to="/pro/clock" className="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-[12px] bg-white px-3.5 text-[13px] font-bold text-navy focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lime">
               <LogOut size={18} aria-hidden="true" />
               {t.proHome.leave}

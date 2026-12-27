@@ -1,29 +1,12 @@
-// Voice guidance for the camera screens (face and barcode).
+// Voice guidance for the camera screens (barcode).
 // Order of preference for every instruction:
 //   1. the recorded file /audio/guide/{lang}/{key}.mp3 (kept by the service worker once fetched),
 //   2. speechSynthesis in the app's language,
 //   3. the instruction written large on screen (always shown by the screens, whatever happens here).
 
 /** Instructions that have a recorded file. */
-export const GUIDE_FILES = [
-  'face_closer',
-  'face_farther',
-  'face_center',
-  'turn_right',
-  'turn_left',
-  'look_straight',
-  'low_light',
-  'hold_still',
-  'uncover_face',
-  'one_face',
-  'success',
-  'try_again',
-  'barcode_closer',
-  'barcode_steady',
-  'barcode_done',
-] as const
-/** `blink` has no recording: speech, then text. */
-export type GuideKey = (typeof GUIDE_FILES)[number] | 'blink'
+export const GUIDE_FILES = ['barcode_closer', 'barcode_steady', 'barcode_done'] as const
+export type GuideKey = (typeof GUIDE_FILES)[number]
 
 const MIN_REPEAT_MS = 2000
 const MUTE_KEY = 'dawai-guide-muted'
@@ -58,7 +41,6 @@ export function subscribeGuideMuted(fn: () => void): () => void {
 }
 
 function load(lang: string, key: GuideKey): Promise<string | null> {
-  if (key === 'blink') return Promise.resolve(null)
   const id = `${lang}/${key}`
   let pending = blobs.get(id)
   if (!pending) {
@@ -97,7 +79,7 @@ export async function say(lang: string, key: GuideKey, text: string): Promise<bo
   const now = Date.now()
   if (now - (lastSaid.get(key) ?? 0) < MIN_REPEAT_MS) return false
   lastSaid.set(key, now)
-  if (key === 'success' || key === 'barcode_done') {
+  if (key === 'barcode_done') {
     try {
       navigator.vibrate?.(60)
     } catch {

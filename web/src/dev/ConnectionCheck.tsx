@@ -61,7 +61,7 @@ export default function ConnectionCheck() {
             <>
               <dt className="text-slate">{t.connection.time}</dt>
               <dd>
-                <Num value={result.ms} options={{ maximumFractionDigits: 0 }} /> {t.face.ms}
+                <Num value={result.ms} options={{ maximumFractionDigits: 0 }} /> ms
               </dd>
             </>
           )}

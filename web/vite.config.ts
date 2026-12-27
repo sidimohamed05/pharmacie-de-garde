@@ -5,7 +5,7 @@ import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { defineConfig, type Plugin } from 'vite'
 
-/** Larger built scripts (face recognition, barcode, file import) are kept only once used. */
+/** Larger built scripts (barcode, file import) are kept only once used. */
 const PRECACHE_MAX_BYTES = 300 * 1024
 /** Fonts of the languages of the app (Arabic, Latin); other alphabets are never needed. */
 const FONT = /^(cairo-(arabic|latin)|ibm-plex-sans-arabic-(arabic|latin)|ibm-plex-sans-latin)-\d{3}-normal-[\w-]+\.woff2$/
@@ -65,8 +65,4 @@ function dawaiServiceWorker(): Plugin {
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [react(), tailwindcss(), dawaiServiceWorker()],
-  build: {
-    // @vladmandic/human (bundles TensorFlow.js) is ~1.6 MB, lazy-loaded only on face pages.
-    chunkSizeWarningLimit: 1700,
-  },
 })

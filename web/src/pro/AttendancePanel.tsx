@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight, CircleCheck, KeyRound, LoaderCircle, ScanFace } from 'lucide-react'
+import { ChevronLeft, ChevronRight, CircleCheck, KeyRound, LoaderCircle, MapPin, ScanFace } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { DateText, Distance, TimeOfDay } from '../components/Numbers'
 import { Plural } from '../components/Template'
@@ -116,7 +116,7 @@ export function AttendancePanel({ pharmacyId }: { pharmacyId: string }) {
           {shifts.map((s) => {
             const gone = former.get(s.user_id)
             const name = s.profile?.full_name || s.profile?.email || gone?.name || t.attendance.formerMember
-            const MethodIcon = s.method === 'face' ? ScanFace : KeyRound
+            const MethodIcon = { gps: MapPin, face: ScanFace, pin: KeyRound }[s.method]
             return (
               <li key={s.id} className="flex flex-col gap-1 py-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -126,7 +126,7 @@ export function AttendancePanel({ pharmacyId }: { pharmacyId: string }) {
                   </span>
                   <span className="inline-flex items-center gap-1 text-xs text-slate">
                     <MethodIcon size={14} aria-hidden="true" className="text-navy" />
-                    {s.method === 'face' ? t.attendance.methodFace : t.attendance.methodPin}
+                    {{ gps: t.attendance.methodGps, face: t.attendance.methodFace, pin: t.attendance.methodPin }[s.method]}
                     {s.distance_m !== null && (
                       <>
                         {' · '}

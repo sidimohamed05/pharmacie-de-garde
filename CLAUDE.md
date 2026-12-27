@@ -6,7 +6,7 @@ Développeur : Sidi Mohamed, seul, sur Ubuntu (HP Laptop 14).
 Le projet doit être accessible via un **lien public** (Vercel).
 
 **Problème :** à Nouakchott, une pharmacie « de garde » affichée sur la liste est souvent fermée, et on fait plusieurs pharmacies pour trouver un médicament.
-**Solution :** Dawaï montre au citoyen, en temps réel, les pharmacies **réellement ouvertes** (présence d'un employé prouvée par reconnaissance faciale + géolocalisation) et la **disponibilité** des médicaments (disponible / stock limité / indisponible, sans jamais révéler les quantités).
+**Solution :** Dawaï montre au citoyen, en temps réel, les pharmacies **réellement ouvertes** (présence d'un employé prouvée par la géolocalisation) et la **disponibilité** des médicaments (disponible / stock limité / indisponible, sans jamais révéler les quantités).
 
 ## Règles de travail (obligatoires)
 - **Lis `docs/PLAN.md` au début de chaque session** (plan approuvé, état d'avancement, valeurs mesurées) et mets-le à jour après chaque étape validée.
@@ -26,7 +26,7 @@ Le projet doit être accessible via un **lien public** (Vercel).
 - Le front-end utilise uniquement `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY` et, en option, `VITE_MAPTILER_KEY` (publique, limitée au domaine) dans `web/.env.local`.
 - `.env*` (sauf `.env.example`) doit être dans `.gitignore` **avant le premier commit**.
 - RLS activé sur **toutes** les tables. Les opérations sensibles passent par des fonctions RPC `security definer` avec vérification de `auth.uid()`.
-- Les empreintes faciales (embeddings) ne sont **jamais** lisibles depuis le client : comparaison uniquement dans une fonction SQL (pgvector). Aucune photo de visage n'est stockée.
+- Pas de reconnaissance faciale (supprimée, 072) : ne pas la réintroduire.
 
 ## Structure du dépôt (v2, branche `v2`)
 - `web/` — application web Vite + React (toutes les commandes npm se lancent depuis `web/`)
@@ -44,7 +44,6 @@ Le projet doit être accessible via un **lien public** (Vercel).
 ## Stack
 - Vite + React + TypeScript + Tailwind CSS
 - Supabase : Auth (email + vérification + mot de passe oublié), Postgres, RLS, Triggers, Realtime, pgvector, Edge Function
-- Reconnaissance faciale : `@vladmandic/human` (dans le navigateur) — vérifier la taille de l'embedding avec la version installée
 - Code-barres : `@zxing/browser` (le `BarcodeDetector` natif ne marche pas sur Chrome Linux)
 - Carte : Leaflet (react-leaflet) ; source des tuiles à un seul endroit, `web/src/lib/map-style.ts` : MapTiler si `VITE_MAPTILER_KEY` (clé publique limitée au domaine), sinon OpenStreetMap
 - Icônes : lucide-react
@@ -64,23 +63,20 @@ Premier écran (`/`) : l'accueil citoyen, directement. Le pharmacien passe par �
 - `pharmacies` (name, quartier, address, phone, whatsapp (+222 + 8 chiffres), lat, lng, maps_url, owner_id, join_code unique, checkin_radius_m défaut 100, demo_mode bool)
 - `pharmacy_members` (pharmacy_id, user_id, role owner|worker, status pending|active)
 - `work_schedule` (pharmacy_id, user_id, date, start_time, end_time, is_garde)
-- `attendance` (pharmacy_id, user_id, check_in_at, check_out_at, lat, lng, distance_m, method face|pin)
+- `attendance` (pharmacy_id, user_id, check_in_at, check_out_at, lat, lng, distance_m, method gps ; face|pin = anciennes lignes)
 - `pharmacy_status` (pharmacy_id, is_open, on_duty_today, updated_at) — **public + Realtime**, mis à jour par triggers
 - `medicines` (name, dci, form, barcode unique) — catalogue partagé, lecture publique
 - `inventory` (pharmacy_id, medicine_id, quantity) — **privé** aux membres ; seul le propriétaire modifie ; la vente passe par RPC
 - `availability` (pharmacy_id, medicine_id, in_stock, level) — **public + Realtime**, mis à jour par trigger depuis `inventory`
   - **Règle v2 (013)** : 3 niveaux, jamais de nombre : `available` (> 3) / `low` (1–3) / `out` (0), calculés **côté serveur** (`private.stock_level`, seul endroit du seuil) ; le client ne reçoit **jamais** la quantité. RPC publique `get_medicine_availability(medicine)` : pharmacies ouvertes maintenant qui ont le médicament + niveau + `open_until`.
-- `face_embeddings` (user_id, embedding vector(N)) — aucune lecture client
+- `face_embeddings` (schéma privé) — plus utilisée par le code ; suppression dans une migration ultérieure
 
-RPC prévues : `create_pharmacy`, `join_pharmacy(code)`, `add_worker_by_email`, `approve_member`, `sell_medicine(pharmacy_id, barcode)`, `enroll_face(embeddings)`, `check_in(embedding, lat, lng)`, `check_out(embedding, lat, lng)`, `search_medicine(q)`.
+RPC prévues : `create_pharmacy`, `join_pharmacy(code)`, `add_worker_by_email`, `approve_member`, `sell_medicine(pharmacy_id, barcode)`, `clock_in_here(pharmacy, location, device)`, `clock_out_here(pharmacy, location, device)`, `search_medicine(q)`.
 Edge Function : `resolve-maps-link` (déplie un lien court Google Maps et extrait lat/lng). Le front affiche une mini-carte « Est-ce bien votre pharmacie ? » avant validation.
 
-## Pointage (employé, depuis son téléphone)
-1. Position GPS → distance calculée **côté serveur** ; refus si > `checkin_radius_m` (message clair : « Vous êtes à 340 m, rapprochez-vous »). `demo_mode` ignore la distance.
-2. Visage + **preuve de vivacité** (clignement) → embedding → comparaison pgvector avec ses propres empreintes (1:1).
-3. Arrivée / départ enregistrés. Si c'est une garde, `pharmacy_status.is_open` passe à vrai → tous les citoyens le voient en direct.
-4. Après 3 échecs : validation par PIN du propriétaire.
-Consentement explicite avant l'enregistrement du visage ; possibilité de supprimer ses données faciales.
+## Pointage (072, depuis son téléphone)
+1. Un bouton → une seule lecture GPS → mêmes contrôles que la vente (059), **côté serveur** : position fraîche, précise, non simulée, distance ≤ `checkin_radius_m`, à l'arrivée **et** au départ. Un ordinateur approuvé pour la vente n'a pas besoin de position. `demo_mode` ignore tout.
+2. Arrivée / départ enregistrés ; `pharmacy_status.is_open` (au moins une personne présente) est vu en direct par les citoyens.
 
 ## Design (v2)
 Le nouveau design est **audacieux, moderne et marquant**. La référence est le dossier `design/` et les maquettes d'écrans que l'utilisateur enverra (« التصميم الجديد جريء وحديث ولافت، والمرجع هو ملفات design/ ونماذج الشاشات التي سأرسلها »).
@@ -96,6 +92,6 @@ Règles d'interface conservées (accessibilité / bidi, indépendantes du style)
 
 ## Priorités
 1. **Base :** choix du rôle, comptes pharmaciens, création/adhésion pharmacie, stock, recherche citoyen + carte + page pharmacie (WhatsApp/appel/itinéraire).
-2. **Effet waouh 1 :** pointage visage + GPS → « Ouverte maintenant » en temps réel.
+2. **Effet waouh 1 :** pointage GPS → « Ouverte maintenant » en temps réel.
 3. **Effet waouh 2 :** scan code-barres → stock −1 → « Indisponible » en temps réel.
 4. Puis : planning/gardes, tableau des présences, finitions, traductions FR/EN.
