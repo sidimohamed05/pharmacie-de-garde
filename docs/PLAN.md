@@ -523,3 +523,8 @@ Tout est collé dans Supabase, testé (toutes les lignes « نجح »), le code 
 - واجهة فقط فوق 071. التفاصيل: آخر `docs/REPORT-invoices.md`.
 - إصلاح قص الفاتورة المطبوعة على A4: ⏳ دُفع بموافقة المستخدم، بانتظار تجربته على الموقع المباشر.
 - الجولة الثانية (هوامش 18mm): ⏳ دُفعت بموافقة المستخدم، بانتظار تجربته. القص عند المستخدم لم يُعَد إنتاجه.
+
+### 2026-12-27 — Code OTP par e-mail au lieu du lien — ⏳ commit local, **pas de push sans accord**
+- Confirmation du compte (`/check-email`) et mot de passe oublié (`/reset-password`) : code à 6 chiffres (`verifyOtp` `signup` / `recovery`), renvoi après 60 s. Connexion par mot de passe inchangée. Les liens déjà envoyés restent valables.
+- Ordre obligatoire : (1) push ; (2) l'utilisateur confirme que le champ du code est en ligne ; (3) Supabase : `Email OTP Length` = 6, puis `{{ .Token }}` dans les modèles « Confirm signup » et « Reset password ».
+- Vérifié : build, 60 tests, Chromium 390 px avec faux backend. Pas de migration.

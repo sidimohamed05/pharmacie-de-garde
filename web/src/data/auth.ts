@@ -9,7 +9,7 @@ import { forgetPushToken } from './push'
 import type { AccountKind } from './viewer'
 
 /*
- * Pharmacist accounts (Supabase Auth: email + confirmation + password reset).
+ * Pharmacist accounts (Supabase Auth: email + password; confirmation and reset by an emailed code).
  * Every failure is a DataError('auth') with the Supabase AuthError in `cause`
  * (auth/errors.ts turns it into a sentence).
  */
@@ -118,6 +118,21 @@ export async function signUp(input: {
 
 export async function resendConfirmation(email: string, redirectTo: string): Promise<void> {
   const { error } = await client().auth.resend({ type: 'signup', email, options: { emailRedirectTo: redirectTo } })
+  if (error) authFail(error)
+}
+
+/** Digits of the emailed code: « Email OTP Length » in the Supabase dashboard must be the same. */
+export const EMAIL_CODE_LENGTH = 6
+
+/** Code of the confirmation email: confirms the account and signs in. */
+export async function verifySignupCode(email: string, code: string): Promise<void> {
+  const { error } = await client().auth.verifyOtp({ email, token: code, type: 'signup' })
+  if (error) authFail(error)
+}
+
+/** Code of the reset email: opens the recovery session, then updatePassword() sets the new one. */
+export async function verifyRecoveryCode(email: string, code: string): Promise<void> {
+  const { error } = await client().auth.verifyOtp({ email, token: code, type: 'recovery' })
   if (error) authFail(error)
 }
 

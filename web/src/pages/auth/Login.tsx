@@ -61,7 +61,7 @@ export function Login() {
               <>
                 {' '}
                 <Link to="/check-email" state={{ email: email.trim() }} className={linkClass}>
-                  {t.auth.resend}
+                  {t.auth.enterCode}
                 </Link>
               </>
             )}

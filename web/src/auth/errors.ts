@@ -16,9 +16,9 @@ const BY_CODE: Record<string, ErrorKey> = {
   over_email_send_rate_limit: 'emailRateLimit',
   signup_disabled: 'signupDisabled',
   email_provider_disabled: 'signupDisabled',
-  otp_expired: 'linkExpired',
-  flow_state_expired: 'linkExpired',
-  session_not_found: 'linkExpired',
+  otp_expired: 'codeInvalid', // Supabase answers this for a wrong code too
+  flow_state_expired: 'sessionExpired',
+  session_not_found: 'sessionExpired',
   insufficient_aal: 'needsMfa',
 }
 

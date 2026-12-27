@@ -4,7 +4,7 @@
  * zeros are still decimals (« 2 900,000 » is 2900). Anything else is not an amount.
  */
 
-const westernDigits = (text: string): string =>
+export const westernDigits = (text: string): string =>
   text.replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660)).replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
 
 const normalize = (text: string): string =>

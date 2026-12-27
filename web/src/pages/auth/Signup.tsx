@@ -78,7 +78,7 @@ export function Signup() {
       }
       // Email confirmation disabled in the project: the user is already signed in.
       if (signedIn) navigate('/pro', { replace: true })
-      else navigate('/check-email', { state: { email: cleanEmail } })
+      else navigate('/check-email', { state: { email: cleanEmail, sent: true } })
     } catch (e) {
       setError(authErrorMessage(e, t))
       setBusy(false)
