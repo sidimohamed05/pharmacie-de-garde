@@ -534,3 +534,9 @@ Tout est collé dans Supabase, testé (toutes les lignes « نجح »), le code 
 - محلياً (Postgres 17): 072 = 16/16؛ 015 صار 244 (كان 242)؛ الباقي كما هو. إخفاقات موجودة من قبل: 015_clock_wrappers (20/21)، 017 (27/28)، 035 (stubs).
 - دوال `check_in`/`check_out` القديمة وجداول الوجه باقية. **تنظيف لاحق (migration منفصلة)**: عدّل أولاً `remove_member` (033) و`delete_my_account` إن ذكرت الجدول، ثم احذف `check_in`/`check_out` (public + private)، `enroll_face`، `my_face_status`، `delete_my_face`، `delete_my_face_device`، `private.verify_presence/verify_face/to_embedding/face_match_threshold/max_face_references/max_face_devices`، `private.face_embeddings`، وامتداد `vector`.
 - لم تُجرَّب شاشة `/pro/clock` في متصفح ولا APK.
+
+### 2026-12-27 — 073 استيراد حسابات GTI (Liste de comptes): الموردون والزبائن وأرصدتهم — ✅ لُصقت ونجحت 9/9 (أكّده المستخدم) ودُفعت
+- أداة للمستقبل: **لم تُستورد بيانات أي صيدلية**.
+- `private.import_gti_accounts` (SQL Editor فقط). الاستعمال من `web/`: `node scripts/gti-accounts-sql.ts <pharmacy_id>` يقرأ `private_data/listecomptes.xlsx` ويكتب ملف معاينة ثم ملف استيراد في `private_data/` (خارج git).
+- التصنيف: 401xxx مورد؛ 41xxxx و420xxx و4201 زبون؛ بقية حسابات الفئة 4 حسب اتجاه الرصيد؛ المستبعد: الحسابات المحاسبية و410001–410005 (طرق دفع). الأرصدة المعاكسة والصفرية لا تُدخل.
+- التكرار بـ`name_key`: من له رصيد افتتاحي أو مؤرشف لا يُلمس.
