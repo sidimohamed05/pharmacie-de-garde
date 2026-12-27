@@ -36,7 +36,7 @@ function Camera({ onDone, onCancel }: { onDone: (embeddings: number[][]) => void
         <Alert kind="error">{view.error === 'camera' ? t.presence.cameraError : t.presence.modelsError}</Alert>
       )}
       <div className="flex flex-wrap gap-2">
-        {view.error && <Button onClick={() => void start()}>{t.presence.retry}</Button>}
+        {(view.error || view.slow) && <Button onClick={() => void start()}>{t.presence.retry}</Button>}
         <Button
           variant="secondary"
           onClick={() => {

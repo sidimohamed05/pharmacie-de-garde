@@ -746,6 +746,8 @@ const fr: Messages = {
     verifyInstructions: "Suivez la consigne sous l'image, puis regardez la caméra.",
     loadingModels: 'Chargement de la reconnaissance faciale…',
     loadingModelsHint: 'Quelques secondes la première fois.',
+    loadingSlow: 'Le chargement est plus long que d’habitude.',
+    loadingSlowHint: 'Vérifiez la connexion, puis attendez ou réessayez.',
     holdStill: 'Regardez la caméra sans bouger',
     noFace: "Nous ne voyons pas votre visage. Rapprochez-vous et vérifiez l'éclairage.",
     cameraError: "Impossible d'ouvrir la caméra. Autorisez-la dans le navigateur puis réessayez.",

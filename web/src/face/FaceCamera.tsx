@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowRight, CircleCheck, Eye, LoaderCircle, RotateCcw, ScanFace, type LucideIcon } from 'lucide-react'
+import { ArrowLeft, ArrowRight, CircleCheck, Eye, LoaderCircle, RotateCcw, ScanFace, TriangleAlert, type LucideIcon } from 'lucide-react'
 import type { RefObject } from 'react'
 import { Num } from '../components/Numbers'
 import { GuideToggle } from '../components/GuideToggle'
@@ -30,7 +30,11 @@ export function FaceCamera({
   let icon: { Icon: LucideIcon; className: string } | null = null
   let title = ''
   let detail = ''
-  if (view.phase === 'loading') {
+  if (view.phase === 'loading' && view.slow) {
+    icon = { Icon: TriangleAlert, className: 'text-warn-ink' }
+    title = t.presence.loadingSlow
+    detail = t.presence.loadingSlowHint
+  } else if (view.phase === 'loading') {
     icon = { Icon: LoaderCircle, className: 'text-navy motion-safe:animate-spin' }
     title = t.presence.loadingModels
     detail = t.presence.loadingModelsHint
@@ -63,6 +67,18 @@ export function FaceCamera({
         <video ref={videoRef} playsInline muted className="absolute inset-0 h-full w-full -scale-x-100 object-contain" />
         <canvas ref={canvasRef} className="absolute inset-0 h-full w-full -scale-x-100 object-contain" />
       </div>
+      {view.phase === 'loading' && (
+        <div
+          role="progressbar"
+          aria-label={t.presence.loadingModels}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={Math.round(view.progress * 100)}
+          className="h-2 bg-mist"
+        >
+          <div className="h-full bg-teal transition-[width] duration-500" style={{ width: `${view.progress * 100}%` }} />
+        </div>
+      )}
       <div className="flex min-h-20 items-center gap-3 border-t border-edge px-4 py-3" role="status" aria-live="polite">
         {icon && <icon.Icon size={32} strokeWidth={2} aria-hidden="true" className={`shrink-0 ${icon.className}`} />}
         <div className="min-w-0 flex-1">

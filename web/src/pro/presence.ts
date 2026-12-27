@@ -16,8 +16,11 @@ export function fetchOpenShift(pharmacyId: string, userId: string): Promise<Open
 
 export type PositionResult = { ok: true; pos: LatLng; accuracy: number } | { ok: false; reason: 'denied' | 'unavailable' }
 
-/** One fresh GPS fix. Never rejects. */
-export async function getPosition(): Promise<PositionResult> {
-  const r = await currentPosition({ timeout: 15000, maximumAge: 0 })
+/** A fix this recent is taken as it is; a retry asks the GPS again (maximumAge 0). */
+export const POSITION_MAX_AGE_MS = 30_000
+
+/** One GPS fix, at most `maximumAge` old. Never rejects. */
+export async function getPosition(maximumAge = POSITION_MAX_AGE_MS): Promise<PositionResult> {
+  const r = await currentPosition({ timeout: 15000, maximumAge })
   return r.ok ? r : { ok: false, reason: r.reason === 'denied' ? 'denied' : 'unavailable' }
 }

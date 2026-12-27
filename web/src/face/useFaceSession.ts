@@ -4,7 +4,9 @@ import { useI18n, type Lang } from '../i18n/context'
 import { preloadGuide, say, stopGuide, type GuideKey } from '../lib/guide'
 import { CHALLENGE_TIMEOUT_MS, RETRY_DELAY_MS, framesNeeded, isMet, randomSequence, type Challenge } from './challenge'
 import { CHALLENGE_GUIDE, frameBrightness, positionIssue } from './guidance'
-import { EMBEDDING_CONFIG, TRACKING_CONFIG, YAW_CENTER_DEG, createHuman, eyeOpenness, yawDegrees, type FaceBackend } from './face'
+import { dropStalledFaceLoad, loadFaceEngine, onFaceProgress } from './engine'
+import { LOAD_SLOW_MS } from './loading'
+import { EMBEDDING_CONFIG, TRACKING_CONFIG, YAW_CENTER_DEG, eyeOpenness, yawDegrees, type FaceBackend } from './face'
 
 // Blink = eyes drop below CLOSE x baseline, then reopen above OPEN x baseline (values from the lab).
 const CLOSE_FACTOR = 0.55
@@ -55,26 +57,15 @@ export type FaceView = {
   secondsLeft: number
   failed: boolean
   faceFound: boolean
+  /** Loading phase only: 0..1. */
+  progress: number
+  /** Loading phase only: it has taken too long, offer to retry (the load itself continues). */
+  slow: boolean
   /** Position advice (too far, too dark…) shown large on screen while it lasts. */
   hint: GuideKey | null
   /** Width / height of the camera stream (portrait on phones), 0 until known. */
   aspect: number
   debug: FaceDebug | null
-}
-
-// Models are loaded once per page session and shared by every screen.
-let humanPromise: Promise<Human> | null = null
-let humanBackend: FaceBackend | undefined
-function loadHuman(backend?: FaceBackend): Promise<Human> {
-  if (humanPromise && backend !== humanBackend) humanPromise = null
-  humanBackend = backend
-  humanPromise ??= createHuman(backend)
-    .then(({ human }) => human)
-    .catch((error) => {
-      humanPromise = null
-      throw error
-    })
-  return humanPromise
 }
 
 /** ?backend=webgl|humangl|wasm|cpu, for diagnosis on a device. */
@@ -121,6 +112,8 @@ const INITIAL_VIEW: FaceView = {
   secondsLeft: 0,
   failed: false,
   faceFound: false,
+  progress: 0,
+  slow: false,
   hint: null,
   aspect: 0,
   debug: null,
@@ -136,6 +129,8 @@ export function useFaceSession(mode: FaceMode, onDone: (embeddings: number[][]) 
   const videoRef = useRef<HTMLVideoElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const runningRef = useRef(false)
+  /** Bumped by every stop: an older start() still waiting must then give up. */
+  const sessionRef = useRef(0)
   const langRef = useRef<Lang>(lang)
   const textsRef = useRef<Record<string, string>>(t.guide)
   const onDoneRef = useRef(onDone)
@@ -150,6 +145,7 @@ export function useFaceSession(mode: FaceMode, onDone: (embeddings: number[][]) 
   }, [onDone])
 
   const stop = useCallback(() => {
+    sessionRef.current++
     runningRef.current = false
     stopGuide()
     const video = videoRef.current
@@ -162,15 +158,41 @@ export function useFaceSession(mode: FaceMode, onDone: (embeddings: number[][]) 
 
   const start = useCallback(async () => {
     stop()
+    const session = sessionRef.current
+    const alive = () => session === sessionRef.current
+    dropStalledFaceLoad()
     setView({ ...INITIAL_VIEW, phase: 'loading' })
-    let human: Human
-    try {
-      human = await loadHuman(backendFromUrl())
-    } catch (error) {
-      console.error('[face] models', error)
-      setView({ ...INITIAL_VIEW, phase: 'error', error: 'models', debug: { ...emptyDebug(), lastError: errorText(error) } })
-      return
+
+    // The camera and the models start together: the person sees themselves while the models arrive.
+    let loaded = false
+    const unwatch = onFaceProgress((progress) => {
+      if (alive()) setView((v) => (v.phase === 'loading' ? { ...v, progress } : v))
+    })
+    const slowTimer = window.setTimeout(() => {
+      if (alive() && !loaded) setView((v) => (v.phase === 'loading' ? { ...v, slow: true } : v))
+    }, LOAD_SLOW_MS)
+    const done = () => {
+      window.clearTimeout(slowTimer)
+      unwatch()
     }
+    const fail = (error: 'camera' | 'models', cause: unknown) => {
+      done()
+      if (!alive()) return
+      console.error(`[face] ${error}`, cause)
+      stop()
+      setView({ ...INITIAL_VIEW, phase: 'error', error, debug: { ...emptyDebug(), lastError: errorText(cause) } })
+    }
+
+    const engine = loadFaceEngine(backendFromUrl()).then(
+      (human) => {
+        loaded = true
+        return { human }
+      },
+      (error: unknown) => {
+        fail('models', error)
+        return null
+      },
+    )
     let videoW = 0
     let videoH = 0
     try {
@@ -181,19 +203,25 @@ export function useFaceSession(mode: FaceMode, onDone: (embeddings: number[][]) 
         audio: false,
       })
       const video = videoRef.current
-      if (!video) {
+      if (!alive() || !video) {
         stream.getTracks().forEach((track) => track.stop())
+        done()
         return
       }
       video.srcObject = stream
       await video.play()
       videoW = video.videoWidth
       videoH = video.videoHeight
+      if (alive() && videoW && videoH) setView((v) => ({ ...v, aspect: videoW / videoH }))
     } catch (error) {
-      console.error('[face] camera', error)
-      setView({ ...INITIAL_VIEW, phase: 'error', error: 'camera', debug: { ...emptyDebug(), lastError: errorText(error) } })
+      fail('camera', error)
       return
     }
+
+    const result = await engine
+    done()
+    if (!result || !alive()) return
+    const { human } = result
 
     runningRef.current = true
     preloadGuide(langRef.current) // files are fetched only when a camera opens
@@ -354,6 +382,8 @@ export function useFaceSession(mode: FaceMode, onDone: (embeddings: number[][]) 
           secondsLeft: run.status === 'running' ? Math.max(0, (CHALLENGE_TIMEOUT_MS - (now - run.startedAt)) / 1000) : 0,
           failed: run.status === 'failed',
           faceFound: Boolean(face),
+          progress: 1,
+          slow: false,
           hint,
           aspect: vw && vh ? vw / vh : 0,
           debug: {

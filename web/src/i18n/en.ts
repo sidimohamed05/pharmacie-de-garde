@@ -746,6 +746,8 @@ const en: Messages = {
     verifyInstructions: 'Follow the instruction under the image, then look at the camera.',
     loadingModels: 'Loading face recognition…',
     loadingModelsHint: 'This takes a few seconds the first time.',
+    loadingSlow: 'Loading is taking longer than usual.',
+    loadingSlowHint: 'Check the connection, then wait or try again.',
     holdStill: 'Look at the camera and hold still',
     noFace: "We can't see your face. Move closer and check the lighting.",
     cameraError: "Couldn't open the camera. Allow it in your browser and try again.",

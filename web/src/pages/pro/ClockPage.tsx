@@ -1,5 +1,5 @@
 import { CircleCheck, CircleX, LoaderCircle, LocateFixed, ScanFace, TriangleAlert } from 'lucide-react'
-import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { useAuth } from '../../auth/context'
 import { Alert, Button } from '../../components/Form'
@@ -7,9 +7,9 @@ import { Distance, TimeOfDay } from '../../components/Numbers'
 import { Template } from '../../components/Template'
 import { FaceCamera } from '../../face/FaceCamera'
 import { FaceDebugPanel } from '../../face/FaceDebugPanel'
+import { positionVerdict } from '../../face/position'
 import { useFaceSession } from '../../face/useFaceSession'
 import { useI18n } from '../../i18n/context'
-import { distanceMeters, type LatLng } from '../../lib/geo'
 import { clock } from '../../data'
 import { proErrorMessage } from '../../pro/errors'
 import { ProPage } from '../../pro/ProPage'
@@ -19,8 +19,8 @@ import { fetchFaceStatus, fetchOpenShift, getPosition, type ClockResult, type Po
 
 type Action = 'in' | 'out'
 type Stage =
-  | { kind: 'locating' }
-  | { kind: 'camera'; pos: LatLng | null }
+  | { kind: 'capture' } // camera, models and location together
+  | { kind: 'waiting' } // face read, the location has not answered yet
   | { kind: 'sending' }
   | { kind: 'result'; result: ClockResult; at?: string }
   | { kind: 'error'; message: string }
@@ -40,13 +40,11 @@ function VerifyCamera({ onDone }: { onDone: (embedding: number[]) => void }) {
     <div className="flex flex-col gap-3">
       <FaceCamera videoRef={videoRef} canvasRef={canvasRef} view={view} />
       {params.get('debug') === '1' && <FaceDebugPanel debug={view.debug} />}
-      {view.error && (
-        <>
-          <Alert kind="error">{view.error === 'camera' ? t.presence.cameraError : t.presence.modelsError}</Alert>
-          <div>
-            <Button onClick={() => void start()}>{t.presence.retry}</Button>
-          </div>
-        </>
+      {view.error && <Alert kind="error">{view.error === 'camera' ? t.presence.cameraError : t.presence.modelsError}</Alert>}
+      {(view.error || view.slow) && (
+        <div>
+          <Button onClick={() => void start()}>{t.presence.retry}</Button>
+        </div>
       )}
     </div>
   )
@@ -131,64 +129,74 @@ function Flow({ membership, userId }: { membership: Membership; userId: string }
   const { pharmacy } = membership
   const [shift, setShift] = useState<OpenShift | undefined>(undefined)
   const [face, setFace] = useState<FaceStatus | null | undefined>(undefined)
-  const [stage, setStage] = useState<Stage>({ kind: 'locating' })
+  const [fix, setFix] = useState<PositionResult | null>(null)
+  const [stage, setStage] = useState<Stage>({ kind: 'capture' })
   // The action is fixed when the page opens (the state changes once the call succeeds).
   const [fixedAction, setFixedAction] = useState<Action | null>(null)
+  // The face can be ready before these answers: it waits for them.
+  const statusRef = useRef<Promise<Action> | null>(null)
+  const fixRef = useRef<Promise<PositionResult> | null>(null)
+  const aliveRef = useRef(true)
+
+  useEffect(() => {
+    aliveRef.current = true
+    return () => {
+      aliveRef.current = false
+    }
+  }, [])
 
   useEffect(() => {
     let active = true
-    Promise.all([fetchOpenShift(membership.pharmacy_id, userId), fetchFaceStatus()]).then(([s, f]) => {
-      if (!active) return
-      setFixedAction((a) => a ?? (s ? 'out' : 'in'))
-      setShift(s)
-      setFace(f)
+    statusRef.current = Promise.all([fetchOpenShift(membership.pharmacy_id, userId), fetchFaceStatus()]).then(([s, f]) => {
+      const action: Action = s ? 'out' : 'in'
+      if (active) {
+        setFixedAction((a) => a ?? action)
+        setShift(s)
+        setFace(f)
+      }
+      return action
     })
     return () => {
       active = false
     }
   }, [membership.pharmacy_id, userId])
 
-  // Primitive deps: a refreshed membership object must not restart the flow mid-camera.
-  const { demo_mode: demo, lat: pLat, lng: pLng, checkin_radius_m: radius } = pharmacy
+  // Asked as soon as the page opens, alongside the camera and the models.
+  const locate = useCallback((maximumAge?: number) => {
+    const request = getPosition(maximumAge)
+    fixRef.current = request
+    void request.then((answer) => {
+      if (aliveRef.current && fixRef.current === request) setFix(answer)
+    })
+  }, [])
+  useEffect(() => locate(), [locate])
 
-  // Applied once the GPS answers (no synchronous setState when started from an effect).
-  const applyFix = useCallback((fix: PositionResult) => {
-    if (!fix.ok) {
-      if (demo) {
-        setStage({ kind: 'camera', pos: null })
-        return
-      }
-      setStage({ kind: 'result', result: { result: 'location_required' } })
-      return
-    }
-    // Early hint only (the server computes the real distance): no need to look at the camera if too far.
-    if (!demo && pLat != null && pLng != null) {
-      const d = Math.round(distanceMeters(fix.pos, { lat: pLat, lng: pLng }))
-      if (d > radius) {
-        setStage({ kind: 'result', result: { result: 'too_far', distance_m: d, radius_m: radius } })
-        return
-      }
-    }
-    setStage({ kind: 'camera', pos: fix.pos })
-  }, [demo, pLat, pLng, radius])
+  const { demo_mode: demo, lat: pLat, lng: pLng, checkin_radius_m: radius } = pharmacy
+  const rule = { demo, lat: pLat, lng: pLng, radius }
+  const verdict = fix ? positionVerdict(fix, rule) : null
 
   const retry = () => {
-    setStage({ kind: 'locating' })
-    void getPosition().then(applyFix)
+    setFix(null)
+    setStage({ kind: 'capture' })
+    locate(0)
   }
 
   const ready = shift !== undefined && face !== undefined
-  const action: Action = fixedAction ?? 'in'
   const enrolled = face?.enrolled ?? false
-  useEffect(() => {
-    if (ready && enrolled) void getPosition().then(applyFix)
-  }, [ready, enrolled, applyFix])
 
-  const send = async (embedding: number[], pos: LatLng | null) => {
+  const send = async (embedding: number[]) => {
+    setStage({ kind: 'waiting' })
+    const [action, position] = await Promise.all([statusRef.current!, fixRef.current!])
+    if (!aliveRef.current) return // left the page while waiting: nothing is recorded
+    const place = positionVerdict(position, rule)
+    if (!place.ok) {
+      setStage({ kind: 'result', result: place.result })
+      return
+    }
     setStage({ kind: 'sending' })
     let result: ClockResult
     try {
-      result = await clock(action, embedding, pos, membership.pharmacy_id)
+      result = await clock(fixedAction ?? action, embedding, place.pos, membership.pharmacy_id)
     } catch (error) {
       setStage({ kind: 'error', message: proErrorMessage(error, t) })
       return
@@ -196,38 +204,35 @@ function Flow({ membership, userId }: { membership: Membership; userId: string }
     setStage({ kind: 'result', result, at: result.check_in_at ?? result.check_out_at })
   }
 
-  if (!ready) {
-    return (
-      <p className="inline-flex items-center gap-2 text-slate">
-        <LoaderCircle size={18} aria-hidden="true" className="motion-safe:animate-spin" />
-        {t.common.loading}
-      </p>
-    )
-  }
+  const action: Action = fixedAction ?? 'in'
 
-  if (!enrolled) {
+  if (ready && !enrolled) {
     return <ResultView action={action} result={{ result: 'no_face_enrolled' }} onRetry={() => undefined} />
   }
 
+  // Too far or no position: known before the face is read, the camera closes.
+  const refused = stage.kind === 'capture' && verdict && !verdict.ok ? verdict.result : null
+  const shown = stage.kind === 'result' ? stage.result : refused
+
   return (
     <>
-      <h2 className="text-xl">{action === 'in' ? t.presence.checkIn : t.presence.checkOut}</h2>
+      <h2 className="text-xl">{!ready ? t.presence.cardTitle : action === 'in' ? t.presence.checkIn : t.presence.checkOut}</h2>
       {pharmacy.demo_mode && (
         <p className="inline-flex items-center gap-2 text-sm text-warn-ink">
           <TriangleAlert size={16} aria-hidden="true" />
           <span className="text-navy">{t.presence.demoActive}</span>
         </p>
       )}
-      {stage.kind === 'locating' && (
+      {(stage.kind === 'waiting' || (stage.kind === 'capture' && !verdict)) && (
         <p className="inline-flex items-center gap-2 text-slate">
           <LocateFixed size={18} aria-hidden="true" className="text-navy motion-safe:animate-pulse" />
           {t.presence.locating}
         </p>
       )}
-      {stage.kind === 'camera' && (
+      {stage.kind === 'capture' && !refused && (
         <>
           <p className="text-sm text-slate">{t.presence.verifyInstructions}</p>
-          <VerifyCamera onDone={(e) => void send(e, stage.pos)} />
+          <VerifyCamera onDone={(e) => void send(e)} />
           <Link to="/pro" className={`self-start ${linkClass}`}>
             {t.presence.cancel}
           </Link>
@@ -247,11 +252,11 @@ function Flow({ membership, userId }: { membership: Membership; userId: string }
           </div>
         </>
       )}
-      {stage.kind === 'result' && (
+      {shown && (
         <ResultView
           action={action}
-          result={stage.result}
-          at={stage.at}
+          result={shown}
+          at={stage.kind === 'result' ? stage.at : undefined}
           offerDevice={!!face && !hasThisDevice(face.devices)}
           onRetry={retry}
         />
@@ -260,7 +265,7 @@ function Flow({ membership, userId }: { membership: Membership; userId: string }
   )
 }
 
-/** Clock in / out: location → one liveness challenge → 1:1 face check on the server. Code-split. */
+/** Clock in / out: location and one liveness challenge together → 1:1 face check on the server. Code-split. */
 export default function ClockPage() {
   const { t } = useI18n()
   const { user } = useAuth()

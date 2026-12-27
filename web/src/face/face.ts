@@ -53,14 +53,32 @@ export const EMBEDDING_CONFIG: Partial<Config> = {
 
 export type FaceBackend = 'webgl' | 'humangl' | 'wasm' | 'cpu'
 
-/** `backend` overrides the default (for diagnosis, e.g. ?backend=humangl). */
-export async function createHuman(backend?: FaceBackend): Promise<{ human: Human; loadMs: number }> {
-  const start = performance.now()
+/**
+ * Library + models, not warmed up. `backend` overrides the default (for diagnosis, e.g. ?backend=humangl).
+ * Human only logs a model that failed to download: checked here, so that it is reported and retried.
+ */
+export async function loadHumanModels(backend?: FaceBackend, onLibrary?: () => void): Promise<Human> {
   const { Human } = await import('@vladmandic/human')
+  onLibrary?.()
   const human = new Human({ ...HUMAN_CONFIG, ...(backend ? { backend } : {}) })
   await human.load()
-  await human.warmup()
+  const failed = human.models.stats().modelStats.filter((m) => !m.loaded)
+  if (failed.length > 0) {
+    human.reset() // otherwise the library keeps the broken model and a retry would get it again
+    throw new Error(`models not loaded: ${failed.map((m) => m.name).join(', ')}`)
+  }
+  return human
+}
+
+export async function createHuman(backend?: FaceBackend): Promise<{ human: Human; loadMs: number }> {
+  const start = performance.now()
+  const human = await loadHumanModels(backend)
+  await warmupHuman(human)
   return { human, loadMs: performance.now() - start }
+}
+
+export async function warmupHuman(human: Human): Promise<void> {
+  await human.warmup()
 }
 
 /**

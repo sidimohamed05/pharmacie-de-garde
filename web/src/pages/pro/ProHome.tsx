@@ -8,6 +8,7 @@ import { Num, TimeOfDay } from '../../components/Numbers'
 import { Plural, Template } from '../../components/Template'
 import { Button } from '../../components/ui/Button'
 import { acceptReservation, cancelJoinRequest, getMyFullName, signupInfo, getPharmacyStatus, reservationStatusAt, subscribePharmacyStatus, type MySubscription, type Reservation, isManagerRole } from '../../data'
+import { usePreloadFace } from '../../face/usePreloadFace'
 import { useLiveQuery } from '../../hooks/useLiveQuery'
 import { useI18n } from '../../i18n/context'
 import { telUrl } from '../../lib/links'
@@ -357,6 +358,7 @@ function Dashboard({ membership, name, subscription }: { membership: Membership;
   const [feedback, setFeedback] = useState<Feedback>(null)
   const owner = isManagerRole(membership.role)
   const viewer = membership.role === 'viewer'
+  usePreloadFace(!viewer)
   const credit = useMayCredit(membership.pharmacy_id, membership.role === 'worker')
   const present = usePresentCount(membership.pharmacy_id)
   const alerts = useStockAlerts(membership.pharmacy_id)
