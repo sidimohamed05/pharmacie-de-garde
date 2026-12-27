@@ -699,6 +699,7 @@ const fr: Messages = {
     retry: 'Réessayer',
     saving: 'Enregistrement…',
     locationHint: 'Appuyez dans la pharmacie : votre position est lue une seule fois, sans suivi.',
+    leaveHint: 'Vous pouvez signaler votre départ de n’importe où, sans lecture de votre position.',
     locating: 'Recherche de votre position…',
     notMember: 'Vous devez être membre actif d’une pharmacie pour pointer.',
     result: {
@@ -1855,7 +1856,7 @@ const fr: Messages = {
     intro: 'Dawaï montre aux citoyens les pharmacies réellement ouvertes et les médicaments disponibles. Cette page explique simplement ce que nous collectons et pourquoi.',
     updated: 'Dernière mise à jour : décembre 2026',
     sections: [
-      { h: 'Ce que nous collectons', p: ['Comptes de pharmaciens : nom, e-mail et téléphone.', 'Stock et prix : articles de la pharmacie, quantités, prix d’achat et de vente, ventes.', 'Présence : ni visage ni caméra. La position de l’employé est vérifiée uniquement au moment du pointage.', 'L’emplacement de la pharmacie (pour la carte) et la position de l’employé au pointage, pour calculer la distance.', 'Si la pharmacie active « vendre uniquement dans la pharmacie » : la position du vendeur au moment de chaque vente, visible par le titulaire pour contrôle. Aucun suivi continu.'] },
+      { h: 'Ce que nous collectons', p: ['Comptes de pharmaciens : nom, e-mail et téléphone.', 'Stock et prix : articles de la pharmacie, quantités, prix d’achat et de vente, ventes.', 'Présence : ni visage ni caméra. La position de l’employé est vérifiée uniquement à l’arrivée.', 'L’emplacement de la pharmacie (pour la carte) et la position de l’employé à l’arrivée, pour calculer la distance.', 'Si la pharmacie active « vendre uniquement dans la pharmacie » : la position du vendeur au moment de chaque vente, visible par le titulaire pour contrôle. Aucun suivi continu.'] },
       { h: 'Pourquoi', p: ['Pour montrer aux citoyens les pharmacies réellement ouvertes et les médicaments disponibles, et gérer les comptes et abonnements des pharmaciens.'] },
       { h: 'Qui les voit', p: ['Un citoyen voit seulement le nom, l’adresse et le téléphone de la pharmacie, si elle est ouverte et a le médicament (disponible / limité / indisponible) et son prix, jamais une quantité.', 'Les prix d’achat, le bénéfice et les statistiques ne sont vus que par le propriétaire, le copropriétaire et l’observateur lié ; un employé voit ses propres ventes.', 'Les empreintes de visage enregistrées par une ancienne version ne sont plus utilisées et personne ne peut les lire depuis l’application.'] },
       { h: 'Nous ne vendons pas vos données', p: ['Nous ne vendons, ne louons ni ne partageons vos données avec des annonceurs.'] },

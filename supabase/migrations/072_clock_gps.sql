@@ -1,8 +1,10 @@
 -- =============================================================================
 -- Dawaï — 072_clock_gps
---   Attendance without the face: a button and the position. Same checks as a sale (059): fresh fix
---   (60 s), accuracy, no simulated position, distance computed here; a computer approved for selling
---   needs no position. The radius is the attendance radius (checkin_radius_m); demo_mode skips it all.
+--   Attendance without the face: a button. Clocking IN needs the position, checked as for a sale (059):
+--   fresh fix (60 s), accuracy, no simulated position, distance computed here; a computer approved for
+--   selling needs none. The radius is the attendance radius (checkin_radius_m); demo_mode skips it all.
+--   Clocking OUT is possible from anywhere (as since 005): someone who left and forgot must be able to
+--   close the shift, or the pharmacy would stay shown « open ». No position is read or kept then.
 --   Nothing is dropped: check_in / check_out and the face tables stay, so the app already published
 --   keeps working between this migration and the new code. Cleanup comes in a later migration.
 --   The 'open now' status follows the attendance rows as before (001 trigger).
@@ -47,6 +49,13 @@ begin
     return jsonb_build_object('result', 'not_checked_in');
   end if;
 
+  -- Leaving: no position asked, from anywhere.
+  if p_action = 'out' then
+    update public.attendance set check_out_at = now() where id = v_open
+    returning check_out_at into v_at;
+    return jsonb_build_object('result', 'ok', 'check_out_at', v_at);
+  end if;
+
   select * into v_pos from private.read_sale_position(p_location);
   v_has_position := found;
   if v_has_position and v_pharmacy.lat is not null and v_pharmacy.lng is not null then
@@ -79,16 +88,10 @@ begin
     end if;
   end if;
 
-  if p_action = 'in' then
-    insert into public.attendance (pharmacy_id, user_id, lat, lng, distance_m, method)
-    values (v_pharmacy_id, v_uid, v_pos.lat, v_pos.lng, v_distance, 'gps')
-    returning check_in_at into v_at;
-    return jsonb_build_object('result', 'ok', 'distance_m', v_distance, 'check_in_at', v_at);
-  end if;
-
-  update public.attendance set check_out_at = now() where id = v_open
-  returning check_out_at into v_at;
-  return jsonb_build_object('result', 'ok', 'distance_m', v_distance, 'check_out_at', v_at);
+  insert into public.attendance (pharmacy_id, user_id, lat, lng, distance_m, method)
+  values (v_pharmacy_id, v_uid, v_pos.lat, v_pos.lng, v_distance, 'gps')
+  returning check_in_at into v_at;
+  return jsonb_build_object('result', 'ok', 'distance_m', v_distance, 'check_in_at', v_at);
 exception
   when unique_violation then
     return jsonb_build_object('result', 'already_checked_in');
@@ -100,6 +103,7 @@ returns jsonb
 language plpgsql security definer set search_path = ''
 as $$begin perform private.assert_not_anonymous(); return private.clock_here('in', p_pharmacy_id, p_location, p_device); end;$$;
 
+-- Same parameters as clock_in_here for one client call; position and device are ignored.
 create function public.clock_out_here(p_pharmacy_id uuid default null, p_location jsonb default null, p_device text default null)
 returns jsonb
 language plpgsql security definer set search_path = ''

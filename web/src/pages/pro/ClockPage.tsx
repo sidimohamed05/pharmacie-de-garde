@@ -110,18 +110,18 @@ function Flow({ membership, userId }: { membership: Membership; userId: string }
     }
   }, [membership.pharmacy_id, userId, load])
 
-  /** One position reading, then the server decides (distance, demo mode, approved computer). */
+  /** Arriving: one position reading, then the server decides. Leaving: no position, from anywhere. */
   const send = async (wanted: Action) => {
     setStage({ kind: 'sending' })
-    const fix = await saleFix()
+    const fix = wanted === 'in' ? await saleFix() : null
     let result: ClockResult
     try {
-      result = await clock(wanted, membership.pharmacy_id, positionOf(fix, Date.now()), saleDeviceToken())
+      result = await clock(wanted, membership.pharmacy_id, fix && positionOf(fix, Date.now()), fix && saleDeviceToken())
     } catch (error) {
       setStage({ kind: 'error', message: proErrorMessage(error, t) })
       return
     }
-    const settings = result.result === 'location_required' && !fix.ok && (fix.reason === 'off' || fix.reason === 'denied') ? fix.reason : undefined
+    const settings = result.result === 'location_required' && fix && !fix.ok && (fix.reason === 'off' || fix.reason === 'denied') ? fix.reason : undefined
     setStage({ kind: 'result', result, at: result.check_in_at ?? result.check_out_at, settings })
   }
 
@@ -166,7 +166,7 @@ function Flow({ membership, userId }: { membership: Membership; userId: string }
       {(stage.kind === 'ready' || stage.kind === 'error') && (
         <>
           {stage.kind === 'error' && <Alert kind="error">{stage.message}</Alert>}
-          <p className="text-sm text-slate">{t.presence.locationHint}</p>
+          <p className="text-sm text-slate">{action === 'in' ? t.presence.locationHint : t.presence.leaveHint}</p>
           <Button onClick={() => void send(action)}>
             <ActionIcon size={18} aria-hidden="true" />
             {action === 'in' ? t.presence.checkIn : t.presence.checkOut}
@@ -179,7 +179,7 @@ function Flow({ membership, userId }: { membership: Membership; userId: string }
       {stage.kind === 'sending' && (
         <p className="inline-flex items-center gap-2 text-slate" role="status">
           <LoaderCircle size={18} aria-hidden="true" className="motion-safe:animate-spin" />
-          {t.presence.locating}
+          {action === 'in' ? t.presence.locating : t.presence.saving}
         </p>
       )}
       {stage.kind === 'result' && (
@@ -189,7 +189,7 @@ function Flow({ membership, userId }: { membership: Membership; userId: string }
   )
 }
 
-/** Clock in / out: one button, the position checked on the server (072). Code-split. */
+/** Clock in / out: one button; arriving is checked against the position on the server (072). Code-split. */
 export default function ClockPage() {
   const { t } = useI18n()
   const { user } = useAuth()

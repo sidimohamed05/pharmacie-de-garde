@@ -60,15 +60,16 @@ begin
 
     step := 'clock out';
     j := public.clock_out_here(a, far);
-    names := array_append(names, 'leaving from far is refused'::text); oks := array_append(oks, j ->> 'result' = 'too_far'); details := array_append(details, j::text);
-    j := public.clock_out_here(a, here);
     perform set_config('role', 'postgres', true);
     select s.is_open into open_now from public.pharmacy_status s where s.pharmacy_id = a;
     perform set_config('role', 'authenticated', true);
-    names := array_append(names, 'leaving from inside: ok'::text); oks := array_append(oks, j ->> 'result' = 'ok'); details := array_append(details, j::text);
+    names := array_append(names, 'leaving from ~1.1 km away: ok'::text); oks := array_append(oks, j ->> 'result' = 'ok'); details := array_append(details, j::text);
     names := array_append(names, 'the pharmacy is closed for citizens'::text); oks := array_append(oks, not open_now); details := array_append(details, open_now::text);
     j := public.clock_out_here(a, here);
     names := array_append(names, 'leaving twice: not_checked_in'::text); oks := array_append(oks, j ->> 'result' = 'not_checked_in'); details := array_append(details, j::text);
+    perform public.clock_in_here(a, here);
+    j := public.clock_out_here(a);
+    names := array_append(names, 'leaving with no position: ok'::text); oks := array_append(oks, j ->> 'result' = 'ok'); details := array_append(details, j::text);
 
     step := 'approved computer';
     perform set_config('request.jwt.claims', as_o, true);
@@ -76,8 +77,7 @@ begin
     perform set_config('request.jwt.claims', as_w, true);
     j := public.clock_in_here(a, null, dev);
     names := array_append(names, 'approved computer: no position needed'::text); oks := array_append(oks, j ->> 'result' = 'ok'); details := array_append(details, j::text);
-    j := public.clock_out_here(a, null, dev);
-    names := array_append(names, 'approved computer: leaving too'::text); oks := array_append(oks, j ->> 'result' = 'ok'); details := array_append(details, j::text);
+    perform public.clock_out_here(a);
 
     step := 'demo mode';
     perform set_config('role', 'postgres', true);

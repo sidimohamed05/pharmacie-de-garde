@@ -3,8 +3,8 @@ import { client, fail, failServer, subscribeTable } from './client'
 import type { Unsubscribe } from './types'
 
 /*
- * Pharmacist side: clocking in / out and attendance. The server checks the position (072):
- * the same rules as a sale inside the pharmacy, with the attendance radius.
+ * Pharmacist side: clocking in / out and attendance. Arriving, the server checks the position (072):
+ * the same rules as a sale inside the pharmacy, with the attendance radius. Leaving, it checks none.
  */
 
 /** Result codes of clock_in_here / clock_out_here (072). */
@@ -27,7 +27,7 @@ export type ClockResult = {
   check_out_at?: string
 }
 
-/** Clock in or out. `location` null = no fix; `device`: an approved computer needs none. */
+/** Clock in or out. `location` null = no fix (always when leaving); `device`: an approved computer needs none. */
 export async function clock(action: 'in' | 'out', pharmacyId: string, location: SalePosition | null, device: string | null): Promise<ClockResult> {
   const { data, error } = await client().rpc(action === 'in' ? 'clock_in_here' : 'clock_out_here', {
     p_pharmacy_id: pharmacyId,

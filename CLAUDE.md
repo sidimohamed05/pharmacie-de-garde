@@ -75,7 +75,7 @@ RPC prévues : `create_pharmacy`, `join_pharmacy(code)`, `add_worker_by_email`, 
 Edge Function : `resolve-maps-link` (déplie un lien court Google Maps et extrait lat/lng). Le front affiche une mini-carte « Est-ce bien votre pharmacie ? » avant validation.
 
 ## Pointage (072, depuis son téléphone)
-1. Un bouton → une seule lecture GPS → mêmes contrôles que la vente (059), **côté serveur** : position fraîche, précise, non simulée, distance ≤ `checkin_radius_m`, à l'arrivée **et** au départ. Un ordinateur approuvé pour la vente n'a pas besoin de position. `demo_mode` ignore tout.
+1. Arrivée : un bouton → une seule lecture GPS → mêmes contrôles que la vente (059), **côté serveur** : position fraîche, précise, non simulée, distance ≤ `checkin_radius_m`. Un ordinateur approuvé pour la vente n'a pas besoin de position. `demo_mode` ignore tout. **Départ : de n'importe où**, sans lire la position (pour qu'un oubli ne laisse pas la pharmacie « ouverte »).
 2. Arrivée / départ enregistrés ; `pharmacy_status.is_open` (au moins une personne présente) est vu en direct par les citoyens.
 
 ## Design (v2)

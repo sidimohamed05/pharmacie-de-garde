@@ -699,6 +699,7 @@ const en: Messages = {
     retry: 'Try again',
     saving: 'Saving…',
     locationHint: 'Press inside the pharmacy: your position is read once, never tracked.',
+    leaveHint: 'You can clock out from anywhere; your position is not read.',
     locating: 'Finding your location…',
     notMember: 'You need to be an active member of a pharmacy to clock in.',
     result: {
@@ -1855,7 +1856,7 @@ const en: Messages = {
     intro: 'Dawaï shows citizens which pharmacies are really open and which medicines are available. This page explains simply what we collect and why.',
     updated: 'Last updated: December 2026',
     sections: [
-      { h: 'What we collect', p: ['Pharmacist accounts: name, email and phone number.', 'Stock and prices: the pharmacy’s items, quantities, purchase and sale prices and sales.', 'Attendance: no face and no camera. The employee’s position is checked only when clocking in or out.', 'The pharmacy’s location (to show it on the map) and the employee’s position at clock-in and clock-out, to compute the distance.', 'If the pharmacy turns on “sell inside only”: the seller’s position at the moment of each sale, seen by the owner for audit. No continuous tracking.'] },
+      { h: 'What we collect', p: ['Pharmacist accounts: name, email and phone number.', 'Stock and prices: the pharmacy’s items, quantities, purchase and sale prices and sales.', 'Attendance: no face and no camera. The employee’s position is checked only when clocking in.', 'The pharmacy’s location (to show it on the map) and the employee’s position at clock-in, to compute the distance.', 'If the pharmacy turns on “sell inside only”: the seller’s position at the moment of each sale, seen by the owner for audit. No continuous tracking.'] },
       { h: 'Why', p: ['To show citizens the pharmacies that are really open and the medicines available, and to manage pharmacists’ accounts and subscriptions.'] },
       { h: 'Who sees it', p: ['A citizen only sees the pharmacy’s name, address and phone, whether it is open and has the medicine (available / limited / unavailable) and its price there, never a quantity.', 'Purchase prices, profit and statistics are seen only by the pharmacy’s owner, co-owner and linked viewer; an employee sees their own sales.', 'Face templates recorded by an earlier version are no longer used and nobody can read them through the app.'] },
       { h: 'We do not sell your data', p: ['We do not sell, rent or share your data with advertisers.'] },
