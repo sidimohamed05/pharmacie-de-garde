@@ -306,3 +306,27 @@ export async function nameItem(pharmacyId: string, medicineId: string, name: str
   if (error) failServer('nameItem', error)
   return data as string
 }
+
+/** 070: one line of the « expired / out of stock » file: a dated batch, or a medicine with no box left. */
+export type StockAlertRow = {
+  medicine_id: string
+  name: string
+  form: string | null
+  barcode: string | null
+  /** Boxes of the medicine in stock. */
+  quantity: number
+  /** null for a medicine that ran out. */
+  batch_quantity: number | null
+  expires_on: string | null
+  batch_no: string | null
+  status: 'expired' | 'soon' | 'out'
+  /** From the approved purchase invoices; null when the boxes were typed by hand. */
+  supplier: string | null
+}
+
+/** Any member: expired batches, those expiring within 3 months, and medicines that ran out. Errors: not_member, subscription_inactive. */
+export async function getStockAlertExport(pharmacyId: string): Promise<StockAlertRow[]> {
+  const { data, error } = await client().rpc('stock_alert_export', { p_pharmacy_id: pharmacyId })
+  if (error) failServer('getStockAlertExport', error)
+  return (data as StockAlertRow[] | null) ?? []
+}

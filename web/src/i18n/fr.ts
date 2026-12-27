@@ -808,6 +808,13 @@ const fr: Messages = {
     ],
   },
   expiry: {
+    export: {
+      button: 'Exporter Excel',
+      sheet: 'Périmés et ruptures',
+      headers: ['Médicament', 'Forme', 'Code-barres', 'Quantité en stock', 'Quantité du lot', 'N° de lot', 'Péremption', 'Fournisseur', 'État'],
+      states: { expired: 'Périmé', soon: 'Bientôt périmé', out: 'En rupture' },
+      empty: 'Aucun médicament périmé, bientôt périmé ou en rupture.',
+    },
     fieldOptional: 'Date de péremption (facultative)',
     noDate: 'Sans date',
     pastAccepted: 'Cette date est passée : les boîtes seront notées périmées et ne seront pas vendues.',

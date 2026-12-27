@@ -1,4 +1,4 @@
-import { ArrowRightLeft, Ban, Download, History, LoaderCircle, Receipt, Search, TriangleAlert, Undo2, Wallet, MapPinOff } from 'lucide-react'
+import { ArrowRightLeft, Ban, History, LoaderCircle, Receipt, Search, TriangleAlert, Undo2, Wallet, MapPinOff } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, Navigate, useSearchParams } from 'react-router'
 import { Alert, Button } from '../../components/Form'
@@ -29,6 +29,7 @@ import { ExpiryDate } from '../../pro/ExpiryDate'
 import { useMembership } from '../../pro/membership'
 import { PeriodPicker, usePeriod } from '../../pro/period'
 import { ProPage } from '../../pro/ProPage'
+import { ExcelButton } from '../../pro/ExcelButton'
 import { downloadTickets } from '../../pro/sales/export'
 import { methodTone, useMethods } from '../../pro/sales/methods'
 import { ReturnBadge, ReturnBlock, ReturnForm } from '../../pro/sales/returns'
@@ -645,31 +646,5 @@ function Matched({ matched, canSeeProfit }: { matched: NonNullable<SalesLogTotal
         </span>
       )}
     </p>
-  )
-}
-
-function ExcelButton({ label, run }: { label: string; run: () => Promise<void> }) {
-  const { t } = useI18n()
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const click = async () => {
-    setBusy(true)
-    setError(null)
-    try {
-      await run()
-    } catch (e) {
-      setError(proErrorMessage(e, t))
-    } finally {
-      setBusy(false)
-    }
-  }
-  return (
-    <div className="flex flex-col items-end gap-1">
-      <Button type="button" variant="secondary" loading={busy} loadingLabel={t.group.exporting} onClick={() => void click()}>
-        <Download size={18} aria-hidden="true" />
-        {label}
-      </Button>
-      {error && <Alert kind="error">{error}</Alert>}
-    </div>
   )
 }

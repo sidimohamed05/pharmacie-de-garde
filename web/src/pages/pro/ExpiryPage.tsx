@@ -10,6 +10,7 @@ import { proErrorMessage } from '../../pro/errors'
 import { ExpiryDate } from '../../pro/ExpiryDate'
 import { useMembership } from '../../pro/membership'
 import { ProPage } from '../../pro/ProPage'
+import { StockAlertExportButton } from '../../pro/StockAlertExportButton'
 
 function Group({ batches, owner, onDiscard, busy }: { batches: ExpiringBatch[]; owner: boolean; onDiscard: (b: ExpiringBatch) => void; busy: number | null }) {
   const { t } = useI18n()
@@ -85,6 +86,7 @@ export default function ExpiryPage() {
     <ProPage title={t.expiry.pageTitle} subtitle={<bdi>{membership.pharmacy.name}</bdi>} icon={CalendarClock} back="/pro" trail={[{ label: t.proNav.home, to: '/pro' }]} width="narrow">
       <div className="flex flex-col gap-4">
         <p className="text-sm text-slate">{t.expiry.pageIntro}</p>
+        <StockAlertExportButton pharmacyId={membership.pharmacy_id} />
         {notice && <Alert kind={notice.kind}>{notice.text}</Alert>}
         {q.state === 'error' && <Alert kind="error">{t.pro.errors.unknown}</Alert>}
         {q.state === 'ok' && all.length === 0 && <Alert kind="success">{t.expiry.none}</Alert>}

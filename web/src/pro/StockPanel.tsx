@@ -46,6 +46,7 @@ import { BatchesSheet } from './BatchesSheet'
 import { ExpiryField } from './ExpiryField'
 import { ExpiryDate } from './ExpiryDate'
 import { UnnamedForm } from './UnnamedForm'
+import { StockAlertExportButton } from './StockAlertExportButton'
 import { PriceHint } from './purchases/PriceHint'
 import { SupplierFields } from './purchases/SupplierFields'
 import { recordStockPurchase, type SupplierChoice } from './purchases/stockPurchase'
@@ -1057,6 +1058,7 @@ function Stock({ cacheKey, pharmacyId, canEdit, filter: controlledFilter, onFilt
       )}
 
       {!canEdit && <Alert kind="info">{t.pro.stock.readOnly}</Alert>}
+      {filter === 'out' && <StockAlertExportButton pharmacyId={pharmacyId} />}
       {failed ? (
         <div className="flex flex-col items-start gap-2">
           <Alert kind="error">{t.pro.stock.updateFailed}</Alert>

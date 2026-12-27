@@ -808,6 +808,13 @@ const en: Messages = {
     ],
   },
   expiry: {
+    export: {
+      button: 'Export Excel',
+      sheet: 'Expired and out of stock',
+      headers: ['Medicine', 'Form', 'Barcode', 'Quantity in stock', 'Batch quantity', 'Batch number', 'Expiry date', 'Supplier', 'Status'],
+      states: { expired: 'Expired', soon: 'Expiring soon', out: 'Out of stock' },
+      empty: 'No expired, expiring or out-of-stock medicine.',
+    },
     fieldOptional: 'Expiry date (optional)',
     noDate: 'No date',
     pastAccepted: 'This date is past: the boxes will be recorded as expired and will not be sold.',
