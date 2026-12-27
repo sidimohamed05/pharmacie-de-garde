@@ -1,5 +1,5 @@
 import { LoaderCircle, Printer, Receipt, TriangleAlert } from 'lucide-react'
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { Link } from 'react-router'
 import { Alert, Button, Form, TextField } from '../../components/Form'
@@ -12,17 +12,21 @@ import { InvoicePaper } from './InvoicePaper'
 /**
  * « Invoice » of one sale (071). Opening it only reads; a number is taken by the button inside, once. A viewer
  * reads an existing invoice and issues none.
+ * printNow (the sale screen): the press that opened the sheet already asked for the invoice, so it is issued and
+ * printed at once. With an incomplete header the form stays, since an issued invoice never changes.
  */
 export function InvoiceSheet({
   pharmacyId,
   ticketId,
   canIssue,
   canEditHeader,
+  printNow = false,
 }: {
   pharmacyId: string
   ticketId: string
   canIssue: boolean
   canEditHeader: boolean
+  printNow?: boolean
 }) {
   const { t } = useI18n()
   const ti = t.invoice
@@ -32,6 +36,7 @@ export function InvoiceSheet({
   const [customer, setCustomer] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const printed = useRef(false)
 
   const explain = (e: unknown) => {
     const key = (e as Error).message
@@ -42,17 +47,29 @@ export function InvoiceSheet({
   useEffect(() => {
     let active = true
     getSaleInvoice(pharmacyId, ticketId)
-      .then((found) => {
+      .then(async (found) => {
         if (!active) return
-        setInvoice(found)
-        if (!found && canIssue) return getInvoiceSettings(pharmacyId).then((s) => active && setHeader(s))
+        if (found || !canIssue) return setInvoice(found)
+        const settings = await getInvoiceSettings(pharmacyId)
+        if (!active) return
+        setHeader(settings)
+        if (!printNow || !settings.saved || !settings.nif) return setInvoice(null)
+        try {
+          const issued = await createSaleInvoice(pharmacyId, ticketId, '')
+          if (active) setInvoice(issued)
+        } catch (e) {
+          if (!active) return
+          // The form stays, to try again.
+          setInvoice(null)
+          setError(explain(e))
+        }
       })
       .catch((e: unknown) => active && setError(explain(e)))
     return () => {
       active = false
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pharmacyId, ticketId, canIssue, t])
+  }, [pharmacyId, ticketId, canIssue, printNow, t])
 
   const issue = async (event: FormEvent) => {
     event.preventDefault()
@@ -73,6 +90,22 @@ export function InvoiceSheet({
     window.addEventListener('afterprint', () => (document.title = title), { once: true })
     window.print()
   }
+
+  useEffect(() => {
+    if (!printNow || isNativeApp || !invoice || printed.current) return
+    let active = true
+    // The logo must be decoded, or it can be missing from the page.
+    const logo = new Image()
+    if (invoice.logo) logo.src = invoice.logo
+    void (invoice.logo ? logo.decode().catch(() => {}) : Promise.resolve()).then(() => {
+      if (!active) return
+      printed.current = true
+      print(invoice.number)
+    })
+    return () => {
+      active = false
+    }
+  }, [invoice, printNow])
 
   if (invoice === undefined)
     return error ? (

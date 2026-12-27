@@ -3035,6 +3035,7 @@ const fr: Messages = {
   },
   invoice: {
     get: 'Sortir la facture',
+    printNow: 'Imprimer la facture',
     title: 'Facture',
     print: 'Imprimer',
     printOnSite: 'L’application Android n’imprime pas : ouvrez le site dans le navigateur et imprimez depuis le journal des transactions.',

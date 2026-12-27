@@ -518,3 +518,6 @@ Tout est collé dans Supabase, testé (toutes les lignes « نجح »), le code 
 - `071_sale_invoices.sql` (اختبار 24): ترويسة لكل صيدلية، `FAC-<سنة>-0001` بعدّاد مقفل، فاتورة واحدة لكل بيعة ومجمّدة. 015 يصير 242؛ 037 (ملف محدَّث) 25.
 - اختبارات محلية على Postgres 17 (Docker): `supabase/tests/local/run_tests.sh` و`invoice_concurrency.sh` (120 جلسة، بلا تكرار).
 - التفاصيل وترتيب اللصق والحدود: `docs/REPORT-invoices.md`.
+
+### 2026-12-27 — زر «طباعة الفاتورة» في شاشة «تم البيع» — ⏳ دُفعت بطلب المستخدم، بانتظار تجربته على الموقع المباشر
+- واجهة فقط فوق 071. التفاصيل: آخر `docs/REPORT-invoices.md`.

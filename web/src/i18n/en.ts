@@ -3035,6 +3035,7 @@ const en: Messages = {
   },
   invoice: {
     get: 'Get invoice',
+    printNow: 'Print the invoice',
     title: 'Invoice',
     print: 'Print',
     printOnSite: 'The Android app cannot print: open the site in the browser and print from the transactions log.',

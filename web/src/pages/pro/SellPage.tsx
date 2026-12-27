@@ -1,8 +1,9 @@
-import { CircleCheck, CircleX, CloudOff, LoaderCircle, PackagePlus, Pill, ScanBarcode, Search, TriangleAlert, X } from 'lucide-react'
+import { CircleCheck, CircleX, CloudOff, LoaderCircle, PackagePlus, Pill, Printer, ScanBarcode, Search, TriangleAlert, X } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type RefObject } from 'react'
 import { Alert, Button, Form, TextField } from '../../components/Form'
 import { Ago, Ltr, Num, Price } from '../../components/Numbers'
 import { Plural, Template } from '../../components/Template'
+import { BottomSheet } from '../../components/ui/BottomSheet'
 import {
   addStockBatch,
   getMedicineByBarcode,
@@ -22,6 +23,7 @@ import {
 } from '../../data'
 import { useI18n } from '../../i18n/context'
 import { expiryProblem } from '../../lib/expiry'
+import { isNativeApp } from '../../lib/native'
 import { BarcodeResolve } from '../../pro/BarcodeResolve'
 import { CartView } from '../../pro/cart/CartView'
 import { PaymentStep } from '../../pro/cart/PaymentStep'
@@ -29,6 +31,7 @@ import { PendingSales } from '../../pro/cart/PendingSales'
 import { totals, useCart } from '../../pro/cart/useCart'
 import { proErrorMessage } from '../../pro/errors'
 import { ExpiryField } from '../../pro/ExpiryField'
+import { InvoiceSheet } from '../../pro/invoice/InvoiceSheet'
 import { MedicineSuggestBox } from '../../pro/MedicineSuggestBox'
 import { useMembership, type Membership } from '../../pro/membership'
 import { costOk, parseCost, parsePrice } from '../../pro/price'
@@ -234,7 +237,8 @@ function AddBox({
   )
 }
 
-type Done = { queued: boolean; total: number; change: number }
+/** ticketId: null while the sale waits on the phone (no invoice before the server has it). */
+type Done = { ticketId: string | null; queued: boolean; total: number; change: number }
 
 function Seller({ membership }: { membership: Membership }) {
   const { t } = useI18n()
@@ -256,6 +260,8 @@ function Seller({ membership }: { membership: Membership }) {
   const [paying, setPaying] = useState(false)
   const [busy, setBusy] = useState(false)
   const [done, setDone] = useState<Done | null>(null)
+  // 071: the sale whose invoice was asked for. Apart from « done », which the next scan clears.
+  const [invoicing, setInvoicing] = useState<string | null>(null)
   const cart = useCart(pharmacyId)
   // 059: the position is read when the page opens, and checked again at each confirmation.
   const where = useSaleLocation(pharmacyId, data?.location)
@@ -355,7 +361,7 @@ function Seller({ membership }: { membership: Membership }) {
     try {
       const sent = await sellOrQueue(sale, { total: sum.total, lines: sum.lines.map((l) => ({ name: l.item.name, quantity: l.quantity })) })
       const cash = payments.find((p) => p.method === 'cash')?.amount ?? 0
-      setDone({ queued: sent.queued, total: sum.total, change: cashReceived === null ? 0 : Math.round((cashReceived - cash) * 100) / 100 })
+      setDone({ ticketId: sent.queued ? null : sent.result.ticket_id, queued: sent.queued, total: sum.total, change: cashReceived === null ? 0 : Math.round((cashReceived - cash) * 100) / 100 })
       cart.clear()
       setPaying(false)
       setAdded(null)
@@ -463,8 +469,18 @@ function Seller({ membership }: { membership: Membership }) {
             </p>
           )}
           {done.queued && <p className="text-sm">{tc.queuedText}</p>}
+          {/* The Android app has no print window: a number would be taken with nothing printed. */}
+          {done.ticketId && !isNativeApp && (
+            <Button type="button" variant="secondary" className="mt-2" onClick={() => setInvoicing(done.ticketId)}>
+              <Printer size={18} aria-hidden="true" />
+              {t.invoice.printNow}
+            </Button>
+          )}
         </section>
       )}
+      <BottomSheet open={invoicing !== null} onClose={() => setInvoicing(null)} title={t.invoice.title} wide>
+        {invoicing && <InvoiceSheet key={invoicing} pharmacyId={pharmacyId} ticketId={invoicing} canIssue canEditHeader={manager} printNow />}
+      </BottomSheet>
 
       {paying && sum.problem === null ? (
         <PaymentStep pharmacyId={pharmacyId} total={sum.total} methods={methods} busy={busy} error={error} onBack={() => setPaying(false)} onConfirm={(p, c) => void sell(p, c)} />
