@@ -566,3 +566,8 @@ Tout est collé dans Supabase, testé (toutes les lignes « نجح »), le code 
 - واجهة فقط، بلا migration. `web/src/pro/parties/Balances.tsx` داخل `/pro/money?view=balances`، بالنماذج والدوال الموجودة.
 - الإجمالي من `party_summary`: الرصيد السالب لا يُطرح (وصار إجمالي شاشة الموردين مثله). بطاقة الإحصاءات (`purchase_stats`) ما زالت تجمع السالب.
 - البناء سليم، اختبارات الوحدة 62/62. لم تُجرَّب في متصفح.
+
+### 2026-12-28 — شاشة «إدخال بضاعة» (دمج إضافة الدواء وفاتورة الشراء) — دُفع (وافق المستخدم على «شراء نقدي»، وغياب الإشعار، وتأجيل DCI)؛ ⏳ تجربة على الموقع
+- واجهة فقط، بلا migration. `InvoiceEditor` هو الشاشة؛ مورّد «شراء نقدي» للنقد بلا مورّد؛ المداخل عبر `pro/purchases/stockIn.ts`. حُذف `SupplierFields` و`stockPurchase`.
+- DCI للدواء الجديد في الشاشة مؤجّل (يحتاج migration).
+- البناء سليم، 62/62. لم تُجرَّب في متصفح. التفاصيل: `docs/REPORT-stock-in.md`.

@@ -94,7 +94,7 @@ function List({ pharmacyId }: { pharmacyId: string }) {
         {rights?.can_write && (
           <Link to={`/pro/purchases/new${supplier ? `?supplier=${supplier}` : ''}`} className={`${linkButton} bg-navy text-white`}>
             <Plus size={20} aria-hidden="true" />
-            {tp.newInvoice}
+            {tp.stockIn}
           </Link>
         )}
         <Link to="/pro/suppliers" className={`${linkButton} border border-edge bg-white`}>

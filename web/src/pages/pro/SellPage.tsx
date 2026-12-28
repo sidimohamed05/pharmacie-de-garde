@@ -36,6 +36,8 @@ import { MedicineSuggestBox } from '../../pro/MedicineSuggestBox'
 import { useMembership, type Membership } from '../../pro/membership'
 import { costOk, parseCost, parsePrice } from '../../pro/price'
 import { PriceTrio } from '../../pro/PriceTrio'
+import { stockInPath } from '../../pro/purchases/stockIn'
+import { StockInLink } from '../../pro/purchases/StockInLink'
 import { ProPage } from '../../pro/ProPage'
 import { SaleLocationNotice } from '../../pro/SaleLocationNotice'
 import { useSaleLocation } from '../../pro/useSaleLocation'
@@ -98,6 +100,8 @@ function NotStocked({ pharmacyId, medicine, isOwner, onAdded }: { pharmacyId: st
       <p className="text-sm">{t.sell.notStocked}</p>
       {isOwner ? (
         <Form onSubmit={submit} className="flex flex-col gap-3">
+          <StockInLink to={stockInPath({ medicineId: medicine.id })} />
+          <h3 className="font-semibold">{t.pro.stock.onShelfTitle}</h3>
           <TextField
             label={t.pro.stock.quantity}
             inputMode="numeric"

@@ -1,6 +1,6 @@
-import { CircleCheck, LoaderCircle, ShoppingCart } from 'lucide-react'
+import { CircleCheck, LoaderCircle, PackagePlus, ShoppingCart } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router'
+import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router'
 import { Alert } from '../../components/Form'
 import {
   getPharmacyCatalog,
@@ -20,6 +20,7 @@ import { useMembership } from '../../pro/membership'
 import { ProPage } from '../../pro/ProPage'
 import { InvoiceEditor } from '../../pro/purchases/InvoiceEditor'
 import { InvoiceView } from '../../pro/purchases/InvoiceView'
+import { readStockInStart } from '../../pro/purchases/stockIn'
 
 /** /pro/purchases/:id — « new », a draft being written, or an approved invoice. */
 export default function PurchasePage() {
@@ -30,7 +31,7 @@ export default function PurchasePage() {
   if (!membership || membership.status !== 'active') return <Navigate to="/pro" replace />
   return (
     <ProPage
-      title={id === 'new' ? t.purchases.newInvoice : t.purchases.invoice}
+      title={id === 'new' ? t.purchases.stockIn : t.purchases.invoice}
       subtitle={<bdi>{membership.pharmacy.name}</bdi>}
       icon={ShoppingCart}
       back="/pro/purchases"
@@ -108,10 +109,21 @@ function Invoice({ pharmacyId, id }: { pharmacyId: string; id: string }) {
   return (
     <div className="fields-clear contents">
       {approved && (
-        <p role="status" className="flex items-center gap-2 rounded-card border border-teal bg-teal-soft p-4 font-bold">
-          <CircleCheck size={20} aria-hidden="true" />
-          {t.purchases.approvedDone}
-        </p>
+        <div className="flex flex-col gap-3 rounded-card border border-teal bg-teal-soft p-4 font-bold">
+          <p role="status" className="flex items-center gap-2">
+            <CircleCheck size={20} aria-hidden="true" />
+            {t.purchases.approvedDone}
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <Link to="/pro/purchases/new" className="inline-flex h-11 items-center gap-2 rounded-control bg-navy px-4 text-white">
+              <PackagePlus size={18} aria-hidden="true" />
+              {t.purchases.enterAnother}
+            </Link>
+            <Link to="/pro/stock" className="inline-flex h-11 items-center rounded-control border border-edge bg-white px-4">
+              {t.purchases.backToStock}
+            </Link>
+          </div>
+        </div>
       )}
       {editable ? (
         <InvoiceEditor
@@ -119,6 +131,7 @@ function Invoice({ pharmacyId, id }: { pharmacyId: string; id: string }) {
           pharmacyId={pharmacyId}
           initial={purchase}
           startSupplierId={params.get('supplier') ?? ''}
+          start={readStockInStart(params)}
           suppliers={base.suppliers}
           onSuppliersChanged={async () => {
             const suppliers = await getSuppliers(pharmacyId)

@@ -12,6 +12,8 @@ import { proErrorMessage } from './errors'
 import { ExpiryDate, ExpiryStateLabel } from './ExpiryDate'
 import { expiryProblem } from '../lib/expiry'
 import { PriceTrio, priceChangeNotice } from './PriceTrio'
+import { stockInPath } from './purchases/stockIn'
+import { StockInLink } from './purchases/StockInLink'
 import { useMembership } from './membership'
 import { ExpiryField } from './ExpiryField'
 import { costOk, parseCost, parsePrice, priceText } from './price'
@@ -300,7 +302,8 @@ function NewBatchForm({ pharmacyId, medicineId, salePrice, prefill, onSave, onCa
 
   return (
     <Form onSubmit={submit} className="flex flex-col gap-3 rounded-control border border-teal bg-teal-soft/40 p-3">
-      <h3 className="font-semibold">{tx.receiveTitle}</h3>
+      <StockInLink to={stockInPath({ medicineId, expiry: expiresOn, lot: batchNo })} />
+      <h3 className="font-semibold">{t.pro.stock.onShelfTitle}</h3>
       <TextField
         label={t.pro.stock.quantity}
         inputMode="numeric"

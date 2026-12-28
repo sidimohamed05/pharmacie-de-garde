@@ -1,4 +1,4 @@
-import { BadgeCheck, ChevronDown, CircleCheck, FileSpreadsheet, PackagePlus, Plus, Save, ScanBarcode, Trash2, TriangleAlert, X } from 'lucide-react'
+import { BadgeCheck, ChevronDown, CircleCheck, FileSpreadsheet, PackagePlus, Plus, Save, ScanBarcode, Send, Trash2, TriangleAlert, X } from 'lucide-react'
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useBlocker, useNavigate } from 'react-router'
 import { AmountEcho } from '../../components/AmountEcho'
@@ -42,6 +42,8 @@ import { InvoiceLines } from './InvoiceLines'
 import { boxesOf, figuresOf, grossOf, linesOf, mergeLines, newLine, toServer, withRule, type EditLine } from './lines'
 import { MethodChoice } from './MethodChoice'
 import { AddSupplier } from './AddSupplier'
+import { cashSupplierId, findCashSupplier } from './cashSupplier'
+import type { StockInStart } from './stockIn'
 
 const BarcodeScanner = lazy(() => import('../../sell/BarcodeScanner').then((m) => ({ default: m.BarcodeScanner })))
 
@@ -64,11 +66,13 @@ const headOf = (p: Purchase | null, supplierId: string): Head => ({
   reference: p?.reference ?? '',
 })
 
+/** The supplier's delay, else 30 days. */
+const dueAfter = (supplier: Supplier | undefined, date: string) => addDays(date || nouakchottToday(), supplier?.credit_days ?? 30)
+
 /** The supplier's usual terms, on a new invoice. */
 function termsOf(supplier: Supplier | undefined, date: string): Partial<Head> {
   if (!supplier) return {}
-  const days = supplier.terms === 'credit' ? supplier.credit_days : null
-  return { terms: supplier.terms, dueDate: days ? addDays(date || nouakchottToday(), days) : '' }
+  return { terms: supplier.terms, dueDate: supplier.terms === 'credit' ? dueAfter(supplier, date) : '' }
 }
 
 /** What stops a line from being saved: nothing typed is ever dropped silently. */
@@ -89,6 +93,7 @@ export function InvoiceEditor({
   pharmacyId,
   initial,
   startSupplierId,
+  start: preset,
   suppliers,
   onSuppliersChanged,
   rights,
@@ -102,6 +107,8 @@ export function InvoiceEditor({
   /** null: a new invoice. */
   initial: Purchase | null
   startSupplierId: string
+  /** A new invoice opened from the stock or the sale: its first line. */
+  start: StockInStart
   suppliers: Supplier[]
   onSuppliersChanged: () => Promise<void>
   rights: PurchaseRights
@@ -125,7 +132,14 @@ export function InvoiceEditor({
     const start = headOf(initial, startSupplierId)
     return initial ? start : { ...start, ...termsOf(suppliers.find((s) => s.id === startSupplierId), start.date) }
   })
-  const [lines, setLines] = useState<EditLine[]>(() => (initial ? linesOf(initial) : []))
+  const [first] = useState<EditLine | null>(() => {
+    if (initial) return null
+    const known = preset.medicineId ? catalog.find((m) => m.id === preset.medicineId) : undefined
+    if (!known && !preset.name) return null
+    const line = newLine(known ? { medicineId: known.id, name: known.name, form: known.form, price: prices.get(known.id) } : { medicineId: null, name: preset.name! })
+    return { ...line, barcode: preset.barcode ?? '', expiry: preset.expiry ?? '', lot: preset.lot ?? '' }
+  })
+  const [lines, setLines] = useState<EditLine[]>(() => (initial ? linesOf(initial) : first ? [first] : []))
   const [memory, setMemory] = useState<Record<string, PriceMemory>>({})
   const medicineKey = [...new Set(lines.flatMap((l) => (l.medicineId ? [l.medicineId] : [])))].sort().slice(0, 300).join(',')
   useEffect(() => {
@@ -149,10 +163,10 @@ export function InvoiceEditor({
 
   const [query, setQuery] = useState('')
   // The cell to put the cursor in after a line was added.
-  const [focusCell, setFocusCell] = useState<{ line: string; cell: 'name' | 'quantity' } | null>(null)
+  const [focusCell, setFocusCell] = useState<{ line: string; cell: 'name' | 'quantity' | 'cost' } | null>(first ? { line: first.id, cell: 'quantity' } : null)
   // « Net to pay » as printed on the paper: only compared, never saved.
   const [paperNet, setPaperNet] = useState('')
-  const [moreOpen, setMoreOpen] = useState(() => !!(initial?.note || initial?.reference || initial?.discount))
+  const [detailsOpen, setDetailsOpen] = useState(() => !!(initial?.note || initial?.reference || initial?.discount))
   const [pending, setPending] = useState<Pending | null>(null)
   const [scanning, setScanning] = useState(false)
   const [looking, setLooking] = useState(false)
@@ -239,19 +253,7 @@ export function InvoiceEditor({
     }
   }
 
-  // The supplier gave no number: an internal one, counted by the database.
-  const takeInternalRef = async () => {
-    setBusy(true)
-    setError(null)
-    try {
-      set({ ref: await getInternalInvoiceRef(pharmacyId) })
-    } catch (e) {
-      failure(e)
-    }
-    setBusy(false)
-  }
-
-  const draft = (ready: EditLine[]): PurchaseDraft => ({
+  const draft = (head: Head, ready: EditLine[]): PurchaseDraft => ({
     id: invoiceId,
     supplier_id: head.supplierId,
     ref: head.ref.trim(),
@@ -265,13 +267,22 @@ export function InvoiceEditor({
     lines: ready.map(toServer),
   })
 
-  const problem = (): string | null => {
-    if (!head.supplierId) return tp.chooseSupplier
-    if (!head.ref.trim()) return t.pro.errors.ref_required
-    if (head.terms === 'credit' && !head.dueDate) return t.pro.errors.due_date_required
+  const cashSupplier = findCashSupplier(suppliers)
+  // « شراء نقدي » stands for « not said »: it is shown as no supplier, and never for a debt.
+  const saidSupplier = head.supplierId && head.supplierId !== cashSupplier?.id ? head.supplierId : ''
+
+  const atLine = (i: number, error: string) => tp.atLine.replace('{n}', String(i + 1)).replace('{error}', error)
+
+  /** `entering`: the boxes go into the stock now, so every paid line needs its purchase price. */
+  const problem = (entering = false): string | null => {
+    if (head.terms === 'credit' && !saidSupplier) return tp.creditNeedsSupplier
     for (const [i, line] of lines.entries()) {
       const wrong = lineProblem(line)
-      if (wrong) return tp.atLine.replace('{n}', String(i + 1)).replace('{error}', t.pro.errors[wrong])
+      if (wrong) return atLine(i, t.pro.errors[wrong])
+      if (entering && seesCosts && grossOf(line) === null) {
+        setFocusCell({ line: line.id, cell: 'cost' })
+        return atLine(i, t.pro.errors.cost_required)
+      }
     }
     return null
   }
@@ -279,6 +290,9 @@ export function InvoiceEditor({
   const failure = (e: unknown) => {
     const line = Number((e as { details?: string | null }).details)
     const text = proErrorMessage(e, t)
+    // The field it is about is folded away: show it.
+    const code = (e as { message?: string }).message ?? ''
+    if (['duplicate_invoice', 'invalid_date', 'due_date_required', 'invalid_discount'].includes(code)) setDetailsOpen(true)
     setError(Number.isInteger(line) && line > 0 ? tp.atLine.replace('{n}', String(line)).replace('{error}', text) : text)
   }
 
@@ -290,14 +304,30 @@ export function InvoiceEditor({
     if (wrong) return null
     setBusy(true)
     try {
+      // What was left empty is filled in: the cash supplier, an internal number, the due date.
+      const filled = { supplierId: head.supplierId, ref: head.ref.trim(), dueDate: head.dueDate }
+      if (!filled.supplierId) {
+        filled.supplierId = await cashSupplierId(pharmacyId, suppliers, rights.can_manage)
+        set({ supplierId: filled.supplierId })
+        await onSuppliersChanged().catch(() => undefined)
+      }
+      if (!filled.ref) {
+        filled.ref = await getInternalInvoiceRef(pharmacyId)
+        set({ ref: filled.ref })
+      }
+      if (head.terms === 'credit' && !filled.dueDate) {
+        filled.dueDate = dueAfter(chosen, head.date)
+        set({ dueDate: filled.dueDate })
+      }
+      const sent = { ...head, ...filled }
       const { lines: ready, merged } = mergeLines(lines)
-      const next = await savePurchaseDraft(pharmacyId, draft(ready))
+      const next = await savePurchaseDraft(pharmacyId, draft(sent, ready))
       setVersion(next)
       if (merged) {
         setLines(ready)
         setMergedCount(merged)
       }
-      setSaved(JSON.stringify([head, ready]))
+      setSaved(JSON.stringify([sent, ready]))
       dirty.current = false
       return next
     } catch (e) {
@@ -310,7 +340,7 @@ export function InvoiceEditor({
 
   const saveOnly = async () => {
     if ((await save()) === null) return
-    setMessage(tp.draftSaved)
+    setMessage(rights.can_approve ? tp.draftSaved : tp.sentToOwner)
     onSaved(invoiceId)
   }
 
@@ -348,130 +378,66 @@ export function InvoiceEditor({
   }
 
   const set = (patch: Partial<Head>) => setHead((h) => ({ ...h, ...patch }))
-  const active = suppliers.filter((s) => !s.archived || s.id === head.supplierId)
-  const chosen = suppliers.find((s) => s.id === head.supplierId)
+  const active = suppliers.filter((s) => (!s.archived || s.id === head.supplierId) && s.id !== cashSupplier?.id)
+  const chosen = suppliers.find((s) => s.id === saidSupplier)
+  const undatedLines = lines.filter((l) => !l.expiry).length
 
   return (
     <>
       <section aria-label={tp.header} className={card}>
-        {/* One line on a wide screen, in the order of the paper invoice. */}
-        <div className="grid grid-cols-2 items-start gap-3 xl:flex xl:flex-wrap">
-          <div className="col-span-2 flex flex-col gap-1.5 xl:min-w-64 xl:flex-1">
-          <label htmlFor="purchase-supplier" className="text-sm font-medium">
-            {tp.supplier}
-          </label>
-          <div className="flex gap-2">
-            <select id="purchase-supplier" className={selectClass} value={head.supplierId} onChange={(e) => {
-                const supplier = suppliers.find((s) => s.id === e.target.value)
-                set({ supplierId: e.target.value, ...(version === 0 ? termsOf(supplier, head.date) : {}) })
-              }}
-            >
-              <option value="">{tp.chooseSupplier}</option>
-              {active.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name}
-                </option>
-              ))}
-            </select>
-            <button
-              type="button"
-              onClick={() => setSheet('supplier')}
-              className="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-control border border-edge px-3 text-sm font-bold hover:bg-mist"
-            >
-              <Plus size={18} aria-hidden="true" />
-              {tp.newSupplier}
-            </button>
-          </div>
-          {chosen && (chosen.customer_no || chosen.rep_name) && (
-            <p className="flex flex-wrap gap-x-3 text-sm text-slate">
-              {chosen.customer_no && (
-                <span>
-                  {tp.customerNo}: <bdi dir="ltr">{chosen.customer_no}</bdi>
-                </span>
-              )}
-              {chosen.rep_name && (
-                <span>
-                  {tp.repName}: <bdi>{chosen.rep_name}</bdi>
-                </span>
-              )}
-            </p>
-          )}
-        </div>
-          <div className="flex min-w-0 flex-col items-start gap-1 xl:w-44">
-            <div className="w-full">
-              <TextField label={tp.ref} dir="ltr" autoComplete="off" maxLength={60} value={head.ref} onChange={(e) => set({ ref: e.target.value })} />
-            </div>
-            {!head.ref.trim() && (
-              <button type="button" disabled={busy} onClick={() => void takeInternalRef()} className="min-h-11 rounded-control px-2 text-sm font-bold text-teal-dark hover:bg-mist disabled:opacity-50">
-                {tp.noRef}
+        <div className="grid items-start gap-3 sm:grid-cols-[minmax(0,1fr)_auto]">
+          <div className="flex min-w-0 flex-col gap-1.5">
+            <label htmlFor="purchase-supplier" className="text-sm font-medium">
+              {tp.supplier}
+            </label>
+            <div className="flex gap-2">
+              <select
+                id="purchase-supplier"
+                className={selectClass}
+                value={saidSupplier}
+                onChange={(e) => {
+                  const supplier = suppliers.find((s) => s.id === e.target.value)
+                  set({ supplierId: e.target.value, ...(version === 0 ? termsOf(supplier, head.date) : {}) })
+                }}
+              >
+                <option value="">{head.terms === 'cash' ? tp.noSupplierCash : tp.chooseSupplier}</option>
+                {active.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                onClick={() => setSheet('supplier')}
+                className="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-control border border-edge px-3 text-sm font-bold hover:bg-mist"
+              >
+                <Plus size={18} aria-hidden="true" />
+                {tp.newSupplier}
               </button>
-            )}
-          </div>
-          <div className="min-w-0 xl:w-44">
-            <TextField label={tp.date} type="date" dir="ltr" max={nouakchottToday()} value={head.date} onChange={(e) => set({ date: e.target.value })} />
+            </div>
           </div>
           <div className="flex flex-col gap-1.5">
             <span className="text-sm font-medium">{tp.terms}</span>
             <ChipRow label={tp.terms} className="min-h-11 items-center">
               {(['cash', 'credit'] as const).map((terms) => (
-                <Chip
-                  key={terms}
-                  selected={head.terms === terms}
-                  onClick={() => set({ terms, dueDate: terms === 'credit' && !head.dueDate ? addDays(head.date || nouakchottToday(), 30) : head.dueDate })}
-                >
+                <Chip key={terms} selected={head.terms === terms} onClick={() => set({ terms, dueDate: terms === 'credit' && !head.dueDate ? dueAfter(chosen, head.date) : head.dueDate })}>
                   {tp.termsNames[terms]}
                 </Chip>
               ))}
             </ChipRow>
           </div>
-          {head.terms === 'credit' && (
-            <div className="min-w-0 xl:w-44">
-              <TextField label={tp.dueDate} type="date" dir="ltr" min={head.date} value={head.dueDate} onChange={(e) => set({ dueDate: e.target.value })} />
-            </div>
-          )}
         </div>
+        {head.terms === 'credit' && head.dueDate && (
+          <p className="text-sm text-slate">
+            {tp.dueDate}: <DateText day={head.dueDate} />
+          </p>
+        )}
         {chosen?.has_opening && chosen.opening_date && head.date && head.date <= chosen.opening_date && (
           <p role="status" className="flex items-start gap-2 rounded-control bg-warn-soft p-2 text-sm font-semibold">
             <TriangleAlert size={16} aria-hidden="true" className="mt-0.5 shrink-0 text-warn-ink" />
             {tp.inOpening}
           </p>
-        )}
-        {initial && (
-          <p className="text-sm text-slate">
-            {tp.enteredOn}: <DateText day={initial.created_at.slice(0, 10)} />
-            {initial.created_by && (
-              <>
-                {' · '}
-                {tp.createdBy}: <bdi>{initial.created_by}</bdi>
-              </>
-            )}
-          </p>
-        )}
-        <button
-          type="button"
-          aria-expanded={moreOpen}
-          onClick={() => setMoreOpen((o) => !o)}
-          className="inline-flex min-h-11 items-center gap-1.5 self-start rounded-control px-2 text-sm font-bold text-teal-dark hover:bg-mist"
-        >
-          <ChevronDown size={18} aria-hidden="true" className={moreOpen ? 'rotate-180' : ''} />
-          {tp.moreOptions}
-        </button>
-        {moreOpen && (
-          <div className="grid items-start gap-3 sm:grid-cols-2 xl:grid-cols-3">
-            <TextField label={tp.reference2} dir="ltr" autoComplete="off" maxLength={60} value={head.reference} onChange={(e) => set({ reference: e.target.value })} />
-            {seesCosts && (
-              <TextField
-                label={`${tp.discount} (${t.units.currency})`}
-                inputMode="decimal"
-                dir="ltr"
-                autoComplete="off"
-                value={head.discount}
-                onChange={(e) => set({ discount: amountDraft(e.target.value) })}
-                hint={<AmountEcho text={head.discount} />}
-              />
-            )}
-            <TextField label={tp.note} dir="auto" maxLength={300} value={head.note} onChange={(e) => set({ note: e.target.value })} />
-          </div>
         )}
       </section>
 
@@ -586,37 +552,93 @@ export function InvoiceEditor({
         )}
       </section>
 
-      {seesCosts && (
-        <section className={card}>
-          <div className="max-w-xs">
-            <TextField
-              label={`${tp.paperNet} (${t.units.currency})`}
-              inputMode="decimal"
-              dir="ltr"
-              autoComplete="off"
-              value={paperNet}
-              onChange={(e) => setPaperNet(amountDraft(e.target.value))}
-              hint={<AmountEcho text={paperNet} />}
-            />
-          </div>
-          <PaperCheck total={totals.total} paper={paperNet} />
-        </section>
-      )}
+      <button
+        type="button"
+        aria-expanded={detailsOpen}
+        onClick={() => setDetailsOpen((o) => !o)}
+        className="inline-flex min-h-11 items-center gap-1.5 self-start rounded-control px-2 text-sm font-bold text-teal-dark hover:bg-mist"
+      >
+        <ChevronDown size={18} aria-hidden="true" className={detailsOpen ? 'rotate-180' : ''} />
+        {tp.details}
+      </button>
+      {detailsOpen && (
+        <>
+          <section aria-label={tp.details} className={card}>
+            <div className="grid items-start gap-3 sm:grid-cols-2 xl:grid-cols-3">
+              <TextField label={tp.ref} dir="ltr" autoComplete="off" maxLength={60} value={head.ref} onChange={(e) => set({ ref: e.target.value })} hint={tp.refAuto} />
+              <TextField label={tp.date} type="date" dir="ltr" max={nouakchottToday()} value={head.date} onChange={(e) => set({ date: e.target.value })} />
+              {head.terms === 'credit' && (
+                <TextField label={tp.dueDate} type="date" dir="ltr" min={head.date} value={head.dueDate} onChange={(e) => set({ dueDate: e.target.value })} />
+              )}
+              <TextField label={tp.reference2} dir="ltr" autoComplete="off" maxLength={60} value={head.reference} onChange={(e) => set({ reference: e.target.value })} />
+              {seesCosts && (
+                <TextField
+                  label={`${tp.discount} (${t.units.currency})`}
+                  inputMode="decimal"
+                  dir="ltr"
+                  autoComplete="off"
+                  value={head.discount}
+                  onChange={(e) => set({ discount: amountDraft(e.target.value) })}
+                  hint={<AmountEcho text={head.discount} />}
+                />
+              )}
+              <TextField label={tp.note} dir="auto" maxLength={300} value={head.note} onChange={(e) => set({ note: e.target.value })} />
+              {seesCosts && (
+                <TextField
+                  label={`${tp.paperNet} (${t.units.currency})`}
+                  inputMode="decimal"
+                  dir="ltr"
+                  autoComplete="off"
+                  value={paperNet}
+                  onChange={(e) => setPaperNet(amountDraft(e.target.value))}
+                  hint={<AmountEcho text={paperNet} />}
+                />
+              )}
+            </div>
+            {seesCosts && <PaperCheck total={totals.total} paper={paperNet} />}
+            {chosen && (chosen.customer_no || chosen.rep_name) && (
+              <p className="flex flex-wrap gap-x-3 text-sm text-slate">
+                {chosen.customer_no && (
+                  <span>
+                    {tp.customerNo}: <bdi dir="ltr">{chosen.customer_no}</bdi>
+                  </span>
+                )}
+                {chosen.rep_name && (
+                  <span>
+                    {tp.repName}: <bdi>{chosen.rep_name}</bdi>
+                  </span>
+                )}
+              </p>
+            )}
+            {initial && (
+              <p className="text-sm text-slate">
+                {tp.enteredOn}: <DateText day={initial.created_at.slice(0, 10)} />
+                {initial.created_by && (
+                  <>
+                    {' · '}
+                    {tp.createdBy}: <bdi>{initial.created_by}</bdi>
+                  </>
+                )}
+              </p>
+            )}
+          </section>
 
-      {rights.can_approve && (
-        <InvoicePhotos
-          pharmacyId={pharmacyId}
-          invoiceId={invoiceId}
-          exists={version > 0}
-          canAdd={rights.can_write}
-          canRemove={rights.can_write}
-          ensureSaved={async () => {
-            if (version > 0 && !dirty.current) return true
-            if ((await save()) === null) return false
-            onSaved(invoiceId)
-            return true
-          }}
-        />
+          {rights.can_approve && (
+            <InvoicePhotos
+              pharmacyId={pharmacyId}
+              invoiceId={invoiceId}
+              exists={version > 0}
+              canAdd={rights.can_write}
+              canRemove={rights.can_write}
+              ensureSaved={async () => {
+                if (version > 0 && !dirty.current) return true
+                if ((await save()) === null) return false
+                onSaved(invoiceId)
+                return true
+              }}
+            />
+          )}
+        </>
       )}
 
       {mergedCount > 0 && (
@@ -628,24 +650,31 @@ export function InvoiceEditor({
       {message && <Alert kind="success">{message}</Alert>}
 
       <div className="mb-4 flex flex-wrap gap-2">
-        {rights.can_approve && (
-          <Button
-            type="button"
-            disabled={busy || lines.length === 0}
-            onClick={() => {
-              const wrong = problem()
-              setError(wrong)
-              if (!wrong) setSheet('approve')
-            }}
-          >
-            <BadgeCheck size={18} aria-hidden="true" />
-            {tp.approve}
+        {rights.can_approve ? (
+          <>
+            <Button
+              type="button"
+              disabled={busy || lines.length === 0}
+              onClick={() => {
+                const wrong = problem(true)
+                setError(wrong)
+                if (!wrong) setSheet('approve')
+              }}
+            >
+              <BadgeCheck size={18} aria-hidden="true" />
+              {tp.enter}
+            </Button>
+            <Button type="button" variant="secondary" loading={busy && sheet === null} disabled={busy} onClick={() => void saveOnly()}>
+              <Save size={18} aria-hidden="true" />
+              {tp.saveDraft}
+            </Button>
+          </>
+        ) : (
+          <Button type="button" loading={busy && sheet === null} disabled={busy || lines.length === 0} onClick={() => void saveOnly()}>
+            <Send size={18} aria-hidden="true" />
+            {tp.sendToOwner}
           </Button>
         )}
-        <Button type="button" variant="secondary" loading={busy && sheet === null} disabled={busy} onClick={() => void saveOnly()}>
-          <Save size={18} aria-hidden="true" />
-          {tp.saveDraft}
-        </Button>
         {version > 0 && (
           <Button type="button" variant="secondary" disabled={busy} onClick={() => setSheet('delete')}>
             <Trash2 size={18} aria-hidden="true" />
@@ -690,7 +719,7 @@ export function InvoiceEditor({
           />
         )}
       </BottomSheet>
-      <BottomSheet open={sheet === 'approve'} onClose={() => setSheet(null)} title={tp.approve}>
+      <BottomSheet open={sheet === 'approve'} onClose={() => setSheet(null)} title={tp.enter}>
         {sheet === 'approve' && (
           <Form
             onSubmit={(e) => {
@@ -700,6 +729,18 @@ export function InvoiceEditor({
             className="flex flex-col gap-3"
           >
             <p>{tp.approveText}</p>
+            <p className="flex flex-wrap justify-between gap-2">
+              <span className="font-bold">
+                <bdi>{chosen?.name ?? tp.noSupplierCash}</bdi>
+              </span>
+              <span className="font-bold">{tp.termsNames[head.terms]}</span>
+            </p>
+            {undatedLines > 0 && (
+              <p role="status" className="flex items-start gap-2 rounded-control bg-warn-soft p-2 text-sm font-semibold">
+                <TriangleAlert size={16} aria-hidden="true" className="mt-0.5 shrink-0 text-warn-ink" />
+                <Plural n={undatedLines} forms={tp.undatedLines} />
+              </p>
+            )}
             {seesCosts && <PaperCheck total={totals.total} paper={paperNet} />}
             <p className="flex justify-between gap-2 font-display text-xl font-extrabold">
               <span>{tp.total}</span>
@@ -709,12 +750,12 @@ export function InvoiceEditor({
               <MethodChoice methods={methods} name={methodLabel} value={method} onChange={setMethod} />
             ) : (
               <p className="font-semibold">
-                {tp.termsNames.credit} · <DateText day={head.dueDate} />
+                {tp.dueDate}: <DateText day={head.dueDate || dueAfter(chosen, head.date)} />
               </p>
             )}
             <Button type="submit" loading={busy}>
               <BadgeCheck size={18} aria-hidden="true" />
-              {tp.approve}
+              {tp.enter}
             </Button>
           </Form>
         )}
