@@ -130,27 +130,10 @@ function Line({ line, actions }: { line: PricedLine; actions: Actions }) {
   )
 }
 
-/** The lines, the discount on the whole ticket, and the grand total in very large type. */
-export function CartView({
-  sum,
-  cartDiscount,
-  percent,
-  canEdit,
-  maxDiscount,
-  manager,
-  actions,
-}: {
-  sum: Totals
-  cartDiscount: string
-  percent: boolean
-  canEdit: boolean
-  maxDiscount: number
-  manager: boolean
-  actions: Actions
-}) {
+/** The lines and the grand total in very large type. */
+export function CartView({ sum, actions }: { sum: Totals; actions: Actions }) {
   const { t } = useI18n()
   const tc = t.cart
-  const tab = (active: boolean) => `h-11 rounded-control border px-3 text-sm font-semibold ${active ? 'border-teal bg-teal-soft text-navy' : 'border-edge bg-white text-slate'}`
   return (
     <section aria-label={tc.title} className="flex flex-col gap-3">
       <ul className="flex flex-col gap-2">
@@ -158,37 +141,6 @@ export function CartView({
           <Line key={l.medicine_id} line={l} actions={actions} />
         ))}
       </ul>
-
-      {canEdit && (
-        <div className="flex flex-col gap-2 rounded-card border border-edge bg-white p-3">
-          <div className="flex flex-wrap items-end gap-2">
-            <div className="min-w-40 flex-1">
-              <TextField
-                label={tc.discount}
-                inputMode="decimal"
-                dir="ltr"
-                autoComplete="off"
-                value={cartDiscount}
-                onChange={(e) => actions.setDiscount(amountDraft(e.target.value), percent)}
-                hint={percent ? undefined : <AmountEcho text={cartDiscount} />}
-              />
-            </div>
-            <div role="group" aria-label={tc.discount} className="flex gap-1">
-              <button type="button" aria-pressed={!percent} className={tab(!percent)} onClick={() => actions.setDiscount(cartDiscount, false)}>
-                {tc.discountAmount}
-              </button>
-              <button type="button" aria-pressed={percent} className={tab(percent)} onClick={() => actions.setDiscount(cartDiscount, true)}>
-                {tc.discountPercent}
-              </button>
-            </div>
-          </div>
-          {!manager && (
-            <p className="text-xs text-slate">
-              <Template text={tc.maxDiscount} values={{ pct: <Num value={maxDiscount / 100} options={{ style: 'percent', maximumFractionDigits: 2 }} /> }} />
-            </p>
-          )}
-        </div>
-      )}
 
       <div className="rounded-card bg-navy p-4 text-white" aria-live="polite">
         <p className="text-sm text-on-navy-muted">{tc.total}</p>

@@ -292,8 +292,7 @@ function Seller({ membership }: { membership: Membership }) {
     for (const i of data?.items ?? []) for (const code of i.barcodes) map.set(normalizeBarcode(code), i)
     return map
   }, [data])
-  const rights = { canEdit: data?.settings.can_edit_price ?? false, maxDiscount: data?.settings.max_discount ?? 0, manager }
-  const sum = totals(cart.cart, items, rights)
+  const sum = totals(cart.cart, items)
 
   const put = (item: SellItem) => {
     setUnknown(null)
@@ -352,7 +351,8 @@ function Seller({ membership }: { membership: Membership }) {
         quantity: l.quantity,
         ...(l.unit !== null && l.unit !== l.list ? { unit_price: l.unit } : {}),
       })),
-      discount: sum.discount,
+      // No discount on the whole ticket: a price is changed on its line (074).
+      discount: 0,
       payments,
       cashReceived,
       location: checked.location,
@@ -435,8 +435,6 @@ function Seller({ membership }: { membership: Membership }) {
 
   // A sale on credit names a customer of the server's list: not without a connection.
   const methods = data.settings.methods.filter((m) => m.enabled && !(m.code === 'credit' && data.offline))
-  const problem =
-    sum.problem === 'discount' ? tc.belowZero : sum.problem === 'limit' ? t.pro.errors.discount_too_high : null
 
   return (
     <>
@@ -576,16 +574,7 @@ function Seller({ membership }: { membership: Membership }) {
             !done && <p className="rounded-card bg-white p-4 text-slate">{tc.empty}</p>
           ) : (
             <>
-              <CartView
-                sum={sum}
-                cartDiscount={cart.cart.discount}
-                percent={cart.cart.percent}
-                canEdit={rights.canEdit}
-                maxDiscount={rights.maxDiscount}
-                manager={manager}
-                actions={cart}
-              />
-              {problem && <Alert kind="error">{problem}</Alert>}
+              <CartView sum={sum} actions={cart} />
               <Button
                 className="h-16 w-full text-xl"
                 loading={busy}

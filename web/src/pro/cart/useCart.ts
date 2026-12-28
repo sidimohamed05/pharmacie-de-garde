@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { SellItem } from '../../data'
-import { parseAmount } from '../../lib/amount'
 import { parsePrice } from '../price'
 import { cents, fromCents } from './money'
 
@@ -10,12 +9,12 @@ import { cents, fromCents } from './money'
  * only ever sent again with the very same content.
  */
 export type CartLine = { medicine_id: string; quantity: number; /** Typed price; null = the registered one. */ price: string | null }
-export type Cart = { key: string; lines: CartLine[]; discount: string; percent: boolean }
+export type Cart = { key: string; lines: CartLine[] }
 
 export const MAX_LINES = 50
 export const MAX_BOXES = 100
 
-const empty = (): Cart => ({ key: crypto.randomUUID(), lines: [], discount: '', percent: false })
+const empty = (): Cart => ({ key: crypto.randomUUID(), lines: [] })
 
 function read(storageKey: string): Cart {
   try {
@@ -55,10 +54,9 @@ export function useCart(pharmacyId: string) {
     [edit],
   )
   const remove = useCallback((medicineId: string) => edit((c) => ({ ...c, lines: c.lines.filter((l) => l.medicine_id !== medicineId) })), [edit])
-  const setDiscount = useCallback((discount: string, percent: boolean) => edit((c) => ({ ...c, discount, percent })), [edit])
   const clear = useCallback(() => setCart(empty()), [])
 
-  return { cart, add, update, remove, setDiscount, clear }
+  return { cart, add, update, remove, clear }
 }
 
 export type PricedLine = CartLine & {
@@ -72,17 +70,14 @@ export type PricedLine = CartLine & {
 
 export type Totals = {
   lines: PricedLine[]
-  subtotal: number
-  /** MRU off the ticket (from the amount or the percentage typed). */
-  discount: number
   total: number
   /** At registered prices. */
   listTotal: number
   /** Why the sale cannot be recorded, or null. */
-  problem: null | 'empty' | 'price' | 'stock' | 'discount' | 'limit'
+  problem: null | 'empty' | 'price' | 'stock'
 }
 
-export function totals(cart: Cart, items: Map<string, SellItem>, rights: { canEdit: boolean; maxDiscount: number; manager: boolean }): Totals {
+export function totals(cart: Cart, items: Map<string, SellItem>): Totals {
   const lines: PricedLine[] = []
   for (const l of cart.lines) {
     const item = items.get(l.medicine_id)
@@ -93,23 +88,16 @@ export function totals(cart: Cart, items: Map<string, SellItem>, rights: { canEd
     const unit = l.price !== null ? typed : list
     lines.push({ ...l, item, list, unit, amount: unit === null ? 0 : fromCents(cents(unit) * l.quantity) })
   }
-  const subtotalCents = lines.reduce((n, l) => n + cents(l.amount), 0)
+  const totalCents = lines.reduce((n, l) => n + cents(l.amount), 0)
   const listCents = lines.reduce((n, l) => n + cents(l.list ?? l.unit ?? 0) * l.quantity, 0)
-  const typed = rights.canEdit && cart.discount.trim() !== '' ? parseAmount(cart.discount) : 0
-  const discountCents = typed === null ? -1 : cart.percent ? Math.round((subtotalCents * typed) / 100) : cents(typed)
-  const totalCents = subtotalCents - Math.max(0, discountCents)
 
   let problem: Totals['problem'] = null
   if (lines.length === 0) problem = 'empty'
   else if (lines.some((l) => l.unit === null)) problem = 'price'
   else if (lines.some((l) => l.quantity > l.item.quantity)) problem = 'stock'
-  else if (discountCents < 0 || discountCents >= subtotalCents) problem = 'discount'
-  else if (!rights.manager && discountCents > Math.round((subtotalCents * rights.maxDiscount) / 100)) problem = 'limit'
 
   return {
     lines,
-    subtotal: fromCents(subtotalCents),
-    discount: fromCents(Math.max(0, discountCents)),
     total: fromCents(totalCents),
     listTotal: fromCents(listCents),
     problem,

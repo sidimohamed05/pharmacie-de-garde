@@ -552,3 +552,6 @@ Tout est collé dans Supabase, testé (toutes les lignes « نجح »), le code 
 - البطاقة تعرض المبلغ ناقص المرتجعات والأصلي مشطوباً (واجهة). `queue_viewer_daily` تقرأ `sales_daily_net`.
 - الترتيب: `tests/075_precheck.sql` ← لصق 075 ← `075_viewer_daily_net_test.sql` (4) ← إعادة precheck ← دفع. التفاصيل: آخر `docs/REPORT-returns.md`.
 - محلياً: 075 = 4/4، 044 = 61، 067 = 39، 015 = 244. البطاقة لم تُجرَّب في متصفح.
+
+### 2026-12-28 — حذف «خصم على الإجمالي» من شاشة البيع — ⏳ commit محلي، يُدفع مع 075 بعد لصقها
+- واجهة فقط. خيارا المالك المرتبطان به ما زالا في الإعدادات (قرار معلّق). التفاصيل: آخر `docs/REPORT-050-sales.md`.
