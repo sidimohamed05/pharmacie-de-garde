@@ -15,6 +15,9 @@ const cents = (n: number) => Math.round(n * 100) / 100
 /** Boxes of a line that can still come back. */
 const leftOnLine = (l: Ticket['lines'][number]) => l.quantity - (l.returned_quantity ?? 0)
 
+/** What is left of a sale: its total less everything given back since, whatever the day. */
+export const netTotal = (ticket: Ticket) => cents(ticket.total - (ticket.returns ?? []).reduce((sum, r) => sum + r.total, 0))
+
 /** « Cancelled », « partly returned »: a word and an icon. */
 export function ReturnBadge({ ticket }: { ticket: Ticket }) {
   const { t } = useI18n()

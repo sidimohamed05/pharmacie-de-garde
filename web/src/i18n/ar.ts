@@ -3057,6 +3057,7 @@ const ar = {
     drugMoreHeaders: ['السعر الأصلي', 'عدّله', 'تاريخ الانتهاء'],
   },
   returns: {
+    original: 'المبلغ الأصلي',
     cancelSale: 'إلغاء البيع كله',
     returnItems: 'إرجاع أصناف',
     cancelled: 'أُلغي',

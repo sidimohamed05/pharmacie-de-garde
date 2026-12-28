@@ -3059,6 +3059,7 @@ const en: Messages = {
     drugMoreHeaders: ['List price', 'Edited by', 'Expiry'],
   },
   returns: {
+    original: 'Original amount',
     cancelSale: 'Cancel the whole sale',
     returnItems: 'Return items',
     cancelled: 'Cancelled',

@@ -3059,6 +3059,7 @@ const fr: Messages = {
     drugMoreHeaders: ['Prix initial', 'Modifié par', 'Péremption'],
   },
   returns: {
+    original: 'Montant initial',
     cancelSale: 'Annuler toute la vente',
     returnItems: 'Retourner des articles',
     cancelled: 'Annulée',

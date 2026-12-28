@@ -34,7 +34,7 @@ import { ExcelButton } from '../../pro/ExcelButton'
 import { InvoiceSheet } from '../../pro/invoice/InvoiceSheet'
 import { downloadTickets } from '../../pro/sales/export'
 import { methodTone, useMethods } from '../../pro/sales/methods'
-import { ReturnBadge, ReturnBlock, ReturnForm } from '../../pro/sales/returns'
+import { netTotal, ReturnBadge, ReturnBlock, ReturnForm } from '../../pro/sales/returns'
 
 const field =
   'h-11 w-full rounded-control border border-edge bg-white px-3 text-navy focus-visible:border-navy focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-navy'
@@ -426,8 +426,16 @@ function TicketCard({
     <li className="flex flex-col gap-3 rounded-card bg-white p-4">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
-          <p className="text-2xl font-extrabold">
-            <Price value={ticket.total} />
+          <p className="flex flex-wrap items-baseline gap-x-2 text-2xl font-extrabold">
+            <Price value={netTotal(ticket)} />
+            {!!ticket.returns?.length && (
+              <span className="text-base font-semibold text-slate">
+                <span className="sr-only">{t.returns.original}: </span>
+                <s>
+                  <Price value={ticket.total} />
+                </s>
+              </span>
+            )}
           </p>
           <p className="text-xs text-slate">
             <DateText day={new Date(ticket.sold_at).toISOString().slice(0, 10)} /> · <TimeOfDay iso={ticket.sold_at} />
