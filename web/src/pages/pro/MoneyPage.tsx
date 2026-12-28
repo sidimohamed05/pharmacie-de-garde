@@ -23,7 +23,8 @@ import { isDay } from '../../lib/days'
 import { buildWorkbook, type Cell } from '../../lib/xlsx'
 import { proErrorMessage } from '../../pro/errors'
 import { downloadBlob } from '../../pro/import/template'
-import { useMembership } from '../../pro/membership'
+import { useMembership, type Membership } from '../../pro/membership'
+import { Balances } from '../../pro/parties/Balances'
 import { ProPage } from '../../pro/ProPage'
 import { useMethods } from '../../pro/sales/methods'
 
@@ -40,8 +41,38 @@ export default function MoneyPage() {
   if (!membership || membership.status !== 'active' || membership.role === 'worker') return <Navigate to="/pro" replace />
   return (
     <ProPage title={t.parties.money} subtitle={<bdi>{membership.pharmacy.name}</bdi>} icon={ArrowLeftRight} back="/pro">
-      <Journal key={membership.pharmacy_id} pharmacyId={membership.pharmacy_id} manager={isManagerRole(membership.role)} />
+      <Tabs key={membership.pharmacy_id} pharmacyId={membership.pharmacy_id} role={membership.role} />
     </ProPage>
+  )
+}
+
+/** The movements, or what each party owes. The tab is in the address, like the filters. */
+function Tabs({ pharmacyId, role }: { pharmacyId: string; role: Membership['role'] }) {
+  const { t } = useI18n()
+  const [params, setParams] = useSearchParams()
+  const balances = params.get('view') === 'balances'
+  const open = (view: 'moves' | 'balances') => {
+    const next = new URLSearchParams(params)
+    if (view === 'balances') next.set('view', view)
+    else next.delete('view')
+    setParams(next, { replace: true })
+  }
+  return (
+    <div className="contents">
+      <ChipRow label={t.parties.money}>
+        <Chip selected={!balances} onClick={() => open('moves')}>
+          {t.parties.balances.movesTab}
+        </Chip>
+        <Chip selected={balances} onClick={() => open('balances')}>
+          {t.parties.balances.tab}
+        </Chip>
+      </ChipRow>
+      {balances ? (
+        <Balances pharmacyId={pharmacyId} manager={isManagerRole(role)} readOnly={role === 'viewer'} />
+      ) : (
+        <Journal pharmacyId={pharmacyId} manager={isManagerRole(role)} />
+      )}
+    </div>
   )
 }
 

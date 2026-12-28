@@ -1411,6 +1411,15 @@ const fr: Messages = {
       needCustomer: 'Choisissez le client du crédit pour terminer la vente.',
     },
     workerCredit: 'L’employé vend à crédit et encaisse les clients',
+    balances: {
+      movesTab: 'Mouvements',
+      tab: 'Soldes',
+      suppliers: 'Fournisseurs — ce que nous leur devons',
+      customers: 'Clients — ce qu’ils nous doivent',
+      total: 'Total',
+      archived: 'Archivé',
+      negative: 'Solde négatif (payé plus que dû) : non compté dans le total.',
+    },
     summary: {
       weOwe: 'Nous devons aux fournisseurs',
       theyOwe: 'Les clients nous doivent',

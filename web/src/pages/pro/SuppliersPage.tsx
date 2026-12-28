@@ -88,7 +88,8 @@ function List({ pharmacyId }: { pharmacyId: string }) {
   const shown = data.suppliers.filter(
     (s) => s.archived === archived && (!needle || fold([s.name, s.phone, ...s.other_phones, s.rep_name, s.customer_no].join(' ')).includes(needle)),
   )
-  const debt = data.suppliers.reduce((sum, s) => sum + (s.debt ?? 0), 0)
+  // As party_summary does: a supplier in credit does not reduce what is owed to the others.
+  const debt = data.suppliers.reduce((sum, s) => sum + Math.max(0, s.debt ?? 0), 0)
 
   return (
     <div className="fields-clear contents">

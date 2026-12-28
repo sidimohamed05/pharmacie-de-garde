@@ -1411,6 +1411,15 @@ const en: Messages = {
       needCustomer: 'Choose the credit customer to finish the sale.',
     },
     workerCredit: 'Workers sell on credit and record customer payments',
+    balances: {
+      movesTab: 'Movements',
+      tab: 'Balances',
+      suppliers: 'Suppliers — what we owe them',
+      customers: 'Customers — what they owe us',
+      total: 'Total',
+      archived: 'Archived',
+      negative: 'Negative balance (paid more than owed): not counted in the total.',
+    },
     summary: {
       weOwe: 'We owe suppliers',
       theyOwe: 'Customers owe us',
