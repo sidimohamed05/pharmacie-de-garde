@@ -85,9 +85,9 @@ begin
     perform set_config('role', 'authenticated', true);
     perform set_config('request.jwt.claims', as_w, true);
     begin perform public.sell_cart(a, k2, jsonb_build_array(jsonb_build_object('medicine_id', m1, 'quantity', 1, 'unit_price', 90)), 0,
-      '[{"method":"cash","amount":90}]'); got := 'ok'; exception when others then got := sqlerrm; end;
-    names := array_append(names, 'worker without the right: another price refused'::text);
-    oks := array_append(oks, got = 'price_not_allowed'); details := array_append(details, got);
+      '[{"method":"cash","amount":90}]'); raise exception 'accepted'; exception when others then got := sqlerrm; end;
+    names := array_append(names, 'worker without the right: another price accepted (074)'::text);
+    oks := array_append(oks, got = 'accepted'); details := array_append(details, got);
     begin perform public.sell_cart(a, k2, jsonb_build_array(jsonb_build_object('medicine_id', m1, 'quantity', 1)), 10,
       '[{"method":"cash","amount":90}]'); got := 'ok'; exception when others then got := sqlerrm; end;
     names := array_append(names, 'worker without the right: a discount on the total refused'::text);
@@ -99,14 +99,14 @@ begin
     perform set_config('request.jwt.claims', as_o, true);
     perform public.set_sale_settings(a, true, 10, null);
     perform set_config('request.jwt.claims', as_w, true);
-    begin perform public.sell_cart(a, k2, jsonb_build_array(jsonb_build_object('medicine_id', m1, 'quantity', 1, 'unit_price', 80)), 0,
+    begin perform public.sell_cart(a, k2, jsonb_build_array(jsonb_build_object('medicine_id', m1, 'quantity', 1)), 20,
       '[{"method":"cash","amount":80}]'); got := 'ok'; exception when others then got := sqlerrm; end;
     names := array_append(names, 'worker limited to 10 %: 20 % refused'::text);
     oks := array_append(oks, got = 'discount_too_high'); details := array_append(details, got);
     begin perform public.sell_cart(a, k2, jsonb_build_array(jsonb_build_object('medicine_id', m1, 'quantity', 1, 'unit_price', 120)), 0,
-      '[{"method":"cash","amount":120}]'); got := 'ok'; exception when others then got := sqlerrm; end;
-    names := array_append(names, 'worker: never above the registered price'::text);
-    oks := array_append(oks, got = 'price_not_allowed'); details := array_append(details, got);
+      '[{"method":"cash","amount":120}]'); raise exception 'accepted'; exception when others then got := sqlerrm; end;
+    names := array_append(names, 'worker: above the registered price accepted (074)'::text);
+    oks := array_append(oks, got = 'accepted'); details := array_append(details, got);
     begin perform public.sell_cart(a, k2, rows, 0, '[{"method":"cash","amount":400}]'); got := 'ok'; exception when others then got := sqlerrm; end;
     names := array_append(names, 'payments must add up to the total'::text);
     oks := array_append(oks, got = 'payment_mismatch'); details := array_append(details, got);

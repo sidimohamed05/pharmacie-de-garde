@@ -14,7 +14,7 @@ const link = 'inline-flex min-h-11 items-center gap-1 rounded-control px-2 text-
 
 type Actions = ReturnType<typeof useCart>
 
-function Line({ line, canEdit, actions }: { line: PricedLine; canEdit: boolean; actions: Actions }) {
+function Line({ line, actions }: { line: PricedLine; actions: Actions }) {
   const { t } = useI18n()
   const tc = t.cart
   const [editing, setEditing] = useState(false)
@@ -42,12 +42,17 @@ function Line({ line, canEdit, actions }: { line: PricedLine; canEdit: boolean; 
                 <Price value={line.unit} />
               </span>
             )}
-            {changed && (
-              <s className="text-slate" title={tc.registered}>
-                <span className="sr-only">{tc.registered} </span>
-                <Price value={line.list!} />
-              </s>
-            )}
+            {changed &&
+              (line.unit! < line.list! ? (
+                <s className="text-slate" title={tc.registered}>
+                  <span className="sr-only">{tc.registered} </span>
+                  <Price value={line.list!} />
+                </s>
+              ) : (
+                <span className="text-slate">
+                  {tc.registered} <Price value={line.list!} />
+                </span>
+              ))}
           </p>
         </div>
         <button type="button" className={step} aria-label={tc.remove.replace('{name}', line.item.name)} onClick={() => actions.remove(line.medicine_id)}>
@@ -88,7 +93,7 @@ function Line({ line, canEdit, actions }: { line: PricedLine; canEdit: boolean; 
         </p>
       )}
 
-      {(needsPrice || (canEdit && editing)) && (
+      {(needsPrice || editing) && (
         <TextField
           label={tc.price}
           inputMode="decimal"
@@ -100,7 +105,7 @@ function Line({ line, canEdit, actions }: { line: PricedLine; canEdit: boolean; 
           hint={<AmountEcho text={line.price ?? ''} />}
         />
       )}
-      {canEdit && !needsPrice && (
+      {!needsPrice && (
         <div className="flex gap-2">
           <button type="button" className={link} aria-expanded={editing} onClick={() => setEditing((v) => !v)}>
             <Tag size={16} aria-hidden="true" />
@@ -150,7 +155,7 @@ export function CartView({
     <section aria-label={tc.title} className="flex flex-col gap-3">
       <ul className="flex flex-col gap-2">
         {sum.lines.map((l) => (
-          <Line key={l.medicine_id} line={l} canEdit={canEdit} actions={actions} />
+          <Line key={l.medicine_id} line={l} actions={actions} />
         ))}
       </ul>
 
@@ -190,7 +195,7 @@ export function CartView({
         <p className="font-display text-[44px] leading-tight font-extrabold text-lime">
           <Price value={sum.total} />
         </p>
-        {sum.total !== sum.listTotal && (
+        {sum.total < sum.listTotal && (
           <p className="text-sm text-on-navy-muted">
             {tc.before}{' '}
             <s>

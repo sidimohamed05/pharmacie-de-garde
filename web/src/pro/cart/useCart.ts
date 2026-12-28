@@ -79,7 +79,7 @@ export type Totals = {
   /** At registered prices. */
   listTotal: number
   /** Why the sale cannot be recorded, or null. */
-  problem: null | 'empty' | 'price' | 'stock' | 'discount' | 'raise' | 'limit'
+  problem: null | 'empty' | 'price' | 'stock' | 'discount' | 'limit'
 }
 
 export function totals(cart: Cart, items: Map<string, SellItem>, rights: { canEdit: boolean; maxDiscount: number; manager: boolean }): Totals {
@@ -89,8 +89,8 @@ export function totals(cart: Cart, items: Map<string, SellItem>, rights: { canEd
     if (!item) continue
     const list = item.sale_price
     const typed = l.price === null ? null : parsePrice(l.price)
-    // A price is only typed by who may change it, or when there is none.
-    const unit = l.price !== null && (rights.canEdit || list === null) ? typed : list
+    // Anyone who sells may type any positive price (074).
+    const unit = l.price !== null ? typed : list
     lines.push({ ...l, item, list, unit, amount: unit === null ? 0 : fromCents(cents(unit) * l.quantity) })
   }
   const subtotalCents = lines.reduce((n, l) => n + cents(l.amount), 0)
@@ -104,8 +104,7 @@ export function totals(cart: Cart, items: Map<string, SellItem>, rights: { canEd
   else if (lines.some((l) => l.unit === null)) problem = 'price'
   else if (lines.some((l) => l.quantity > l.item.quantity)) problem = 'stock'
   else if (discountCents < 0 || discountCents >= subtotalCents) problem = 'discount'
-  else if (!rights.manager && lines.some((l) => l.list !== null && l.unit! > l.list)) problem = 'raise'
-  else if (!rights.manager && listCents - totalCents > Math.round((listCents * rights.maxDiscount) / 100)) problem = 'limit'
+  else if (!rights.manager && discountCents > Math.round((subtotalCents * rights.maxDiscount) / 100)) problem = 'limit'
 
   return {
     lines,

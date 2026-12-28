@@ -436,7 +436,7 @@ function Seller({ membership }: { membership: Membership }) {
   // A sale on credit names a customer of the server's list: not without a connection.
   const methods = data.settings.methods.filter((m) => m.enabled && !(m.code === 'credit' && data.offline))
   const problem =
-    sum.problem === 'discount' ? tc.belowZero : sum.problem === 'raise' ? tc.raiseNotAllowed : sum.problem === 'limit' ? t.pro.errors.discount_too_high : null
+    sum.problem === 'discount' ? tc.belowZero : sum.problem === 'limit' ? t.pro.errors.discount_too_high : null
 
   return (
     <>
