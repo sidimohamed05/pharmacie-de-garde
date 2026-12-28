@@ -77,6 +77,22 @@ export function getSellCatalog(pharmacyId: string): Promise<SellItem[]> {
   )
 }
 
+/**
+ * Any writing member (076): purchase price of one box, by medicine id; a medicine without a known price is absent.
+ * Display only: the sale and its profit are computed by the server from its own records.
+ */
+export async function getSaleCosts(pharmacyId: string): Promise<Record<string, number>> {
+  const rows = await readAllPages<{ medicine_id: string; unit_cost: number }>(
+    (from, to, withCount) =>
+      client()
+        .rpc('sale_costs', { p_pharmacy_id: pharmacyId }, withCount ? { count: 'exact' } : {})
+        .order('medicine_id')
+        .range(from, to),
+    (error) => failServer('getSaleCosts', error),
+  )
+  return Object.fromEntries(rows.map((r) => [r.medicine_id, r.unit_cost]))
+}
+
 /** customer_id: with the method « credit » only (062). */
 export type CartPayment = { method: string; amount: number; reference?: string; customer_id?: string }
 export type CartSale = {

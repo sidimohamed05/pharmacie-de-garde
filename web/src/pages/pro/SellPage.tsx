@@ -574,7 +574,7 @@ function Seller({ membership }: { membership: Membership }) {
             !done && <p className="rounded-card bg-white p-4 text-slate">{tc.empty}</p>
           ) : (
             <>
-              <CartView sum={sum} actions={cart} />
+              <CartView sum={sum} actions={cart} costs={data.costs} />
               <Button
                 className="h-16 w-full text-xl"
                 loading={busy}

@@ -14,12 +14,17 @@ const link = 'inline-flex min-h-11 items-center gap-1 rounded-control px-2 text-
 
 type Actions = ReturnType<typeof useCart>
 
-function Line({ line, actions }: { line: PricedLine; actions: Actions }) {
+/** cost: purchase price of one box; null = none recorded; undefined = not read (nothing is shown). */
+function Line({ line, actions, cost }: { line: PricedLine; actions: Actions; cost: number | null | undefined }) {
   const { t } = useI18n()
   const tc = t.cart
   const [editing, setEditing] = useState(false)
   const changed = line.list !== null && line.unit !== null && line.unit !== line.list
   const needsPrice = line.list === null
+  const priceOpen = needsPrice || editing
+  // A warning only: the sale stays allowed.
+  const loss = cost != null && line.unit !== null && line.unit < cost
+  const costText = cost === null ? <span className="text-slate">{tc.noCost}</span> : cost !== undefined && <Price value={cost} />
   return (
     <li className="flex flex-col gap-2 rounded-card border border-edge bg-white p-3">
       <div className="flex items-start gap-2">
@@ -38,7 +43,7 @@ function Line({ line, actions }: { line: PricedLine; actions: Actions }) {
             {line.unit === null ? (
               <span className="font-semibold text-warn-ink">{tc.noPrice}</span>
             ) : (
-              <span className="text-base font-bold">
+              <span className={`text-base font-bold ${loss ? 'text-danger' : ''}`}>
                 <Price value={line.unit} />
               </span>
             )}
@@ -54,6 +59,11 @@ function Line({ line, actions }: { line: PricedLine; actions: Actions }) {
                 </span>
               ))}
           </p>
+          {cost !== undefined && !priceOpen && (
+            <p className="text-sm text-slate">
+              {tc.cost} <span className="font-semibold text-navy">{costText}</span>
+            </p>
+          )}
         </div>
         <button type="button" className={step} aria-label={tc.remove.replace('{name}', line.item.name)} onClick={() => actions.remove(line.medicine_id)}>
           <Trash2 size={18} aria-hidden="true" />
@@ -93,7 +103,13 @@ function Line({ line, actions }: { line: PricedLine; actions: Actions }) {
         </p>
       )}
 
-      {(needsPrice || editing) && (
+      {priceOpen && cost !== undefined && (
+        <p className="flex items-center justify-between gap-2 rounded-control border border-edge bg-mist px-3 py-2">
+          <span className="font-semibold">{tc.cost}</span>
+          <span className="text-lg font-extrabold">{costText}</span>
+        </p>
+      )}
+      {priceOpen && (
         <TextField
           label={tc.price}
           inputMode="decimal"
@@ -104,6 +120,12 @@ function Line({ line, actions }: { line: PricedLine; actions: Actions }) {
           onChange={(e) => actions.update(line.medicine_id, { price: amountDraft(e.target.value) })}
           hint={<AmountEcho text={line.price ?? ''} />}
         />
+      )}
+      {loss && (
+        <p role="alert" className="flex items-start gap-2 rounded-control border border-danger bg-danger/10 px-3 py-2 text-sm font-semibold text-danger">
+          <TriangleAlert size={18} aria-hidden="true" className="mt-0.5 shrink-0" />
+          {tc.loss}
+        </p>
       )}
       {!needsPrice && (
         <div className="flex gap-2">
@@ -131,14 +153,14 @@ function Line({ line, actions }: { line: PricedLine; actions: Actions }) {
 }
 
 /** The lines and the grand total in very large type. */
-export function CartView({ sum, actions }: { sum: Totals; actions: Actions }) {
+export function CartView({ sum, actions, costs }: { sum: Totals; actions: Actions; costs?: Record<string, number> }) {
   const { t } = useI18n()
   const tc = t.cart
   return (
     <section aria-label={tc.title} className="flex flex-col gap-3">
       <ul className="flex flex-col gap-2">
         {sum.lines.map((l) => (
-          <Line key={l.medicine_id} line={l} actions={actions} />
+          <Line key={l.medicine_id} line={l} actions={actions} cost={costs && (costs[l.medicine_id] ?? null)} />
         ))}
       </ul>
 

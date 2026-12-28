@@ -2,7 +2,7 @@ import { saleDeviceToken } from '../../lib/saleDevice'
 import type { SaleLocationRule } from '../../lib/saleLocation'
 import { client } from '../client'
 import { getSaleLocationRule } from '../saleLocation'
-import { getSaleSettings, getSellCatalog, sellCart, type CartResult, type CartSale, type SaleSettings, type SellItem } from '../sales'
+import { getSaleCosts, getSaleSettings, getSellCatalog, sellCart, type CartResult, type CartSale, type SaleSettings, type SellItem } from '../sales'
 import { DataError } from '../types'
 import { readLocal, updateLocal } from './db'
 import { isNetworkFailure, isOffline, NETWORK_TIMEOUT_MS, withTimeout } from './network'
@@ -12,9 +12,9 @@ import { isNetworkFailure, isOffline, NETWORK_TIMEOUT_MS, withTimeout } from './
  * member only, erased on sign-out) and the sales not sent yet. A sale is sent once: its key is the ticket's id.
  */
 
-/** location: absent in a copy saved before 059. */
-export type SellData = { items: SellItem[]; settings: SaleSettings; location?: SaleLocationRule; savedAt: number; offline: boolean }
-type Saved = Record<string, { userId: string; items: SellItem[]; settings: SaleSettings; location?: SaleLocationRule; savedAt: number }>
+/** location: absent in a copy saved before 059. costs (076): absent when they could not be read. */
+export type SellData = { items: SellItem[]; settings: SaleSettings; location?: SaleLocationRule; costs?: Record<string, number>; savedAt: number; offline: boolean }
+type Saved = Record<string, { userId: string; items: SellItem[]; settings: SaleSettings; location?: SaleLocationRule; costs?: Record<string, number>; savedAt: number }>
 
 export type PendingSale = {
   sale: CartSale
@@ -84,13 +84,14 @@ export async function getSellData(pharmacyId: string): Promise<SellData> {
   }
   if (isOffline()) return saved(new DataError('network'))
   try {
-    const [items, settings, location] = await withTimeout(
-      Promise.all([getSellCatalog(pharmacyId), getSaleSettings(pharmacyId), getSaleLocationRule(pharmacyId, saleDeviceToken())]),
+    const [items, settings, location, costs] = await withTimeout(
+      // The purchase prices are only shown: a failure to read them never stops the selling.
+      Promise.all([getSellCatalog(pharmacyId), getSaleSettings(pharmacyId), getSaleLocationRule(pharmacyId, saleDeviceToken()), getSaleCosts(pharmacyId).catch(() => undefined)]),
       NETWORK_TIMEOUT_MS * 2,
     )
     const savedAt = Date.now()
-    if (uid) await updateLocal<Saved>(DATA_KEY, (all) => ({ ...all, [pharmacyId]: { userId: uid, items, settings, location, savedAt } }))
-    return { items: await withoutPending(pharmacyId, items), settings, location, savedAt, offline: false }
+    if (uid) await updateLocal<Saved>(DATA_KEY, (all) => ({ ...all, [pharmacyId]: { userId: uid, items, settings, location, costs, savedAt } }))
+    return { items: await withoutPending(pharmacyId, items), settings, location, costs, savedAt, offline: false }
   } catch (error) {
     if (!isNetworkFailure(error)) throw error
     return saved(error)
