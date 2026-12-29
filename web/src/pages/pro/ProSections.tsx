@@ -25,6 +25,7 @@ import { BackupPanel } from '../../pro/BackupPanel'
 import { SaleLocationPanel } from '../../pro/SaleLocationPanel'
 import { SaleSettingsPanel } from '../../pro/SaleSettingsPanel'
 import { PurchaseSettingsPanel } from '../../pro/purchases/PurchaseSettingsPanel'
+import { ShiftSettingsPanel } from '../../pro/ShiftSettingsPanel'
 import { SettingsPanel } from '../../pro/SettingsPanel'
 import { PricingPanel } from '../../pro/bgte/PricingPanel'
 import { useRequests } from '../../pro/shell'
@@ -199,6 +200,7 @@ function PharmacistSettingsPage() {
             <PharmacyDetailsPanel membership={membership} onSaved={() => void refresh()} />
             <SettingsPanel membership={membership} onSaved={() => void refresh()} />
             <SaleSettingsPanel key={membership.pharmacy_id} pharmacyId={membership.pharmacy_id} />
+            <ShiftSettingsPanel key={`shifts-${membership.pharmacy_id}`} pharmacyId={membership.pharmacy_id} />
             <SaleLocationPanel key={`location-${membership.pharmacy_id}`} pharmacyId={membership.pharmacy_id} />
             <InvoiceSettingsPanel key={`invoice-${membership.pharmacy_id}`} pharmacyId={membership.pharmacy_id} />
             <PurchaseSettingsPanel key={`purchases-${membership.pharmacy_id}`} pharmacyId={membership.pharmacy_id} />

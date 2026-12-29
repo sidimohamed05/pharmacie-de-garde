@@ -53,6 +53,7 @@ export * from './sales'
 export * from './invoices'
 // Sales inside the pharmacy only (059).
 export * from './saleLocation'
+export * from './shifts'
 // Suppliers, purchases, supplier debts (056, 057).
 export * from './purchases'
 export * from './purchaseFiles'
