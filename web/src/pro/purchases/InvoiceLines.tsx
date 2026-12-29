@@ -1,13 +1,12 @@
 import { ChevronDown, Trash2, TriangleAlert, WandSparkles } from 'lucide-react'
 import { useState, type Dispatch, type InputHTMLAttributes, type KeyboardEvent, type ReactNode, type SetStateAction } from 'react'
-import { Ltr, Money, Num } from '../../components/Numbers'
+import { Money, Num } from '../../components/Numbers'
 import type { PriceMemory } from '../../data'
 import { useI18n } from '../../i18n/context'
 import { amountDraft } from '../../lib/amount'
 import { nouakchottToday } from '../../lib/days'
 import { parseExpiry } from '../../lib/expiry'
 import type { PricingRules } from '../bgte/rule'
-import { markupPercent } from '../price'
 import { lineDiscount, round2, round4, saleUnitOf } from './calc'
 import { boxesOf, grossOf, ruleSaleOf, withRule, type EditLine } from './lines'
 import { PriceHint } from './PriceHint'
@@ -19,7 +18,7 @@ import { PriceHint } from './PriceHint'
  * last line back to the search box.
  */
 
-const columns = 'xl:grid-cols-[minmax(9rem,1fr)_6rem_7rem_7rem_8rem_2.5rem]'
+const columns = 'xl:grid-cols-[minmax(8rem,1fr)_5rem_6.5rem_6.5rem_7.5rem_7rem_2.5rem]'
 const inputClass =
   'h-10 w-full min-w-0 rounded-control border border-edge bg-white px-2 text-navy read-only:bg-mist focus-visible:border-navy focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-navy aria-invalid:border-danger'
 
@@ -79,6 +78,7 @@ export function InvoiceLines({
         <span>{seesCosts && tp.colCost}</span>
         <span>{tp.colSale}</span>
         <span>{tp.colExpiry}</span>
+        <span>{tp.colLot}</span>
       </div>
       {lines.map((line) => (
         <Row
@@ -129,11 +129,11 @@ function Row({
   const past = !!line.expiry && line.expiry < nouakchottToday()
   // What a box really costs: the amount over the paid and the free ones.
   const unit = discount.net !== null && boxes ? round2(discount.net / boxes) : null
-  const profit = seesCosts && sale !== null && discount.net !== null && boxes ? round2(sale * boxes - discount.net) : null
+  const loss = seesCosts && sale !== null && !!unit && sale < unit
   const rule = ruleSaleOf(line, rules)
   // Folded unless the line has one of them (imported, scanned); the user's choice wins afterwards.
   const [toggled, setToggled] = useState<boolean | null>(null)
-  const extras = !!(line.free || line.lot || line.discount.text || line.supplierCode || line.publicPrice || line.cost.per === 'total')
+  const extras = !!(line.free || line.discount.text || line.supplierCode || line.publicPrice || line.cost.per === 'total')
   const open = toggled ?? extras
   const noExpiry = !line.expiry && !badExpiry
 
@@ -179,20 +179,6 @@ function Row({
           </p>
         )}
         {line.note && <p className="rounded-control bg-mist p-1.5 text-xs">{line.note}</p>}
-        {profit !== null && unit !== null && (
-          <p className={`text-xs font-semibold ${profit < 0 ? 'text-danger' : 'text-teal-dark'}`}>
-            {profit < 0 ? tp.loss : tp.profit}: <Money value={Math.abs(profit)} />
-            {unit > 0 && sale !== null && (
-              <>
-                {' '}
-                <Ltr>
-                  (<Num value={markupPercent(sale, unit)} />
-                  %)
-                </Ltr>
-              </>
-            )}
-          </p>
-        )}
       </div>
 
       <div data-main className="group contents">
@@ -218,7 +204,7 @@ function Row({
             inputMode="decimal"
             dir="ltr"
             value={salePrice}
-            onChange={(e) => onPatch({ sale: { text: amountDraft(e.target.value), per: 'unit' }, saleAuto: false })}
+            onChange={(e) => onPatch({ sale: { text: amountDraft(e.target.value), per: 'unit' }, saleAuto: !e.target.value.trim() })}
           />
           {rule !== null && sale !== rule && (
             <button
@@ -231,6 +217,22 @@ function Row({
               <WandSparkles size={14} aria-hidden="true" />
               <Num value={rule} />
             </button>
+          )}
+          {line.currentPrice !== null && sale !== line.currentPrice && (
+            <button
+              type="button"
+              onClick={() => onPatch({ sale: { text: String(line.currentPrice), per: 'unit' }, saleAuto: false })}
+              className="inline-flex min-h-8 items-center gap-1 self-start rounded-control border border-edge px-2 text-xs font-medium hover:bg-mist"
+            >
+              {tp.currentPrice}: <Num value={line.currentPrice} />
+            </button>
+          )}
+          {/* A warning only, without figures: the invoice can still be entered. */}
+          {loss && (
+            <span role="alert" className="inline-flex items-start gap-1 text-xs font-medium text-danger">
+              <TriangleAlert size={14} aria-hidden="true" className="shrink-0" />
+              {t.cart.loss}
+            </span>
           )}
           {rule !== null && sale !== null && sale > rule && (
             <span className="inline-flex items-start gap-1 text-xs font-medium text-warn-ink">
@@ -258,6 +260,9 @@ function Row({
             </span>
           )}
         </Cell>
+        <Cell label={tp.colLot}>
+          <Input cell="lot" dir="ltr" maxLength={40} value={line.lot} onChange={(e) => onPatch({ lot: e.target.value })} />
+        </Cell>
       </div>
 
       <button
@@ -274,13 +279,13 @@ function Row({
         type="button"
         aria-expanded={open}
         onClick={() => setToggled(!open)}
-        className="col-span-2 inline-flex min-h-9 items-center gap-1 self-start justify-self-start rounded-control px-1 text-xs font-bold text-teal-dark hover:bg-mist sm:col-span-4 xl:col-span-6"
+        className="col-span-2 inline-flex min-h-9 items-center gap-1 self-start justify-self-start rounded-control px-1 text-xs font-bold text-teal-dark hover:bg-mist sm:col-span-4 xl:col-span-7"
       >
         <ChevronDown size={14} aria-hidden="true" className={open ? 'rotate-180' : ''} />
         {tp.more}
       </button>
       {open && (
-        <div className="col-span-2 grid grid-cols-2 items-start gap-2 sm:col-span-4 sm:grid-cols-3 xl:col-span-6 xl:grid-cols-6">
+        <div className="col-span-2 grid grid-cols-2 items-start gap-2 sm:col-span-4 sm:grid-cols-3 xl:col-span-7 xl:grid-cols-5">
           <Cell label={tp.colFree}>
             <Input
               cell="free"
@@ -289,9 +294,6 @@ function Row({
               value={line.free}
               onChange={(e) => onPatch({ free: latin(e.target.value).replace(/\D/g, '').slice(0, 6) }, true)}
             />
-          </Cell>
-          <Cell label={tp.colLot}>
-            <Input cell="lot" dir="ltr" maxLength={40} value={line.lot} onChange={(e) => onPatch({ lot: e.target.value })} />
           </Cell>
           {seesCosts && (
             <>

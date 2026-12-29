@@ -39,7 +39,7 @@ import { invoiceTotals, lineDiscount, parseFree, unitCostOf } from './calc'
 import { ImportLines, MAX_LINES } from './ImportLines'
 import { InvoicePhotos } from './InvoicePhotos'
 import { InvoiceLines } from './InvoiceLines'
-import { boxesOf, figuresOf, grossOf, linesOf, mergeLines, newLine, toServer, withRule, type EditLine } from './lines'
+import { boxesOf, figuresOf, grossOf, linesOf, mergeLines, newLine, toServer, withoutCost, withRule, type EditLine } from './lines'
 import { MethodChoice } from './MethodChoice'
 import { AddSupplier } from './AddSupplier'
 import { cashSupplierId, findCashSupplier } from './cashSupplier'
@@ -163,7 +163,7 @@ export function InvoiceEditor({
 
   const [query, setQuery] = useState('')
   // The cell to put the cursor in after a line was added.
-  const [focusCell, setFocusCell] = useState<{ line: string; cell: 'name' | 'quantity' | 'cost' } | null>(first ? { line: first.id, cell: 'quantity' } : null)
+  const [focusCell, setFocusCell] = useState<{ line: string; cell: 'name' | 'quantity' | 'sale' } | null>(first ? { line: first.id, cell: 'quantity' } : null)
   // « Net to pay » as printed on the paper: only compared, never saved.
   const [paperNet, setPaperNet] = useState('')
   const [detailsOpen, setDetailsOpen] = useState(() => !!(initial?.note || initial?.reference || initial?.discount))
@@ -253,7 +253,7 @@ export function InvoiceEditor({
     }
   }
 
-  const draft = (head: Head, ready: EditLine[]): PurchaseDraft => ({
+  const draft = (head: Head, ready: EditLine[], entering: boolean): PurchaseDraft => ({
     id: invoiceId,
     supplier_id: head.supplierId,
     ref: head.ref.trim(),
@@ -264,7 +264,7 @@ export function InvoiceEditor({
     note: head.note,
     reference: head.reference,
     version,
-    lines: ready.map(toServer),
+    lines: ready.map((l) => (entering ? withoutCost(toServer(l)) : toServer(l))),
   })
 
   const cashSupplier = findCashSupplier(suppliers)
@@ -273,15 +273,15 @@ export function InvoiceEditor({
 
   const atLine = (i: number, error: string) => tp.atLine.replace('{n}', String(i + 1)).replace('{error}', error)
 
-  /** `entering`: the boxes go into the stock now, so every paid line needs its purchase price. */
+  /** `entering`: the boxes go into the stock now, and the server needs a sale price it has or can work out. */
   const problem = (entering = false): string | null => {
     if (head.terms === 'credit' && !saidSupplier) return tp.creditNeedsSupplier
     for (const [i, line] of lines.entries()) {
       const wrong = lineProblem(line)
       if (wrong) return atLine(i, t.pro.errors[wrong])
-      if (entering && seesCosts && grossOf(line) === null) {
-        setFocusCell({ line: line.id, cell: 'cost' })
-        return atLine(i, t.pro.errors.cost_required)
+      if (entering && !line.sale.text.trim() && line.currentPrice === null && !grossOf(line)) {
+        setFocusCell({ line: line.id, cell: 'sale' })
+        return atLine(i, t.pro.errors.price_required)
       }
     }
     return null
@@ -297,8 +297,8 @@ export function InvoiceEditor({
   }
 
   /** The new version, or null when nothing was saved (the reason is shown). */
-  const save = async (): Promise<number | null> => {
-    const wrong = problem()
+  const save = async (entering = false): Promise<number | null> => {
+    const wrong = problem(entering)
     setError(wrong)
     setMessage(null)
     if (wrong) return null
@@ -321,7 +321,7 @@ export function InvoiceEditor({
       }
       const sent = { ...head, ...filled }
       const { lines: ready, merged } = mergeLines(lines)
-      const next = await savePurchaseDraft(pharmacyId, draft(sent, ready))
+      const next = await savePurchaseDraft(pharmacyId, draft(sent, ready, entering))
       setVersion(next)
       if (merged) {
         setLines(ready)
@@ -345,7 +345,7 @@ export function InvoiceEditor({
   }
 
   const approve = async () => {
-    const next = await save()
+    const next = await save(true)
     if (next === null) return setSheet(null)
     onSaved(invoiceId)
     setBusy(true)
@@ -355,6 +355,8 @@ export function InvoiceEditor({
       onApproved()
     } catch (e) {
       setSheet(null)
+      // The draft goes back to empty purchase prices rather than keeping the zeros sent to be approved.
+      if (uncosted > 0) await save()
       failure(e)
     }
     setBusy(false)
@@ -381,6 +383,12 @@ export function InvoiceEditor({
   const active = suppliers.filter((s) => (!s.archived || s.id === head.supplierId) && s.id !== cashSupplier?.id)
   const chosen = suppliers.find((s) => s.id === saidSupplier)
   const undatedLines = lines.filter((l) => !l.expiry).length
+  const uncosted = seesCosts ? lines.filter((l) => grossOf(l) === null).length : 0
+  // The public sees the sale price: say how many change before it is saved.
+  const repriced = lines.filter((l) => {
+    const sale = figuresOf(l).saleUnit
+    return l.currentPrice !== null && sale !== null && sale !== l.currentPrice
+  }).length
 
   return (
     <>
@@ -539,15 +547,6 @@ export function InvoiceEditor({
               <span>{tp.total}</span>
               <Money value={totals.total} />
             </p>
-            <p className="flex justify-between gap-2 font-bold text-lime">
-              <span>{totals.profit < 0 ? tp.loss : tp.expectedProfit}</span>
-              <Money value={Math.abs(totals.profit)} />
-            </p>
-            {totals.unpriced > 0 && (
-              <p className="text-sm text-on-navy">
-                <Plural n={totals.unpriced} forms={tp.unpriced} />
-              </p>
-            )}
           </>
         )}
       </section>
@@ -739,6 +738,18 @@ export function InvoiceEditor({
               <p role="status" className="flex items-start gap-2 rounded-control bg-warn-soft p-2 text-sm font-semibold">
                 <TriangleAlert size={16} aria-hidden="true" className="mt-0.5 shrink-0 text-warn-ink" />
                 <Plural n={undatedLines} forms={tp.undatedLines} />
+              </p>
+            )}
+            {uncosted > 0 && (
+              <p role="status" className="flex items-start gap-2 rounded-control bg-warn-soft p-2 text-sm font-semibold">
+                <TriangleAlert size={16} aria-hidden="true" className="mt-0.5 shrink-0 text-warn-ink" />
+                <Plural n={uncosted} forms={tp.uncostedLines} />
+              </p>
+            )}
+            {repriced > 0 && (
+              <p role="status" className="flex items-start gap-2 rounded-control bg-warn-soft p-2 text-sm font-semibold">
+                <TriangleAlert size={16} aria-hidden="true" className="mt-0.5 shrink-0 text-warn-ink" />
+                <Plural n={repriced} forms={tp.repricedLines} />
               </p>
             )}
             {seesCosts && <PaperCheck total={totals.total} paper={paperNet} />}

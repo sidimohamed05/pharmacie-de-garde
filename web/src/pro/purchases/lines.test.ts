@@ -1,9 +1,10 @@
+import { DEFAULT_RULES } from '../bgte/rule.ts'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { parseAmount, parseUnitCost } from '../../lib/amount.ts'
 import { parseExpiry } from '../../lib/expiry.ts'
 import { invoiceRole, parseInvoiceTable } from './importInvoice.ts'
-import { figuresOf, mergeLines, newLine, toServer, type EditLine } from './lines.ts'
+import { figuresOf, mergeLines, newLine, toServer, type EditLine, withRule, withoutCost } from './lines.ts'
 
 const line = (patch: Partial<EditLine>): EditLine => ({ ...newLine({ medicineId: 'm1', name: 'X' }), ...patch })
 const unit = (text: string) => ({ text, per: 'unit' as const })
@@ -74,4 +75,21 @@ test('import: a free column, a price-0 line, old ouguiya columns ignored', () =>
       [0, 2, null, 'AB12', null],
     ],
   )
+})
+
+test('the margin rule replaces the current price once there is a purchase price, never a typed one', () => {
+  const line = { ...newLine({ medicineId: 'm', name: 'A', price: 120 }), quantity: '2' }
+  const costed = (text: string) => withRule({ ...line, cost: { text, per: 'unit' } }, DEFAULT_RULES).sale.text
+  assert.equal(costed(''), '120')
+  assert.equal(costed('100'), '125')
+  assert.equal(costed('200'), '230')
+  const typed = { ...line, cost: { text: '100', per: 'unit' as const }, sale: { text: '150', per: 'unit' as const }, saleAuto: false }
+  assert.equal(withRule(typed, DEFAULT_RULES).sale.text, '150')
+})
+
+test('a line without a purchase price is approved at cost 0; its draft keeps it empty', () => {
+  const sent = toServer({ ...newLine({ medicineId: 'm', name: 'A' }), quantity: '3', discount: { kind: 'amount', text: '5' } })
+  assert.equal(sent.cost_total, null)
+  const approved = withoutCost(sent)
+  assert.deepEqual([approved.cost_total, approved.discount_kind, approved.discount_value, approved.quantity, approved.free_quantity], [0, null, null, 3, 0])
 })

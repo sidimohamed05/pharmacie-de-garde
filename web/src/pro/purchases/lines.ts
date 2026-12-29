@@ -26,7 +26,7 @@ export type EditLine = {
   sale: Typed
   expiry: string
   lot: string
-  /** true: the sale price is the margin rule's (or empty) and follows the purchase price. */
+  /** true: nobody typed the sale price; it is the margin rule's once there is a purchase price, else the current one. */
   saleAuto: boolean
   /** The expiry as being typed; null = show `expiry`. */
   expiryText: string | null
@@ -54,7 +54,7 @@ export function newLine(product: { medicineId: string | null; name: string; form
     sale: product.price ? { text: String(product.price), per: 'unit' } : emptyPrice,
     expiry: '',
     lot: '',
-    saleAuto: !product.price,
+    saleAuto: true,
     expiryText: null,
     note: null,
     currentPrice: product.price ?? null,
@@ -84,7 +84,7 @@ export function fromServer(l: PurchaseLine): EditLine {
     sale: l.sale_price === null ? emptyPrice : { text: String(l.sale_price), per: 'unit' },
     expiry: l.expires_on ?? '',
     lot: l.batch_no ?? '',
-    saleAuto: l.sale_price === null,
+    saleAuto: l.sale_price === null || l.sale_price === l.current_price,
     expiryText: null,
     note: null,
     currentPrice: l.current_price,
@@ -123,7 +123,8 @@ export function ruleSaleOf(line: EditLine, rules: PricingRules): number | null {
 export function withRule(line: EditLine, rules: PricingRules): EditLine {
   if (!line.saleAuto) return line
   const sale = ruleSaleOf(line, rules)
-  return { ...line, sale: sale === null ? emptyPrice : { text: String(sale), per: 'unit' } }
+  const next = sale ?? line.currentPrice
+  return { ...line, sale: next === null ? emptyPrice : { text: String(next), per: 'unit' } }
 }
 
 export function toServer(line: EditLine): PurchaseDraftLine {
@@ -148,6 +149,13 @@ export function toServer(line: EditLine): PurchaseDraftLine {
     batch_no: line.lot.trim() || null,
   }
 }
+
+/**
+ * A line without a purchase price, as it is sent to be approved: cost 0. The server then records no unit cost for these
+ * boxes and adds nothing to the invoice. A draft keeps the price empty.
+ */
+export const withoutCost = (line: PurchaseDraftLine): PurchaseDraftLine =>
+  line.cost_total === null ? { ...line, cost_total: 0, discount_kind: null, discount_value: null } : line
 
 export const linesOf = (purchase: Purchase): EditLine[] => purchase.lines.map(fromServer)
 
