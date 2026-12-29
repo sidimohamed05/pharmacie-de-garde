@@ -571,3 +571,8 @@ Tout est collé dans Supabase, testé (toutes les lignes « نجح »), le code 
 - واجهة فقط، بلا migration. `InvoiceEditor` هو الشاشة؛ مورّد «شراء نقدي» للنقد بلا مورّد؛ المداخل عبر `pro/purchases/stockIn.ts`. حُذف `SupplierFields` و`stockPurchase`.
 - DCI للدواء الجديد في الشاشة مؤجّل (يحتاج migration).
 - البناء سليم، 62/62. لم تُجرَّب في متصفح. التفاصيل: `docs/REPORT-stock-in.md`.
+
+### 2026-12-29 — 077 تعديل سعر البيع لمعاملة منتهية — ⏳ بانتظار لصق 077 واختباره، ثم يدفع المستخدم
+- دالة `change_sale_price` وسجل `private.sale_price_changes`، وزر «تعديل السعر» في المعاملات. التفاصيل والحالات الحدية: `docs/REPORT-sale-price.md`.
+- الترتيب: لصق 077 ← `077_change_sale_price_test.sql` (23) ← `015_anonymous_guard_test.sql` ← دفع.
+- محلياً: 077 = 23/23، 015 = 246، البناء سليم، 66/66. لم تُجرَّب في متصفح.

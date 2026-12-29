@@ -1,4 +1,4 @@
-import { ArrowRightLeft, Ban, History, LoaderCircle, Receipt, Search, TriangleAlert, Undo2, Wallet, MapPinOff } from 'lucide-react'
+import { ArrowRightLeft, Ban, History, LoaderCircle, Receipt, Search, TriangleAlert, Tag, Undo2, Wallet, MapPinOff } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, Navigate, useSearchParams } from 'react-router'
 import { Alert, Button } from '../../components/Form'
@@ -34,6 +34,7 @@ import { ExcelButton } from '../../pro/ExcelButton'
 import { InvoiceSheet } from '../../pro/invoice/InvoiceSheet'
 import { downloadTickets } from '../../pro/sales/export'
 import { methodTone, useMethods } from '../../pro/sales/methods'
+import { canOfferPriceChange, PriceChangeForm, PriceHistory } from '../../pro/sales/priceChange'
 import { netTotal, ReturnBadge, ReturnBlock, ReturnForm } from '../../pro/sales/returns'
 
 const field =
@@ -88,6 +89,7 @@ function Log({
   const [giving, setGiving] = useState<{ ticket: Ticket; mode: 'cancel' | 'return' } | null>(null)
   // 071: the sale whose invoice is open.
   const [invoicing, setInvoicing] = useState<string | null>(null)
+  const [repricing, setRepricing] = useState<Ticket | null>(null)
 
   // Summary and day totals: the server's figures for these filters, whatever is loaded below.
   const [sums, setSums] = useState<SalesLogTotals | null>(null)
@@ -302,7 +304,7 @@ function Log({
                 </div>
                 <ul className="flex flex-col gap-2">
                   {g.tickets.map((r) => (
-                    <TicketCard key={r.id} ticket={r} flag={flags.get(r.id)} canSeeProfit={canSeeProfit} methodName={name} onChangePayment={() => setEditing(r)} onGiveBack={(mode) => setGiving({ ticket: r, mode })} onInvoice={() => setInvoicing(r.id)} />
+                    <TicketCard key={r.id} ticket={r} flag={flags.get(r.id)} canSeeProfit={canSeeProfit} methodName={name} onChangePayment={() => setEditing(r)} onGiveBack={(mode) => setGiving({ ticket: r, mode })} onChangePrice={() => setRepricing(r)} onInvoice={() => setInvoicing(r.id)} />
                   ))}
                 </ul>
               </section>
@@ -333,6 +335,19 @@ function Log({
             methods={methods}
             methodName={name}
             onDone={() => void changed(giving.ticket.id)}
+          />
+        )}
+      </BottomSheet>
+      <BottomSheet open={repricing !== null} onClose={() => setRepricing(null)} title={t.priceChange.button}>
+        {repricing && (
+          <PriceChangeForm
+            key={repricing.id}
+            pharmacyId={pharmacyId}
+            ticket={repricing}
+            onDone={() => {
+              setRepricing(null)
+              void changed(repricing.id)
+            }}
           />
         )}
       </BottomSheet>
@@ -409,6 +424,7 @@ function TicketCard({
   methodName,
   onChangePayment,
   onGiveBack,
+  onChangePrice,
   onInvoice,
 }: {
   ticket: Ticket
@@ -417,6 +433,7 @@ function TicketCard({
   methodName: (code: string) => string
   onChangePayment: () => void
   onGiveBack: (mode: 'cancel' | 'return') => void
+  onChangePrice: () => void
   onInvoice: () => void
 }) {
   const { t } = useI18n()
@@ -576,6 +593,7 @@ function TicketCard({
           </div>
         </div>
       ))}
+      <PriceHistory ticket={ticket} />
       {ticket.returns?.map((entry) => (
         <ReturnBlock key={entry.id} entry={entry} methodName={methodName} />
       ))}
@@ -588,6 +606,12 @@ function TicketCard({
             <Button type="button" variant="secondary" onClick={onChangePayment}>
               <ArrowRightLeft size={18} aria-hidden="true" />
               {tk.changePayment}
+            </Button>
+          )}
+          {canOfferPriceChange(ticket) && (
+            <Button type="button" variant="secondary" onClick={onChangePrice}>
+              <Tag size={18} aria-hidden="true" />
+              {t.priceChange.button}
             </Button>
           )}
           {ticket.can_return && (

@@ -195,6 +195,22 @@ export type Ticket = {
   return_needs_confirm?: boolean
   /** Oldest first. */
   returns?: TicketReturn[]
+  /** 077 (absent before it): why the signed-in member may not change a price of this sale; null: he may. */
+  price_refusal?: PriceRefusal | null
+  /** Newest first. */
+  price_changes?: PriceChange[]
+}
+export type PriceRefusal = 'sale_not_found' | 'viewer_read_only' | 'not_your_sale' | 'sale_invoiced' | 'day_closed' | 'subscription_inactive'
+export type PriceChange = {
+  at: string
+  by: string | null
+  sale_id: string
+  /** Price of one box. */
+  old: number
+  new: number
+  old_total: number
+  new_total: number
+  closed_day: boolean
 }
 export type PaymentChange = {
   at: string
@@ -384,6 +400,28 @@ export async function returnSale(
   })
   if (error) failServer('returnSale', error)
   return data as ReturnResult
+}
+
+/**
+ * 077. The price of one box of a sold line: the seller on his own sales, the owner / co-owner on any. Totals, profit,
+ * the money of the sale and the customer's debt follow; the quantity does not change.
+ * Errors: invalid_price, sale_not_found, not_your_sale, sale_invoiced, day_closed, day_closed_confirm, line_returned,
+ * price_changed, sale_returned, credit_not_allowed, debt_already_paid, sale_linked_gti, payment_mismatch,
+ * viewer_read_only, subscription_inactive.
+ */
+export async function changeSalePrice(
+  pharmacyId: string,
+  input: { saleId: string; oldPrice: number; newPrice: number; confirmClosed: boolean },
+): Promise<{ changed: boolean; total: number; closes: number }> {
+  const { data, error } = await client().rpc('change_sale_price', {
+    p_pharmacy_id: pharmacyId,
+    p_sale_id: input.saleId,
+    p_old_price: input.oldPrice,
+    p_new_price: input.newPrice,
+    p_confirm_closed: input.confirmClosed,
+  })
+  if (error) failServer('changeSalePrice', error)
+  return data as { changed: boolean; total: number; closes: number }
 }
 
 /** Owner / co-owner. Errors: not_owner, invalid_input. */
