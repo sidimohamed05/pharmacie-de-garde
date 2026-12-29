@@ -43,3 +43,34 @@
 3. الصق `supabase/tests/015_anonymous_guard_test.sql`: كل الأسطر «نجح».
 4. ادفع: `git push origin v2`.
 5. على الموقع: بع علبة كاش، غيّر سعرها، وتحقق من الإجمالي والسجل وصافي اليوم؛ ثم بيع أجل وتحقق من دين الزبون.
+
+## إصلاح 079: بيع أجل أقدم من الرصيد الافتتاحي
+- **الخلل:** البيع الأجل الأقدم من الرصيد الافتتاحي لا يُحسب في دين الزبون، فكان تعديل سعره يغيّر الفاتورة ولا يغيّر الدين.
+- **الإصلاح:** `079_price_change_debt_counted.sql` يرفض التعديل (`debt_not_counted`، مثل 078) ولا يتغير شيء: لا الفاتورة ولا الدفع ولا الدين ولا الإحصاءات ولا السجل. القاعدة: يجب أن يتغير الدين بقدر تغيّر جزء الأجل بالضبط.
+- البيع الكاش، والبيع الأجل المحسوب في الدين، يُعدَّلان كما كانا.
+- الرسالة: «هذا البيع أقدم من الرصيد الافتتاحي للزبون، فلن يتغير دينه. لم يُعدَّل شيء.» (ar/fr/en).
+- **لا يُصحَّح ما حدث قبل 079:** التعديلات السابقة من هذا النوع تبقى. هذا الاستعلام (قراءة فقط) يعرضها:
+
+```sql
+select p.name as pharmacy, c.name as customer, h.changed_at, h.old_total, h.new_total
+from private.sale_price_changes h
+join public.pharmacies p on p.id = h.pharmacy_id
+join private.sale_tickets t on t.id = h.ticket_id
+join lateral (select y.customer_id from private.sale_payments y
+              where y.ticket_id = t.id and y.method = 'credit' limit 1) y on true
+join private.customers c on c.id = y.customer_id
+where not private.entry_counted((t.sold_at at time zone private.stats_time_zone())::date, t.sold_at,
+                                c.opening_date, c.opening_set_at)
+order by h.changed_at;
+```
+
+### الاختبارات (محلياً، Postgres 17)
+- `079_price_change_debt_counted_test.sql`: ‏8/8، ويفشل دون 079.
+- المجموعة كلها: لا تغيّر في غيره. الإخفاقات الثلاثة القديمة باقية (015_clock_wrappers، 017، 035).
+- البناء سليم، اختبارات الوحدة 68/68. **لم تُجرَّب الشاشة في متصفح.**
+- اختبار الوحدة يغطّي اختيار رسالة الرفض فقط؛ قاعدة الرفض نفسها في الخادم ويغطّيها اختبار SQL.
+
+### خطواتك
+1. الصق `supabase/migrations/079_price_change_debt_counted.sql` كاملاً (Run without RLS). يلزم 077 و078 قبله.
+2. الصق `supabase/tests/079_price_change_debt_counted_test.sql`: ‏8 أسطر «نجح».
+3. ادفع: `git push origin v2`.

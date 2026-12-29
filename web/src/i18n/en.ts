@@ -3125,6 +3125,7 @@ const en: Messages = {
     giveBack: 'Give the difference back to the customer.',
     allReturned: 'Every item of this sale was returned.',
     returned: 'This lowering is not possible: part of the sale’s money was already given back.',
+    beforeOpening: 'This sale is older than the customer’s opening balance, so their debt would not change. Nothing was changed.',
   },
   returns: {
     original: 'Original amount',

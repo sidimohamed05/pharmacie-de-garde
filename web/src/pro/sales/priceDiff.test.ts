@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { addedLine, priceDiff } from './priceDiff.ts'
+import { addedLine, priceDiff, priceErrorKey } from './priceDiff.ts'
 
 test('a raised and a lowered price, the sale following by the difference', () => {
   const line = { quantity: 2, unit_price: 100, amount: 200 }
@@ -17,4 +17,10 @@ test('cents stay exact and an old ticket discount stays on the line', () => {
 test('an added line, to the cent', () => {
   assert.deepEqual(addedLine(200, 3, 40), { amount: 120, total: 320 })
   assert.deepEqual(addedLine(0.3, 3, 0.1), { amount: 0.3, total: 0.6 })
+})
+
+test('a credit sale older than the opening balance has its own refusal message', () => {
+  assert.equal(priceErrorKey('debt_not_counted'), 'beforeOpening')
+  assert.equal(priceErrorKey('sale_returned'), 'returned')
+  assert.equal(priceErrorKey('price_changed'), null)
 })

@@ -420,7 +420,7 @@ export async function returnSale(
  * the money of the sale and the customer's debt follow; the quantity does not change.
  * Errors: invalid_price, sale_not_found, not_your_sale, sale_invoiced, day_closed, day_closed_confirm, line_returned,
  * price_changed, sale_returned, credit_not_allowed, debt_already_paid, sale_linked_gti, payment_mismatch,
- * viewer_read_only, subscription_inactive.
+ * debt_not_counted (079), viewer_read_only, subscription_inactive.
  */
 export async function changeSalePrice(
   pharmacyId: string,

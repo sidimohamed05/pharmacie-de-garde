@@ -10,7 +10,7 @@ import { useI18n } from '../../i18n/context'
 import { amountDraft } from '../../lib/amount'
 import { proErrorMessage } from '../errors'
 import { parsePrice } from '../price'
-import { priceDiff } from './priceDiff'
+import { priceDiff, priceErrorKey } from './priceDiff'
 import { netTotal } from './returns'
 
 /** Shown with the button absent: these members have nothing to change here. Undefined: before 077. */
@@ -93,7 +93,10 @@ export function PriceChangeForm({ pharmacyId, ticket, onDone }: { pharmacyId: st
     } catch (e) {
       // Closed since the list was read: warn, and the next press confirms.
       if ((e as Error).message === 'day_closed_confirm') setClosed(true)
-      else setError((e as Error).message === 'sale_returned' ? tp.returned : proErrorMessage(e, t))
+      else {
+        const key = priceErrorKey((e as Error).message)
+        setError(key ? tp[key] : proErrorMessage(e, t))
+      }
       setBusy(false)
     }
   }

@@ -3125,6 +3125,7 @@ const fr: Messages = {
     giveBack: 'Rendez la différence au client.',
     allReturned: 'Tous les articles de cette vente ont été retournés.',
     returned: 'Cette baisse est impossible : une partie de l’argent de la vente a déjà été rendue.',
+    beforeOpening: 'Cette vente est antérieure au solde d’ouverture du client : sa dette ne bougerait pas. Rien n’a été modifié.',
   },
   returns: {
     original: 'Montant initial',

@@ -13,3 +13,10 @@ export function addedLine(saleTotal: number, quantity: number, price: number) {
   const cents = quantity * Math.round(price * 100)
   return { amount: cents / 100, total: (Math.round(saleTotal * 100) + cents) / 100 }
 }
+
+/** The refusals of a price change that need their own words: the general message of the code speaks of something else. */
+export function priceErrorKey(code: string) {
+  if (code === 'sale_returned') return 'returned'
+  if (code === 'debt_not_counted') return 'beforeOpening'
+  return null
+}
