@@ -7,3 +7,9 @@ export function priceDiff(line: { quantity: number; unit_price: number; amount: 
   const delta = amount - cents(line.amount)
   return { amount: amount / 100, delta: delta / 100, total: (cents(saleTotal) + delta) / 100 }
 }
+
+/** The new line added to a sale, and the sale's total with it (078). */
+export function addedLine(saleTotal: number, quantity: number, price: number) {
+  const cents = quantity * Math.round(price * 100)
+  return { amount: cents / 100, total: (Math.round(saleTotal * 100) + cents) / 100 }
+}

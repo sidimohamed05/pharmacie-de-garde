@@ -18,7 +18,7 @@ export const canOfferPriceChange = (ticket: Ticket) =>
   ticket.price_refusal !== undefined && !['viewer_read_only', 'not_your_sale', 'sale_not_found', 'subscription_inactive'].includes(ticket.price_refusal ?? '')
 
 /** « from X to Y (±Z) ». */
-function Change({ from, to }: { from: number; to: number }) {
+export function Change({ from, to }: { from: number; to: number }) {
   const { t } = useI18n()
   const delta = Math.round((to - from) * 100) / 100
   return (

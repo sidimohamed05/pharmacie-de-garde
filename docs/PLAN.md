@@ -576,3 +576,9 @@ Tout est collé dans Supabase, testé (toutes les lignes « نجح »), le code 
 - دالة `change_sale_price` وسجل `private.sale_price_changes`، وزر «تعديل السعر» في المعاملات. التفاصيل والحالات الحدية: `docs/REPORT-sale-price.md`.
 - الترتيب: لصق 077 ← `077_change_sale_price_test.sql` (23) ← `015_anonymous_guard_test.sql` ← دفع.
 - محلياً: 077 = 23/23، 015 = 246، البناء سليم، 66/66. لم تُجرَّب في متصفح.
+
+### 2026-12-29 — 078 إضافة عنصر إلى معاملة منتهية — ⏳ بانتظار لصق 078 واختباره، ثم يدفع المستخدم
+- دالة `add_sale_item` وسجل `private.sale_item_additions` وزر «إضافة عنصر». التفاصيل: `docs/REPORT-add-sale-item.md`.
+- الترتيب: (077 أولاً) ← لصق 078 ← `078_add_sale_item_test.sql` (22) ← `015_anonymous_guard_test.sql` ← دفع.
+- محلياً: 078 = 22/22، 015 = 247، البناء سليم، 67/67. لم تُجرَّب في متصفح.
+- ⚠️ 077: تعديل سعر بيع أجل أقدم من الرصيد الافتتاحي لا يغيّر الدين (لم يُصلَح).

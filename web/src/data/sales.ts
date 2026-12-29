@@ -199,6 +199,19 @@ export type Ticket = {
   price_refusal?: PriceRefusal | null
   /** Newest first. */
   price_changes?: PriceChange[]
+  /** 078 (absent before it): the lines added after the sale, newest first. */
+  additions?: ItemAddition[]
+}
+export type ItemAddition = {
+  at: string
+  by: string | null
+  sale_id: string
+  name: string
+  quantity: number
+  price: number
+  old_total: number
+  new_total: number
+  closed_day: boolean
 }
 export type PriceRefusal = 'sale_not_found' | 'viewer_read_only' | 'not_your_sale' | 'sale_invoiced' | 'day_closed' | 'subscription_inactive'
 export type PriceChange = {
@@ -422,6 +435,40 @@ export async function changeSalePrice(
   })
   if (error) failServer('changeSalePrice', error)
   return data as { changed: boolean; total: number; closes: number }
+}
+
+/**
+ * 078. One more line on a sale already made, with the rights of a price change. The boxes leave the stock and the
+ * money follows as in changeSalePrice. key: chosen by the app, the same one sent twice adds once.
+ * Errors: those of changeSalePrice, and sale_cancelled, too_many_lines, insufficient_stock, not_in_stock_list,
+ * price_required, debt_not_counted, customer_not_found, and the location errors of sellCart.
+ */
+export async function addSaleItem(
+  pharmacyId: string,
+  input: {
+    key: string
+    ticketId: string
+    medicineId: string
+    quantity: number
+    unitPrice: number
+    confirmClosed: boolean
+    location: SalePosition | null
+    device: string | null
+  },
+): Promise<{ added: boolean; total: number; closes: number }> {
+  const { data, error } = await client().rpc('add_sale_item', {
+    p_pharmacy_id: pharmacyId,
+    p_key: input.key,
+    p_ticket_id: input.ticketId,
+    p_medicine_id: input.medicineId,
+    p_quantity: input.quantity,
+    p_unit_price: input.unitPrice,
+    p_confirm_closed: input.confirmClosed,
+    p_location: input.location,
+    p_device: input.device,
+  })
+  if (error) failServer('addSaleItem', error)
+  return data as { added: boolean; total: number; closes: number }
 }
 
 /** Owner / co-owner. Errors: not_owner, invalid_input. */
