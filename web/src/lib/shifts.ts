@@ -43,3 +43,34 @@ export function dayTotals(shifts: Figures[]) {
     profit: shifts.some((s) => s.profit === null) ? null : sum((s) => s.profit!),
   }
 }
+
+/** 083: what shift_state answers, as far as the prompt needs it. */
+export type ShiftWatch = {
+  pending: { day: string; shift_no: number; planned_end: string; expires_at: string; snoozed_until: string | null } | null
+  next: { planned_end: string } | null
+}
+
+/** Postponements offered, in minutes (the server accepts no other). */
+export const SNOOZE_MINUTES = [5, 10, 15, 30]
+
+/** What to show at `now` (the server's clock): nothing, the question, or how long the question is postponed. */
+export function promptAt(state: ShiftWatch, now: number) {
+  const p = state.pending
+  if (!p || now >= Date.parse(p.expires_at)) return null
+  const until = p.snoozed_until ? Date.parse(p.snoozed_until) : 0
+  return {
+    pending: p,
+    late: Math.max(0, Math.floor((now - Date.parse(p.planned_end)) / 60000)),
+    /** Minutes before the question comes back; 0: ask now. */
+    wait: until > now ? Math.ceil((until - now) / 60000) : 0,
+  }
+}
+
+/** In how many ms to read the state again: at its next turning point, and often enough to hear other devices. */
+export function refreshIn(state: ShiftWatch, now: number) {
+  const moments = [state.next?.planned_end, state.pending?.snoozed_until, state.pending?.expires_at]
+    .filter((m): m is string => !!m)
+    .map((m) => Date.parse(m) - now)
+    .filter((ms) => ms > 0)
+  return Math.max(1000, Math.min(state.pending ? 30_000 : 300_000, ...moments))
+}

@@ -1,6 +1,6 @@
 import { Download, LoaderCircle, Receipt, Wallet } from 'lucide-react'
 import { useEffect, useState, type FormEvent } from 'react'
-import { Link, Navigate } from 'react-router'
+import { Link, Navigate, useLocation, useSearchParams } from 'react-router'
 import { AmountEcho } from '../../components/AmountEcho'
 import { Alert, Button, Form, TextField } from '../../components/Form'
 import { DateText, Num, Price, TimeOfDay } from '../../components/Numbers'
@@ -60,6 +60,8 @@ function Till({ pharmacyId, readOnly, worker }: { pharmacyId: string; readOnly: 
   const [period, setPeriod] = usePeriod('today')
   const { name } = useMethods(pharmacyId)
   const oneDay = period.from === period.to
+  // Arriving from the shift prompt, even while already on this page, starts the day afresh.
+  const { key: visit } = useLocation()
   return (
     <>
       <PeriodPicker period={period} onChange={setPeriod} />
@@ -72,7 +74,7 @@ function Till({ pharmacyId, readOnly, worker }: { pharmacyId: string; readOnly: 
         <Receipt size={18} aria-hidden="true" />
         {t.till.viewList}
       </Link>
-      {oneDay && <Day key={period.from} pharmacyId={pharmacyId} day={period.from} name={name} readOnly={readOnly} />}
+      {oneDay && <Day key={`${period.from}-${visit}`} pharmacyId={pharmacyId} day={period.from} name={name} readOnly={readOnly} />}
     </>
   )
 }
@@ -169,7 +171,8 @@ function Day(props: DayProps) {
   const [error, setError] = useState<string | null>(null)
   const [version, setVersion] = useState(0)
   // null: nothing chosen yet, the running shift is shown.
-  const [chosen, setChosen] = useState<number | 'all' | null>(null)
+  const [params] = useSearchParams()
+  const [chosen, setChosen] = useState<number | 'all' | null>(() => Number(params.get('shift')) || null)
   const [opened] = useState(() => new Date())
 
   useEffect(() => {
@@ -179,7 +182,7 @@ function Day(props: DayProps) {
         if (!active) return
         setReport(r)
         setError(null)
-        setChosen((c) => c ?? shiftAt(r.shifts, opened))
+        setChosen((c) => (r.shifts.some((s) => s.shift_no === c) || c === 'all' ? c : shiftAt(r.shifts, opened)))
       },
       (e) => active && setError(proErrorMessage(e, t)),
     )
@@ -290,7 +293,7 @@ function Closing({ pharmacyId, day, name, readOnly, shift, onClosed }: DayProps 
   return (
     <section className={`${card} mb-4`}>
       <h2 className="text-lg font-bold">
-        {tc.closing} · <DateText day={day} />
+        {one === null ? tc.closing : ts.closing} · <DateText day={day} />
         {one !== null && (
           <>
             {' · '}

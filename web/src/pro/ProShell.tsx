@@ -37,6 +37,7 @@ import { ViewerShell } from './ViewerShell'
 import { usePharmacyViewerLinks } from './viewerLinks'
 import { AccessGate } from './AccessGate'
 import { PharmacySwitcher } from './PharmacySwitcher'
+import { ShiftPrompt } from './ShiftPrompt'
 import { useMayCredit } from './parties/useMayCredit'
 import { MembershipContext, useMembershipState, type Membership } from './membership'
 import { useReservationRequests } from './requests'
@@ -292,6 +293,7 @@ function ActiveShell({ membership, children }: { membership: Membership; childre
             {membership.role === 'viewer' && <p className="rounded-control bg-navy px-3 py-2 text-sm font-bold text-lime">{t.multi.viewerBadge}</p>}
           </div>
           <RequestToast />
+          {membership.role !== 'viewer' && <ShiftPrompt key={membership.pharmacy_id} pharmacyId={membership.pharmacy_id} />}
           <OwnershipOffers />
           <ProPushPrompt />
           <AccessGate membership={membership}>{children}</AccessGate>

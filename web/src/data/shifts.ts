@@ -1,4 +1,5 @@
 import { client, failServer } from './client'
+import type { ShiftWatch } from '../lib/shifts'
 import type { CashDay } from './sales'
 
 /*
@@ -86,4 +87,26 @@ export async function closeShift(
     p_key: key,
   })
   if (error) failServer('closeShift', error)
+}
+
+/** 083. now: the server's clock. */
+export type ShiftState = ShiftWatch & { now: string; day: string; shift_no: number; count: number }
+
+/** Owner, co-owner, worker. Errors: not_member, viewer_read_only, subscription_inactive. */
+export async function getShiftState(pharmacyId: string): Promise<ShiftState> {
+  const { data, error } = await client().rpc('shift_state', { p_pharmacy_id: pharmacyId })
+  if (error) failServer('getShiftState', error)
+  return data as ShiftState
+}
+
+/** Begins the next shift now. Errors: invalid_shift, shift_not_due, shift_confirm_late. */
+export async function confirmShift(pharmacyId: string, day: string, shift: number): Promise<void> {
+  const { error } = await client().rpc('confirm_shift', { p_pharmacy_id: pharmacyId, p_day: day, p_shift: shift })
+  if (error) failServer('confirmShift', error)
+}
+
+/** minutes: 5, 10, 15 or 30, never past the delay. Errors: those of confirmShift, and invalid_input. */
+export async function snoozeShift(pharmacyId: string, day: string, shift: number, minutes: number): Promise<void> {
+  const { error } = await client().rpc('snooze_shift', { p_pharmacy_id: pharmacyId, p_day: day, p_shift: shift, p_minutes: minutes })
+  if (error) failServer('snoozeShift', error)
 }
