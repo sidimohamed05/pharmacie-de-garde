@@ -5,7 +5,7 @@ import type { PriceMemory } from '../../data'
 import { useI18n } from '../../i18n/context'
 import { amountDraft } from '../../lib/amount'
 import { nouakchottToday } from '../../lib/days'
-import { parseExpiry } from '../../lib/expiry'
+import { maskExpiry, typedExpiry } from '../../lib/expiry'
 import type { PricingRules } from '../bgte/rule'
 import { lineDiscount, round2, round4, saleUnitOf } from './calc'
 import { boxesOf, grossOf, ruleSaleOf, withRule, type EditLine } from './lines'
@@ -125,7 +125,11 @@ function Row({
   const amount = discounted ? String(discount.net ?? '') : line.cost.per === 'total' ? line.cost.text : gross !== null ? String(gross) : ''
   const salePrice = line.sale.per === 'unit' ? line.sale.text : sale !== null ? String(sale) : ''
   const expiry = line.expiryText ?? (line.expiry ? `${line.expiry.slice(5, 7)}/${line.expiry.slice(0, 4)}` : '')
-  const badExpiry = !!line.expiryText?.trim() && !line.expiry
+  // A typed date is judged once it is complete, or when the field is left.
+  const [typing, setTyping] = useState(false)
+  const typed = line.expiryText?.trim() ? typedExpiry(line.expiryText) : null
+  const unreadable = !line.expiry && typed !== null
+  const badExpiry = unreadable && (!typing || /^\d{2}\/\d{4}$/.test(line.expiryText ?? ''))
   const past = !!line.expiry && line.expiry < nouakchottToday()
   // What a box really costs: the amount over the paid and the free ones.
   const unit = discount.net !== null && boxes ? round2(discount.net / boxes) : null
@@ -135,7 +139,7 @@ function Row({
   const [toggled, setToggled] = useState<boolean | null>(null)
   const extras = !!(line.free || line.discount.text || line.supplierCode || line.publicPrice || line.cost.per === 'total')
   const open = toggled ?? extras
-  const noExpiry = !line.expiry && !badExpiry
+  const noExpiry = !line.expiry && !unreadable
 
   return (
     <div
@@ -248,11 +252,23 @@ function Row({
             dir="ltr"
             maxLength={10}
             placeholder={tp.expiryHint}
+            onFocus={(e) => {
+              setTyping(true)
+              e.target.select()
+            }}
+            onBlur={() => setTyping(false)}
             aria-invalid={badExpiry || past || undefined}
             value={expiry}
-            onChange={(e) => onPatch({ expiryText: e.target.value, expiry: parseExpiry(e.target.value) ?? '' })}
+            onChange={(e) => {
+              const input = e.target
+              const next = maskExpiry(input.value, expiry, input.selectionStart ?? input.value.length)
+              // Written to the input here so that the cursor stays where the user is.
+              input.value = next.text
+              input.setSelectionRange(next.caret, next.caret)
+              onPatch({ expiryText: next.text, expiry: typedExpiry(next.text).day })
+            }}
           />
-          {(badExpiry || past) && <span className="text-xs font-medium text-danger">{badExpiry ? t.pro.errors.invalid_expiry : t.expiry.inPast}</span>}
+          {(badExpiry || past) && <span className="text-xs font-medium text-danger">{badExpiry ? tp.expiryProblem[typed?.problem ?? 'incomplete'].replace('{year}', nouakchottToday().slice(0, 4)) : t.expiry.inPast}</span>}
           {noExpiry && (
             <span className="inline-flex items-start gap-1 text-xs font-medium text-warn-ink">
               <TriangleAlert size={14} aria-hidden="true" className="shrink-0" />

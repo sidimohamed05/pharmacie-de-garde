@@ -89,3 +89,45 @@ export function parseExpiry(text: string): string | null {
   }
   return null
 }
+
+const latinDigits = (text: string) =>
+  text.replace(/[٠-٩]/g, (c) => String(c.charCodeAt(0) - 0x0660)).replace(/[۰-۹]/g, (c) => String(c.charCodeAt(0) - 0x06f0))
+
+const digitsOf = (text: string) => text.replace(/\D/g, '')
+
+/**
+ * The MM/YYYY input mask: digits only, the « / » put in after the month. `raw` is what the input holds after a
+ * keystroke (cursor at `caret`), `previous` what it held before. Deleting never leaves a trailing « / », and
+ * deleting the « / » itself takes the digit before it.
+ */
+export function maskExpiry(raw: string, previous: string, caret: number = raw.length): { text: string; caret: number } {
+  const typed = latinDigits(raw)
+  const deleting = raw.length < previous.length
+  let digits = digitsOf(typed)
+  let before = digitsOf(typed.slice(0, caret)).length
+  if (deleting && digits === digitsOf(previous) && before > 0) {
+    digits = digits.slice(0, before - 1) + digits.slice(before)
+    before -= 1
+  } else if (!deleting && /^\s*[1-9]\s*[-/.]/.test(typed)) {
+    // « 6/ » is June.
+    digits = `0${digits}`
+    before += 1
+  }
+  digits = digits.slice(0, 6)
+  const slash = digits.length > 2 || (digits.length === 2 && !deleting)
+  const text = slash ? `${digits.slice(0, 2)}/${digits.slice(2)}` : digits
+  const position = before >= digits.length ? text.length : before < 2 || (before === 2 && deleting) ? before : before + 1
+  return { text, caret: position }
+}
+
+export type TypedExpiryProblem = 'incomplete' | 'month' | 'year'
+
+/** What a masked MM/YYYY text says: the last day of the month, or why it is not a date yet. */
+export function typedExpiry(text: string, today: string = nouakchottToday()): { day: string; problem: TypedExpiryProblem | null } {
+  const [month = '', year = ''] = text.split('/')
+  const bad = (problem: TypedExpiryProblem) => ({ day: '', problem })
+  if (month.length === 2 && (Number(month) < 1 || Number(month) > 12)) return bad('month')
+  if (month.length !== 2 || year.length !== 4) return bad('incomplete')
+  if (Number(year) < Number(today.slice(0, 4)) || Number(year) > MAX_YEAR) return bad('year')
+  return { day: monthEnd(Number(year), Number(month)), problem: null }
+}
