@@ -23,3 +23,23 @@ export function validShifts(starts: string[], maxDelay: number) {
 export function shiftRanges(starts: string[]) {
   return starts.map((_, i) => ({ from: i === 0 ? '00:00' : starts[i], to: starts[i + 1] ?? '00:00' }))
 }
+
+type Figures = { shift_no: number; from_at: string; to_at: string; operations: number; sales: number; returns: number; cash_expected: number; profit: number | null }
+
+/** The shift to open first: the one running at `now`, else the first. */
+export function shiftAt(shifts: Figures[], now: Date) {
+  const at = now.getTime()
+  return (shifts.find((s) => at >= Date.parse(s.from_at) && at < Date.parse(s.to_at)) ?? shifts[0]).shift_no
+}
+
+/** The day, to the cent: the sum of its shifts. */
+export function dayTotals(shifts: Figures[]) {
+  const sum = (pick: (s: Figures) => number) => shifts.reduce((cents, s) => cents + Math.round(pick(s) * 100), 0) / 100
+  return {
+    operations: sum((s) => s.operations),
+    sales: sum((s) => s.sales),
+    returns: sum((s) => s.returns),
+    cash_expected: sum((s) => s.cash_expected),
+    profit: shifts.some((s) => s.profit === null) ? null : sum((s) => s.profit!),
+  }
+}

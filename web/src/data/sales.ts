@@ -319,6 +319,8 @@ export type CashClose = {
   by: string | null
   own_only: boolean
   note: string | null
+  /** 081: the shift this closing counted; null = the whole day. */
+  shift_no?: number | null
   lines: { method: string; expected: number; counted: number; difference: number }[]
   /** 053 (absent before it): sales this closing counted whose payment was corrected afterwards. */
   changed_ids?: string[]

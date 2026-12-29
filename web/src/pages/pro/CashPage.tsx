@@ -4,13 +4,26 @@ import { Link, Navigate } from 'react-router'
 import { AmountEcho } from '../../components/AmountEcho'
 import { Alert, Button, Form, TextField } from '../../components/Form'
 import { DateText, Num, Price, TimeOfDay } from '../../components/Numbers'
-import { Plural } from '../../components/Template'
-import { closeCash, getCashDay, getPaymentSummary, type CashDay, type PaymentSummary } from '../../data'
+import { Plural, Template } from '../../components/Template'
+import {
+  closeCash,
+  closeShift,
+  getCashDay,
+  getPaymentSummary,
+  getShiftCash,
+  getShiftReport,
+  type CashDay,
+  type PaymentSummary,
+  type ShiftReport,
+} from '../../data'
 import { useI18n } from '../../i18n/context'
 import { amountDraft, parseAmount } from '../../lib/amount'
 import { addDays, nouakchottToday } from '../../lib/days'
+import { shiftAt } from '../../lib/shifts'
 import { buildWorkbook } from '../../lib/xlsx'
 import { proErrorMessage } from '../../pro/errors'
+import { ShiftFiguresList } from '../../pro/till/ShiftFiguresList'
+import { closesSheet } from '../../pro/till/sheets'
 import { downloadBlob } from '../../pro/import/template'
 import { useMembership } from '../../pro/membership'
 import { PeriodPicker, usePeriod } from '../../pro/period'
@@ -19,7 +32,7 @@ import { methodTone, useMethods } from '../../pro/sales/methods'
 
 const card = 'flex flex-col gap-3 rounded-card border border-edge bg-white p-4'
 
-/** /pro/cash — summary of a period per payment method, and the closing of a single day (050). */
+/** /pro/cash — summary of a period per payment method, and the closing of a single day (050), shift by shift (081). */
 export default function CashPage() {
   const { t } = useI18n()
   const { membership, loading } = useMembership()
@@ -59,7 +72,7 @@ function Till({ pharmacyId, readOnly, worker }: { pharmacyId: string; readOnly: 
         <Receipt size={18} aria-hidden="true" />
         {t.till.viewList}
       </Link>
-      {oneDay && <Closing key={period.from} pharmacyId={pharmacyId} day={period.from} name={name} readOnly={readOnly} />}
+      {oneDay && <Day key={period.from} pharmacyId={pharmacyId} day={period.from} name={name} readOnly={readOnly} />}
     </>
   )
 }
@@ -145,9 +158,72 @@ function Summary({ pharmacyId, from, to, name }: { pharmacyId: string; from: str
   )
 }
 
-function Closing({ pharmacyId, day, name, readOnly }: { pharmacyId: string; day: string; name: (code: string) => string; readOnly: boolean }) {
+type DayProps = { pharmacyId: string; day: string; name: (code: string) => string; readOnly: boolean }
+
+/** A day of one shift is closed as before; with several, each shift has its figures and its own closing. */
+function Day(props: DayProps) {
+  const { pharmacyId, day } = props
+  const { t } = useI18n()
+  const ts = t.shifts
+  const [report, setReport] = useState<ShiftReport | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [version, setVersion] = useState(0)
+  // null: nothing chosen yet, the running shift is shown.
+  const [chosen, setChosen] = useState<number | 'all' | null>(null)
+  const [opened] = useState(() => new Date())
+
+  useEffect(() => {
+    let active = true
+    getShiftReport(pharmacyId, day).then(
+      (r) => {
+        if (!active) return
+        setReport(r)
+        setError(null)
+        setChosen((c) => c ?? shiftAt(r.shifts, opened))
+      },
+      (e) => active && setError(proErrorMessage(e, t)),
+    )
+    return () => {
+      active = false
+    }
+  }, [pharmacyId, day, version, opened, t])
+
+  if (error) return <Alert kind="error">{error}</Alert>
+  if (!report || chosen === null) return <Loading />
+  if (report.shifts.length === 1) return <Closing {...props} />
+  const current = report.shifts.find((s) => s.shift_no === chosen)
+  const tabs = [...report.shifts.map((s) => s.shift_no), 'all' as const]
+  return (
+    <>
+      <ShiftFiguresList pharmacyId={pharmacyId} day={day} report={report} name={props.name} />
+      <div role="group" aria-label={ts.tillOf} className="flex flex-wrap gap-2">
+        {tabs.map((s) => (
+          <button
+            key={s}
+            type="button"
+            aria-pressed={chosen === s}
+            onClick={() => setChosen(s)}
+            className={`min-h-11 flex-1 rounded-control border-2 px-3 font-bold ${chosen === s ? 'border-navy bg-navy text-white' : 'border-edge bg-white'}`}
+          >
+            {s === 'all' ? ts.wholeDay : <Template text={ts.shiftNo} values={{ n: <Num value={s} /> }} />}
+          </button>
+        ))}
+      </div>
+      {current && Date.parse(current.from_at) > opened.getTime() ? (
+        <p className="text-slate">{ts.notStarted}</p>
+      ) : (
+        <Closing key={chosen} {...props} shift={chosen} onClosed={() => setVersion((v) => v + 1)} />
+      )}
+    </>
+  )
+}
+
+/** shift: absent = the day of a single shift; 'all' = the whole day of a day with shifts, to read only. */
+function Closing({ pharmacyId, day, name, readOnly, shift, onClosed }: DayProps & { shift?: number | 'all'; onClosed?: () => void }) {
   const { t, dir } = useI18n()
   const tc = t.till
+  const ts = t.shifts
+  const one = typeof shift === 'number' ? shift : null
   const [data, setData] = useState<CashDay | null>(null)
   const [counted, setCounted] = useState<Record<string, string>>({})
   const [note, setNote] = useState('')
@@ -160,7 +236,8 @@ function Closing({ pharmacyId, day, name, readOnly }: { pharmacyId: string; day:
 
   useEffect(() => {
     let active = true
-    getCashDay(pharmacyId, day)
+    const read = one === null ? getCashDay(pharmacyId, day) : getShiftCash(pharmacyId, day, one)
+    read
       .then((d) => {
         if (!active) return
         setData(d)
@@ -170,11 +247,11 @@ function Closing({ pharmacyId, day, name, readOnly }: { pharmacyId: string; day:
     return () => {
       active = false
     }
-  }, [pharmacyId, day, version, t])
+  }, [pharmacyId, day, one, version, t])
 
   const expected = data?.expected ?? []
   // The server records no closing further than 31 days back.
-  const locked = readOnly || day < addDays(nouakchottToday(), -31)
+  const locked = readOnly || shift === 'all' || day < addDays(nouakchottToday(), -31)
   const typed = (method: string) => (counted[method] ?? '').trim()
   // Cash is counted by hand; an electronic field left empty counts what is expected.
   const ready = expected.length > 0 && expected.every((e) => (e.method !== 'cash' && !typed(e.method)) || parseAmount(typed(e.method)) !== null)
@@ -189,12 +266,14 @@ function Closing({ pharmacyId, day, name, readOnly }: { pharmacyId: string; day:
     setDone(false)
     try {
       const entered = expected.filter((e) => typed(e.method)).map((e) => ({ method: e.method, counted: parseAmount(typed(e.method))! }))
-      await closeCash(pharmacyId, day, entered, note.trim(), key)
+      if (one === null) await closeCash(pharmacyId, day, entered, note.trim(), key)
+      else await closeShift(pharmacyId, day, one, entered, note.trim(), key)
       setDone(true)
       setCounted({})
       setNote('')
       setKey(crypto.randomUUID())
       setVersion((v) => v + 1)
+      onClosed?.()
     } catch (e) {
       setError(proErrorMessage(e, t))
     } finally {
@@ -204,16 +283,7 @@ function Closing({ pharmacyId, day, name, readOnly }: { pharmacyId: string; day:
 
   const exportExcel = async () => {
     if (!data) return
-    const blob = await buildWorkbook([
-      {
-        name: tc.sheetCloses,
-        rightToLeft: dir === 'rtl',
-        headers: [tc.date, tc.by, tc.method, tc.expected, tc.counted, tc.difference, tc.note],
-        rows: data.closes.flatMap((c) =>
-          c.lines.map((l) => [new Date(c.closed_at).toISOString().slice(0, 16).replace('T', ' '), c.by, name(l.method), l.expected, l.counted, l.difference, c.note]),
-        ),
-      },
-    ])
+    const blob = await buildWorkbook([closesSheet(data.closes, t, dir, name)])
     downloadBlob(blob, `dawai-closing-${day}.xlsx`)
   }
 
@@ -221,7 +291,14 @@ function Closing({ pharmacyId, day, name, readOnly }: { pharmacyId: string; day:
     <section className={`${card} mb-4`}>
       <h2 className="text-lg font-bold">
         {tc.closing} · <DateText day={day} />
+        {one !== null && (
+          <>
+            {' · '}
+            <Template text={ts.shiftNo} values={{ n: <Num value={one} /> }} />
+          </>
+        )}
       </h2>
+      {shift === 'all' && <p className="text-sm text-slate">{ts.viewOnly}</p>}
       {!data ? (
         !error && <Loading />
       ) : (
@@ -279,7 +356,7 @@ function Closing({ pharmacyId, day, name, readOnly }: { pharmacyId: string; day:
             </dl>
           )}
           {expected.length === 0 ? (
-            <p className="text-slate">{tc.nothingExpected}</p>
+            <p className="text-slate">{one === null ? tc.nothingExpected : ts.nothing}</p>
           ) : (
             <Form onSubmit={submit} className="flex flex-col gap-3">
               {expected.map((e) => {
@@ -337,6 +414,12 @@ function Closing({ pharmacyId, day, name, readOnly }: { pharmacyId: string; day:
                   <li key={c.id} className="rounded-control border border-edge p-3 text-sm">
                     <p className="font-semibold">
                       <TimeOfDay iso={c.closed_at} /> · {tc.by} <bdi>{c.by ?? t.transactions.deletedAccount}</bdi>
+                      {shift === 'all' && !!c.shift_no && (
+                        <>
+                          {' · '}
+                          <Template text={ts.shiftNo} values={{ n: <Num value={c.shift_no} /> }} />
+                        </>
+                      )}
                     </p>
                     {c.lines.map((l) => (
                       <p key={l.method} className="flex flex-wrap gap-x-3">

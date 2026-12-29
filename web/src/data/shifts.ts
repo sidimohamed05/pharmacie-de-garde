@@ -1,7 +1,8 @@
 import { client, failServer } from './client'
+import type { CashDay } from './sales'
 
 /*
- * Work shifts (080). Times are "HH:MM" in Nouakchott. Server refusals are DataError('rejected') with the server
+ * Work shifts (080, 081). Times are "HH:MM" in Nouakchott. Server refusals are DataError('rejected') with the server
  * key as message.
  */
 
@@ -31,4 +32,58 @@ export async function setShiftSettings(pharmacyId: string, starts: string[], max
   })
   if (error) failServer('setShiftSettings', error)
   return data as { effective_from: string }
+}
+
+export type ShiftFigures = {
+  shift_no: number
+  from_at: string
+  to_at: string
+  operations: number
+  /** Net of what was given back in the shift. */
+  sales: number
+  returns: number
+  /** Sale payments less refunds, by method. */
+  methods: { method: string; amount: number }[]
+  /** What the drawer moved by: cash sales, refunds, payments to and from customers and suppliers. */
+  cash_expected: number
+  /** null: not for this person (a worker). */
+  profit: number | null
+  uncosted_sales: number | null
+  closes: number
+}
+/** own_only: a worker, who sees his own sales. */
+export type ShiftReport = { own_only: boolean; shifts: ShiftFigures[] }
+
+/** Any member. A day without shifts comes as one. Errors: invalid_period. */
+export async function getShiftReport(pharmacyId: string, day: string): Promise<ShiftReport> {
+  const { data, error } = await client().rpc('shift_report', { p_pharmacy_id: pharmacyId, p_day: day })
+  if (error) failServer('getShiftReport', error)
+  return data as ShiftReport
+}
+
+/** getCashDay for one shift. Errors: invalid_shift. */
+export async function getShiftCash(pharmacyId: string, day: string, shift: number): Promise<CashDay> {
+  const { data, error } = await client().rpc('shift_cash', { p_pharmacy_id: pharmacyId, p_day: day, p_shift: shift })
+  if (error) failServer('getShiftCash', error)
+  return data as CashDay
+}
+
+/** closeCash for one shift. Errors: those of closeCash, and invalid_shift, shift_not_confirmed. */
+export async function closeShift(
+  pharmacyId: string,
+  day: string,
+  shift: number,
+  counted: { method: string; counted: number }[],
+  note: string,
+  key: string,
+): Promise<void> {
+  const { error } = await client().rpc('close_shift', {
+    p_pharmacy_id: pharmacyId,
+    p_day: day,
+    p_shift: shift,
+    p_counted: counted,
+    p_note: note || null,
+    p_key: key,
+  })
+  if (error) failServer('closeShift', error)
 }
