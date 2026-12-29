@@ -141,7 +141,7 @@ export type Purchase = {
   return_until?: string | null
   lines: PurchaseLine[]
   /** voided (067): the automatic payment of a cancelled cash invoice. */
-  payments: { day: string; method: PaymentMethodCode; amount: number; reference: string | null; by: string | null; voided?: boolean }[]
+  payments: { day: string; method: PaymentMethodCode | null; settle_reason?: SettleReason | null; amount: number; reference: string | null; by: string | null; voided?: boolean }[]
   /** 067: a cancelled invoice stays, with who cancelled it and why. */
   cancelled_at?: string | null
   cancelled_by?: string | null
@@ -256,6 +256,9 @@ export type StatementRow = {
   balance: number
   /** 066: a payment's key, for the photo of its receipt. */
   payment_key?: string | null
+  /** 084: a payment without the till (no method). */
+  settle_reason?: SettleReason | null
+  settle_note?: string | null
   /** false: kept for the record, outside the debt (absent before 063). */
   counted?: boolean
 }
@@ -397,6 +400,38 @@ export async function paySupplier(
     p_invoice_ids: input.invoiceIds ?? null,
   })
   if (error) failServer('paySupplier', error)
+}
+
+export const SETTLE_REASONS = ['credit_note', 'owner_money', 'correction'] as const
+export type SettleReason = (typeof SETTLE_REASONS)[number]
+
+/**
+ * 084. Owner / co-owner: lowers what is owed like a payment, but no money leaves: the till never sees it.
+ * Shared over the invoices as paySupplier. Errors: those of paySupplier, and reason_required.
+ */
+export async function settleSupplier(
+  pharmacyId: string,
+  input: {
+    key: string
+    supplierId: string
+    amount: number
+    reason: SettleReason
+    note?: string
+    invoiceId?: string | null
+    invoiceIds?: string[] | null
+  },
+): Promise<void> {
+  const { error } = await client().rpc('settle_supplier', {
+    p_pharmacy_id: pharmacyId,
+    p_key: input.key,
+    p_supplier_id: input.supplierId,
+    p_amount: input.amount,
+    p_reason: input.reason,
+    p_note: input.note || null,
+    p_invoice_id: input.invoiceId ?? null,
+    p_invoice_ids: input.invoiceIds ?? null,
+  })
+  if (error) failServer('settleSupplier', error)
 }
 
 export async function returnPurchase(

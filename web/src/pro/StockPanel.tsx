@@ -1,4 +1,4 @@
-import { CalendarClock, CalendarOff, CircleX, FileUp, LoaderCircle, Minus, PackagePlus, Pencil, Plus, ScanBarcode, Search, ShoppingCart, Tag as TagIcon, Trash2, TriangleAlert } from 'lucide-react'
+import { PackageMinus, CalendarClock, CalendarOff, CircleX, FileUp, LoaderCircle, Minus, PackagePlus, Pencil, Plus, ScanBarcode, Search, ShoppingCart, Tag as TagIcon, Trash2, TriangleAlert } from 'lucide-react'
 import { useDeferredValue, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { Alert, Button, Form, TextField } from '../components/Form'
@@ -42,7 +42,9 @@ import { LOW_STOCK_THRESHOLD } from './stockLevels'
 import { costOk, parseCost, parsePrice, priceText } from './price'
 import { PriceTrio, priceChangeNotice } from './PriceTrio'
 import { MedicineSuggestBox } from './MedicineSuggestBox'
+import { useMembership } from './membership'
 import { BatchesSheet } from './BatchesSheet'
+import { WithdrawalLogButton, WithdrawSheet } from './Withdrawals'
 import { ExpiryField } from './ExpiryField'
 import { ExpiryDate } from './ExpiryDate'
 import { UnnamedForm } from './UnnamedForm'
@@ -799,6 +801,9 @@ export function StockPanel(props: StockPanelProps) {
 }
 
 function Stock({ cacheKey, pharmacyId, canEdit, filter: controlledFilter, onFilterChange }: StockPanelProps & { cacheKey: string }) {
+  const role = useMembership().membership?.role
+  // Managers and the viewer: the log is owner data (084).
+  const seesLog = canEdit || role === 'viewer'
   const { t } = useI18n()
   // What the last visit showed appears at once; editing waits for the server's answer.
   const [kept] = useState(() => peekStockSnapshot(cacheKey))
@@ -821,6 +826,7 @@ function Stock({ cacheKey, pharmacyId, canEdit, filter: controlledFilter, onFilt
   const [priceItem, setPriceItem] = useState<StockItem | null>(null)
   const [summary, setSummary] = useState<Map<string, ExpirySummary>>(kept?.summary ?? new Map())
   const [costs, setCosts] = useState<Map<string, number>>(kept?.costs ?? new Map())
+  const [withdrawItem, setWithdrawItem] = useState<StockItem | null>(null)
   const [batchesItem, setBatchesItem] = useState<{ item: StockItem; adding: boolean; prefill?: { expiry: string | null; lot: string | null } } | null>(null)
   const [scanOpen, setScanOpen] = useState(false)
   const [unnamed, setUnnamed] = useState<Set<string>>(kept?.unnamed ?? new Set())
@@ -1062,6 +1068,7 @@ function Stock({ cacheKey, pharmacyId, canEdit, filter: controlledFilter, onFilt
       )}
 
       {!canEdit && <Alert kind="info">{t.pro.stock.readOnly}</Alert>}
+      {seesLog && <WithdrawalLogButton pharmacyId={pharmacyId} />}
       {filter === 'out' && <StockAlertExportButton pharmacyId={pharmacyId} />}
       {failed ? (
         <div className="flex flex-col items-start gap-2">
@@ -1207,6 +1214,16 @@ function Stock({ cacheKey, pharmacyId, canEdit, filter: controlledFilter, onFilt
                     <button
                       type="button"
                       className={iconButtonClass}
+                      aria-label={`${t.noCash.withdraw} — ${item.medicine.name}`}
+                      title={t.noCash.withdraw}
+                      disabled={!fresh || item.quantity === 0}
+                      onClick={() => setWithdrawItem(item)}
+                    >
+                      <PackageMinus size={18} aria-hidden="true" className="text-slate" />
+                    </button>
+                    <button
+                      type="button"
+                      className={iconButtonClass}
                       aria-label={`${t.pro.stock.remove} — ${item.medicine.name}`}
                       title={t.pro.stock.remove}
                       disabled={!fresh || busyId === item.medicine_id}
@@ -1271,6 +1288,20 @@ function Stock({ cacheKey, pharmacyId, canEdit, filter: controlledFilter, onFilt
             } else {
               setNotice(t.barcodes.notInStock.replace('{name}', medicine.name))
             }
+          }}
+        />
+      )}
+      {canEdit && (
+        <WithdrawSheet
+          pharmacyId={pharmacyId}
+          item={withdrawItem}
+          expired={withdrawItem ? (summary.get(withdrawItem.medicine_id)?.expired ?? 0) : 0}
+          onClose={() => setWithdrawItem(null)}
+          onDone={(name, quantity, medicineId) => {
+            setWithdrawItem(null)
+            setQuantityLocally(medicineId, quantity)
+            setNotice(t.noCash.withdrawn.replace('{name}', name))
+            void reload()
           }}
         />
       )}

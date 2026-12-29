@@ -330,3 +330,47 @@ export async function getStockAlertExport(pharmacyId: string): Promise<StockAler
   if (error) failServer('getStockAlertExport', error)
   return (data as StockAlertRow[] | null) ?? []
 }
+
+// ---------------------------------------------------------------------------- withdrawals without a sale (084)
+
+export const WITHDRAW_REASONS = ['owner_withdrawal', 'personal_use'] as const
+export type WithdrawReason = (typeof WITHDRAW_REASONS)[number]
+
+export type StockWithdrawal = {
+  id: string
+  medicine_id: string
+  name: string
+  form: string | null
+  quantity: number
+  reason: WithdrawReason
+  note: string | null
+  at: string
+  by: string | null
+}
+
+/**
+ * Owner / co-owner: boxes leave the stock without a sale. Returns the quantity left. Errors: not_owner,
+ * reason_required, invalid_quantity, not_in_stock_list, insufficient_stock.
+ */
+export async function withdrawStock(
+  pharmacyId: string,
+  input: { key: string; medicineId: string; quantity: number; reason: WithdrawReason; note?: string },
+): Promise<number> {
+  const { data, error } = await client().rpc('withdraw_stock', {
+    p_pharmacy_id: pharmacyId,
+    p_key: input.key,
+    p_medicine_id: input.medicineId,
+    p_quantity: input.quantity,
+    p_reason: input.reason,
+    p_note: input.note || null,
+  })
+  if (error) failServer('withdrawStock', error)
+  return data as number
+}
+
+/** Owner, co-owner, viewer. Newest first. */
+export async function getStockWithdrawals(pharmacyId: string, limit = 100): Promise<{ total_count: number; rows: StockWithdrawal[] }> {
+  const { data, error } = await client().rpc('list_stock_withdrawals', { p_pharmacy_id: pharmacyId, p_limit: limit, p_offset: 0 })
+  if (error) failServer('getStockWithdrawals', error)
+  return data as { total_count: number; rows: StockWithdrawal[] }
+}

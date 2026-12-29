@@ -113,6 +113,7 @@ begin
           'get_invoice_settings', 'sale_invoice', -- 071: reading
           'list_customers', 'customer_statement', -- 062: reading
           'gti_last', 'party_transactions', 'party_summary', 'supplier_price_memory', 'list_supplier_directory', -- 063: reading
+          'list_stock_withdrawals', -- 084: reading
           'get_pricing_rules', -- 046: the margin rule is public information for any signed-in account
           'enroll_face' -- an account that works in another pharmacy may enrol; tested below with a viewer-only account
         )

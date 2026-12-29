@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 import { AmountEcho } from '../../components/AmountEcho'
 import { Alert, Button, Form, TextField } from '../../components/Form'
 import { DateText, Money } from '../../components/Numbers'
-import { addInvoiceFile, getPurchases, getSuppliers, paySupplier, type PurchaseSummary } from '../../data'
+import { addInvoiceFile, getPurchases, getSuppliers, paySupplier, SETTLE_REASONS, settleSupplier, type PurchaseSummary, type SettleReason } from '../../data'
 import { useI18n } from '../../i18n/context'
 import { amountDraft, parseAmount } from '../../lib/amount'
 import { proErrorMessage } from '../errors'
@@ -35,6 +35,10 @@ export function PaymentForm({
   const [amount, setAmount] = useState(String(due))
   const [method, setMethod] = useState('cash')
   const [reference, setReference] = useState('')
+  // 084: no money leaves; a reason instead of a method.
+  const [noCash, setNoCash] = useState(false)
+  const [reason, setReason] = useState<SettleReason | null>(null)
+  const [note, setNote] = useState('')
   const [accounts, setAccounts] = useState<string[]>([])
   const [invoices, setInvoices] = useState<PurchaseSummary[]>([])
   const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set())
@@ -62,7 +66,7 @@ export function PaymentForm({
   const chosenDue = Math.round(invoices.filter((i) => chosen.has(i.id)).reduce((sum, i) => sum + (i.outstanding ?? 0), 0) * 100) / 100
   const limit = chosen.size ? chosenDue : due
   const value = parseAmount(amount)
-  const valid = value !== null && value > 0 && value <= limit
+  const valid = value !== null && value > 0 && value <= limit && (!noCash || reason !== null)
 
   const toggle = (id: string) => {
     const next = new Set(chosen)
@@ -91,7 +95,9 @@ export function PaymentForm({
         setBusy(true)
         setError(null)
         try {
-          await paySupplier(pharmacyId, { key, supplierId, invoiceId, invoiceIds: chosen.size ? [...chosen] : null, amount: value, method, reference })
+          const paid = { key, supplierId, invoiceId, invoiceIds: chosen.size ? [...chosen] : null, amount: value }
+          if (noCash) await settleSupplier(pharmacyId, { ...paid, reason: reason!, note })
+          else await paySupplier(pharmacyId, { ...paid, method, reference })
         } catch (err) {
           setError(proErrorMessage(err, t))
           setBusy(false)
@@ -165,11 +171,33 @@ export function PaymentForm({
           </>
         }
       />
-      <MethodChoice methods={methods} name={name} value={method} onChange={setMethod} />
-      {method !== 'cash' && (
-        <TextField label={tp.reference} dir="ltr" maxLength={60} autoComplete="off" value={reference} onChange={(e) => setReference(e.target.value)} />
+      <label className="flex min-h-11 items-center gap-2 rounded-control border border-edge px-2 text-sm font-bold">
+        <input type="checkbox" className="size-5 shrink-0 accent-navy" checked={noCash} onChange={(e) => setNoCash(e.target.checked)} />
+        {t.noCash.settle}
+      </label>
+      {noCash ? (
+        <>
+          <p className="text-sm text-slate">{t.noCash.settleHint}</p>
+          <fieldset>
+            <legend className="mb-1.5 text-sm font-medium">{t.noCash.reason}</legend>
+            {SETTLE_REASONS.map((code) => (
+              <label key={code} className="flex min-h-11 items-center gap-2 text-sm">
+                <input type="radio" name="settle-reason" className="size-5 shrink-0 accent-navy" checked={reason === code} onChange={() => setReason(code)} />
+                {t.noCash.settleReasons[code]}
+              </label>
+            ))}
+          </fieldset>
+          <TextField label={t.noCash.note} maxLength={300} autoComplete="off" value={note} onChange={(e) => setNote(e.target.value)} />
+        </>
+      ) : (
+        <>
+          <MethodChoice methods={methods} name={name} value={method} onChange={setMethod} />
+          {method !== 'cash' && (
+            <TextField label={tp.reference} dir="ltr" maxLength={60} autoComplete="off" value={reference} onChange={(e) => setReference(e.target.value)} />
+          )}
+          {method === 'cash' && <p className="text-sm text-slate">{tp.cashNote}</p>}
+        </>
       )}
-      {method === 'cash' && <p className="text-sm text-slate">{tp.cashNote}</p>}
       <div className="flex flex-wrap items-center gap-2">
         <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-control border border-edge bg-white px-3 text-sm font-bold hover:bg-mist focus-within:outline-2 focus-within:outline-navy">
           <Camera size={18} aria-hidden="true" />
@@ -187,7 +215,7 @@ export function PaymentForm({
       </div>
       {error && <Alert kind="error">{error}</Alert>}
       <Button type="submit" loading={busy} disabled={!valid}>
-        {tp.recordPayment}
+        {noCash ? t.noCash.recordSettle : tp.recordPayment}
       </Button>
     </Form>
   )

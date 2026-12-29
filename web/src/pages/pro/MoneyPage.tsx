@@ -166,6 +166,8 @@ function Journal({ pharmacyId, manager }: { pharmacyId: string; manager: boolean
     setMore(false)
   }, [data, pharmacyId, from, to, kind, side, partyId, t])
 
+  const methodLabel = (m: PartyMove) =>
+    m.settle_reason ? `${t.noCash.label} · ${t.noCash.settleReasons[m.settle_reason]}` : m.method ? methodName(m.method) : null
   const kindName = (m: PartyMove) => (m.source === 'gti' ? `${tj.kinds.invoice} · ${t.parties.fromGti}` : m.kind === 'return' && m.side === 'customer' ? t.returns.customerReturn : tj.kinds[m.kind])
 
   const exportExcel = async () => {
@@ -182,7 +184,7 @@ function Journal({ pharmacyId, manager }: { pharmacyId: string; manager: boolean
             m.party,
             kindName(m),
             m.amount,
-            m.method ? methodName(m.method) : null,
+            methodLabel(m),
             m.by,
             m.ref,
             m.reference,
@@ -304,7 +306,7 @@ function Journal({ pharmacyId, manager }: { pharmacyId: string; manager: boolean
             <ul className="flex flex-col gap-1.5">
               {data.rows.map((m) => (
                 <li key={m.key}>
-                  <Movement m={m} kind={kindName(m)} method={m.method ? methodName(m.method) : null} />
+                  <Movement m={m} kind={kindName(m)} method={methodLabel(m)} />
                 </li>
               ))}
             </ul>

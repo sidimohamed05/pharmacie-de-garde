@@ -1,4 +1,5 @@
 import { client, failServer } from './client'
+import type { SettleReason } from './purchases'
 import type { PaymentMethodCode } from './purchases'
 
 /*
@@ -183,6 +184,8 @@ export type PartyMove = {
   at: string
   amount: number
   method: PaymentMethodCode | null
+  /** 084: a supplier payment without the till. */
+  settle_reason?: SettleReason | null
   by: string | null
   ref: string | null
   reference: string | null

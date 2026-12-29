@@ -280,7 +280,8 @@ export function InvoiceView({
             {purchase.payments.map((p, i) => (
               <li key={i} className="flex items-start justify-between gap-3 py-2 text-sm">
                 <span>
-                  <DateText day={p.day} /> · {name(p.method)}
+                  <DateText day={p.day} /> ·{' '}
+                  {p.settle_reason ? `${t.noCash.settle} · ${t.noCash.settleReasons[p.settle_reason]}` : name(p.method ?? 'cash')}
                   {p.voided && <span className="font-semibold text-danger"> · {tp.voidedPayment}</span>}
                   {p.reference && (
                     <>
