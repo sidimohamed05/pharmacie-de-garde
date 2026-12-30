@@ -52,13 +52,7 @@ export default function TransactionsPage() {
   return (
     <ProPage title={t.transactions.title} subtitle={<bdi>{membership.pharmacy.name}</bdi>} icon={Receipt} back="/pro" trail={[{ label: t.proNav.home, to: '/pro' }]}>
       <FinanceTabs />
-      <Log
-        key={membership.pharmacy_id}
-        pharmacyId={membership.pharmacy_id}
-        canSeeProfit={membership.role !== 'worker'}
-        canIssue={membership.role !== 'viewer'}
-        canEditHeader={isManagerRole(membership.role)}
-      />
+      <Log key={membership.pharmacy_id} pharmacyId={membership.pharmacy_id} canSeeProfit={membership.role !== 'worker'} />
     </ProPage>
   )
 }
@@ -86,26 +80,23 @@ export function RecentSalesPage() {
         pharmacyId={membership.pharmacy_id}
         canSeeProfit={membership.role !== 'worker'}
         recent={{ from: addDays(today, 1 - RETURN_DAYS), today }}
-        canIssue
         canEditHeader={isManagerRole(membership.role)}
       />
     </ProPage>
   )
 }
 
-/** With `recent` the cards can be corrected; without it the log is read only: invoices and the export. */
+/** With `recent` the cards can be corrected; without it the log is read only: no action on a card, only the export. */
 function Log({
   pharmacyId,
   canSeeProfit,
   recent,
-  canIssue,
-  canEditHeader,
+  canEditHeader = false,
 }: {
   pharmacyId: string
   canSeeProfit: boolean
   recent?: { from: string; today: string }
-  canIssue: boolean
-  canEditHeader: boolean
+  canEditHeader?: boolean
 }) {
   const { t } = useI18n()
   const tt = t.transactions
@@ -245,15 +236,16 @@ function Log({
   const soldDay = (r: Ticket) => new Date(r.sold_at).toISOString().slice(0, 10)
   const shown = recent ? (rows?.filter((r) => soldDay(r) >= recent.from) ?? null) : rows
 
-  const actionsOf = (r: Ticket) => ({
-    onInvoice: () => setInvoicing(r.id),
-    ...(recent && { onGiveBack: (mode: 'cancel' | 'return') => setGiving({ ticket: r, mode }) }),
-    ...(recent && soldDay(r) === recent.today && {
-      onChangePayment: () => setEditing(r),
-      onChangePrice: () => setRepricing(r),
-      onAddItem: () => setAdding(r),
-    }),
-  })
+  const actionsOf = (r: Ticket) =>
+    recent && {
+      onInvoice: () => setInvoicing(r.id),
+      onGiveBack: (mode: 'cancel' | 'return') => setGiving({ ticket: r, mode }),
+      ...(soldDay(r) === recent.today && {
+        onChangePayment: () => setEditing(r),
+        onChangePrice: () => setRepricing(r),
+        onAddItem: () => setAdding(r),
+      }),
+    }
 
   const groups: { day: string; tickets: Ticket[] }[] = []
   for (const r of shown ?? []) {
@@ -376,7 +368,7 @@ function Log({
         )}
       </BottomSheet>
       <BottomSheet open={invoicing !== null} onClose={() => setInvoicing(null)} title={t.invoice.title} wide>
-        {invoicing && <InvoiceSheet key={invoicing} pharmacyId={pharmacyId} ticketId={invoicing} canIssue={canIssue} canEditHeader={canEditHeader} />}
+        {invoicing && <InvoiceSheet key={invoicing} pharmacyId={pharmacyId} ticketId={invoicing} canIssue canEditHeader={canEditHeader} />}
       </BottomSheet>
       <BottomSheet open={giving !== null} onClose={() => setGiving(null)} title={giving?.mode === 'cancel' ? t.returns.cancelSale : t.returns.returnItems}>
         {giving && (
@@ -495,8 +487,8 @@ function TicketCard({
   flag?: SaleLocationFlag
   canSeeProfit: boolean
   methodName: (code: string) => string
-  /** The log gives the invoice alone: the card is read only. */
-  actions: {
+  /** Absent in the log: the card is read only. */
+  actions?: {
     onInvoice: () => void
     onGiveBack?: (mode: 'cancel' | 'return') => void
     onChangePayment?: () => void
@@ -669,42 +661,44 @@ function TicketCard({
       {ticket.returns?.map((entry) => (
         <ReturnBlock key={entry.id} entry={entry} methodName={methodName} />
       ))}
-      <div className="flex flex-wrap gap-2">
-        <Button type="button" variant="secondary" onClick={actions.onInvoice}>
-          <Receipt size={18} aria-hidden="true" />
-          {t.invoice.get}
-        </Button>
-        {actions.onChangePayment && ticket.can_change_payment && (
-          <Button type="button" variant="secondary" onClick={actions.onChangePayment}>
-            <ArrowRightLeft size={18} aria-hidden="true" />
-            {tk.changePayment}
+      {actions && (
+        <div className="flex flex-wrap gap-2">
+          <Button type="button" variant="secondary" onClick={actions.onInvoice}>
+            <Receipt size={18} aria-hidden="true" />
+            {t.invoice.get}
           </Button>
-        )}
-        {actions.onChangePrice && canOfferPriceChange(ticket) && (
-          <Button type="button" variant="secondary" onClick={actions.onChangePrice}>
-            <Tag size={18} aria-hidden="true" />
-            {t.priceChange.button}
-          </Button>
-        )}
-        {actions.onAddItem && ticket.additions !== undefined && canOfferPriceChange(ticket) && (
-          <Button type="button" variant="secondary" onClick={actions.onAddItem}>
-            <PackagePlus size={18} aria-hidden="true" />
-            {t.addItem.button}
-          </Button>
-        )}
-        {actions.onGiveBack && ticket.can_return && (
-          <>
-            <Button type="button" variant="secondary" onClick={() => actions.onGiveBack?.('cancel')}>
-              <Ban size={18} aria-hidden="true" />
-              {t.returns.cancelSale}
+          {actions.onChangePayment && ticket.can_change_payment && (
+            <Button type="button" variant="secondary" onClick={actions.onChangePayment}>
+              <ArrowRightLeft size={18} aria-hidden="true" />
+              {tk.changePayment}
             </Button>
-            <Button type="button" variant="secondary" onClick={() => actions.onGiveBack?.('return')}>
-              <Undo2 size={18} aria-hidden="true" />
-              {t.returns.returnItems}
+          )}
+          {actions.onChangePrice && canOfferPriceChange(ticket) && (
+            <Button type="button" variant="secondary" onClick={actions.onChangePrice}>
+              <Tag size={18} aria-hidden="true" />
+              {t.priceChange.button}
             </Button>
-          </>
-        )}
-      </div>
+          )}
+          {actions.onAddItem && ticket.additions !== undefined && canOfferPriceChange(ticket) && (
+            <Button type="button" variant="secondary" onClick={actions.onAddItem}>
+              <PackagePlus size={18} aria-hidden="true" />
+              {t.addItem.button}
+            </Button>
+          )}
+          {actions.onGiveBack && ticket.can_return && (
+            <>
+              <Button type="button" variant="secondary" onClick={() => actions.onGiveBack?.('cancel')}>
+                <Ban size={18} aria-hidden="true" />
+                {t.returns.cancelSale}
+              </Button>
+              <Button type="button" variant="secondary" onClick={() => actions.onGiveBack?.('return')}>
+                <Undo2 size={18} aria-hidden="true" />
+                {t.returns.returnItems}
+              </Button>
+            </>
+          )}
+        </div>
+      )}
     </li>
   )
 }

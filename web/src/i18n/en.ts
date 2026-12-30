@@ -2958,7 +2958,7 @@ const en: Messages = {
     printNow: 'Print the invoice',
     title: 'Invoice',
     print: 'Print',
-    printOnSite: 'The Android app cannot print: open the site in the browser and print from the transactions log.',
+    printOnSite: 'The Android app cannot print: open the site in the browser and print from “Recent sales” on the sell screen.',
     none: 'No invoice was issued for this sale.',
     incomplete: 'The invoice header is incomplete (NIF or other details). An issued invoice never changes.',
     fill: 'Complete the header',

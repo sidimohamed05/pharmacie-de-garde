@@ -2958,7 +2958,7 @@ const fr: Messages = {
     printNow: 'Imprimer la facture',
     title: 'Facture',
     print: 'Imprimer',
-    printOnSite: 'L’application Android n’imprime pas : ouvrez le site dans le navigateur et imprimez depuis le journal des transactions.',
+    printOnSite: 'L’application Android n’imprime pas : ouvrez le site dans le navigateur et imprimez depuis « Dernières ventes » dans l’écran de vente.',
     none: 'Aucune facture n’a été sortie pour cette opération.',
     incomplete: 'L’en-tête de la facture est incomplet (NIF ou autres informations). Une facture sortie ne change plus.',
     fill: 'Compléter l’en-tête',
