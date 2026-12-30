@@ -28,7 +28,7 @@ export function usePresentCount(pharmacyId: string): number | null | undefined {
 
 export type StockAlerts = { low: number; out: number }
 
-/** Medicines at or below the low threshold, split into low (1..5) and out (0). */
+/** Medicines at or below the low threshold, split into low (1..5) and out (0); counted on the server. */
 export function useStockAlerts(pharmacyId: string): StockAlerts | null | undefined {
   const q = useLiveQuery(`stock-alerts-${pharmacyId}`, () => getStockAlertCounts(pharmacyId, LOW_STOCK_THRESHOLD), (cb) => subscribeStock(pharmacyId, cb))
   return q.state === 'ok' ? q.data : q.state === 'error' ? null : undefined

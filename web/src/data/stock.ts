@@ -45,13 +45,16 @@ export function subscribeStock(pharmacyId: string, onChange: () => void): Unsubs
   return subscribeTable(`stock-${pharmacyId}`, 'inventory', `pharmacy_id=eq.${pharmacyId}`, onChange)
 }
 
-/** Medicines at or below `threshold`, split into low (1..threshold) and out (0). */
+/**
+ * Medicines at or below `threshold`, split into low (1..threshold) and out (0).
+ * Counted by the server (head request, no row sent): a list read would stop at 1000.
+ */
 export async function getStockAlertCounts(pharmacyId: string, threshold: number): Promise<{ low: number; out: number }> {
-  const { data, error } = await client().from('inventory').select('quantity').eq('pharmacy_id', pharmacyId).lte('quantity', threshold)
+  const count = () => client().from('inventory').select('medicine_id', { count: 'exact', head: true }).eq('pharmacy_id', pharmacyId)
+  const [low, out] = await Promise.all([count().gt('quantity', 0).lte('quantity', threshold), count().lte('quantity', 0)])
+  const error = low.error ?? out.error
   if (error) fail('getStockAlertCounts', error)
-  const rows = (data as { quantity: number }[] | null) ?? []
-  const out = rows.filter((r) => r.quantity <= 0).length
-  return { low: rows.length - out, out }
+  return { low: low.count ?? 0, out: out.count ?? 0 }
 }
 
 /**
@@ -227,16 +230,38 @@ export async function getMedicineBatches(pharmacyId: string, medicineId: string)
 
 /** Medicines that have dated batches, by medicine id (the others are entirely undated). */
 export async function getStockExpirySummary(pharmacyId: string): Promise<Map<string, ExpirySummary>> {
-  const { data, error } = await client().rpc('stock_expiry_summary', { p_pharmacy_id: pharmacyId })
-  if (error) failServer('getStockExpirySummary', error)
-  return new Map(((data as ExpirySummary[] | null) ?? []).map((row) => [row.medicine_id, row]))
+  const rows = await readAllPages<ExpirySummary>(
+    (from, to, withCount) =>
+      client()
+        .rpc('stock_expiry_summary', { p_pharmacy_id: pharmacyId }, withCount ? { count: 'exact' } : {})
+        .order('medicine_id')
+        .range(from, to),
+    (error) => failServer('getStockExpirySummary', error),
+  )
+  return new Map(rows.map((row) => [row.medicine_id, row]))
 }
 
 /** Expired batches and those expiring within `months` (1 to 12), by date. */
 export async function getExpiringBatches(pharmacyId: string, months = 3): Promise<ExpiringBatch[]> {
-  const { data, error } = await client().rpc('expiring_batches', { p_pharmacy_id: pharmacyId, p_months: months })
-  if (error) failServer('getExpiringBatches', error)
-  return (data as ExpiringBatch[] | null) ?? []
+  return readAllPages<ExpiringBatch>(
+    (from, to, withCount) =>
+      client()
+        .rpc('expiring_batches', { p_pharmacy_id: pharmacyId, p_months: months }, withCount ? { count: 'exact' } : {})
+        .order('expires_on')
+        .order('id')
+        .range(from, to),
+    (error) => failServer('getExpiringBatches', error),
+  )
+}
+
+/** How many of those batches are expired / expiring soon, counted by the server (one row is read, not the list). */
+export async function getExpiringCounts(pharmacyId: string, months = 3): Promise<{ expired: number; soon: number }> {
+  const count = (state: 'expired' | 'soon') =>
+    client().rpc('expiring_batches', { p_pharmacy_id: pharmacyId, p_months: months }, { count: 'exact' }).eq('state', state).limit(1)
+  const [expired, soon] = await Promise.all([count('expired'), count('soon')])
+  const error = expired.error ?? soon.error
+  if (error) failServer('getExpiringCounts', error)
+  return { expired: expired.count ?? 0, soon: soon.count ?? 0 }
 }
 
 /**
