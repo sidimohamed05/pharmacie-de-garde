@@ -157,7 +157,7 @@ export function ViewerLinksPage() {
   )
 }
 
-const SECTIONS = ['stats', 'transactions', 'purchases', 'suppliers', 'stock', 'expiry', 'attendance', 'team'] as const
+const SECTIONS = ['stats', 'finance', 'purchases', 'stock', 'expiry', 'attendance', 'team'] as const
 
 /** Phone: the sections of the pharmacy chosen at the top (the sidebar does this on a computer). */
 export function ViewerPharmacyPage() {
@@ -172,7 +172,7 @@ export function ViewerPharmacyPage() {
         <ul className="flex flex-col gap-2">
           {SECTIONS.map((key) => (
             <li key={key}>
-              <Link to={`/pro/${key}`} className="flex min-h-16 items-center gap-3 rounded-card bg-white p-4 focus-visible:outline-2 focus-visible:outline-teal">
+              <Link to={key === 'finance' ? '/pro/transactions' : `/pro/${key}`} className="flex min-h-16 items-center gap-3 rounded-card bg-white p-4 focus-visible:outline-2 focus-visible:outline-teal">
                 <span className="min-w-0 flex-1">
                   <span className="block font-bold">{t.viewer.nav[key]}</span>
                   <span className="text-sm text-slate">{t.viewer.sectionHelp[key]}</span>

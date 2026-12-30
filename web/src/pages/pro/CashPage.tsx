@@ -27,6 +27,7 @@ import { closesSheet } from '../../pro/till/sheets'
 import { downloadBlob } from '../../pro/import/template'
 import { useMembership } from '../../pro/membership'
 import { PeriodPicker, usePeriod } from '../../pro/period'
+import { FinanceTabs } from '../../pro/FinanceTabs'
 import { ProPage } from '../../pro/ProPage'
 import { methodTone, useMethods } from '../../pro/sales/methods'
 
@@ -40,6 +41,7 @@ export default function CashPage() {
   if (!membership || membership.status !== 'active') return <Navigate to="/pro" replace />
   return (
     <ProPage title={t.till.title} subtitle={<bdi>{membership.pharmacy.name}</bdi>} icon={Wallet} back="/pro">
+      <FinanceTabs />
       <Till key={membership.pharmacy_id} pharmacyId={membership.pharmacy_id} readOnly={membership.role === 'viewer'} worker={membership.role === 'worker'} />
     </ProPage>
   )

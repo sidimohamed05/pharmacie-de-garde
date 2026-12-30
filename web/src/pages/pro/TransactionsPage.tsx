@@ -29,6 +29,7 @@ import { proErrorMessage } from '../../pro/errors'
 import { ExpiryDate } from '../../pro/ExpiryDate'
 import { useMembership } from '../../pro/membership'
 import { PeriodPicker, usePeriod } from '../../pro/period'
+import { FinanceTabs } from '../../pro/FinanceTabs'
 import { ProPage } from '../../pro/ProPage'
 import { ExcelButton } from '../../pro/ExcelButton'
 import { InvoiceSheet } from '../../pro/invoice/InvoiceSheet'
@@ -49,6 +50,7 @@ export default function TransactionsPage() {
   if (!membership || membership.status !== 'active') return <Navigate to="/pro" replace />
   return (
     <ProPage title={t.transactions.title} subtitle={<bdi>{membership.pharmacy.name}</bdi>} icon={Receipt} back="/pro" trail={[{ label: t.proNav.home, to: '/pro' }]}>
+      <FinanceTabs />
       <Log
         key={membership.pharmacy_id}
         pharmacyId={membership.pharmacy_id}

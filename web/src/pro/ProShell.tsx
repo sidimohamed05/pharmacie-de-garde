@@ -9,15 +9,12 @@ import {
   ScanBarcode,
   MapPinCheck,
   BarChart3,
-  Receipt,
   Settings,
   ShieldCheck,
   Smartphone,
   ShoppingCart,
-  Truck,
-  Users, Wallet,
-  ArrowLeftRight,
-  UsersRound,
+  Users,
+  Wallet,
   X,
   type LucideIcon,
 } from 'lucide-react'
@@ -36,14 +33,14 @@ import { useIsAdmin } from './adminFlag'
 import { ViewerShell } from './ViewerShell'
 import { usePharmacyViewerLinks } from './viewerLinks'
 import { AccessGate } from './AccessGate'
+import { isFinancePath } from './finance'
 import { PharmacySwitcher } from './PharmacySwitcher'
 import { ShiftPrompt } from './ShiftPrompt'
-import { useMayCredit } from './parties/useMayCredit'
 import { MembershipContext, useMembershipState, type Membership } from './membership'
 import { useReservationRequests } from './requests'
 import { RequestsContext, useRequests } from './shell'
 
-type NavKey = 'home' | 'requests' | 'clock' | 'sell' | 'stock' | 'stats' | 'transactions' | 'till' | 'money' | 'purchases' | 'suppliers' | 'customers' | 'team' | 'attendance' | 'settings'
+type NavKey = 'home' | 'requests' | 'clock' | 'sell' | 'stock' | 'purchases' | 'finance' | 'stats' | 'team' | 'attendance' | 'settings'
 type NavDef = { key: NavKey; to: string; icon: LucideIcon; ownerOnly?: boolean; hideForViewer?: boolean }
 
 const NAV: NavDef[] = [
@@ -52,13 +49,9 @@ const NAV: NavDef[] = [
   { key: 'clock', to: '/pro/clock', icon: MapPinCheck, hideForViewer: true },
   { key: 'sell', to: '/pro/sell', icon: ScanBarcode, hideForViewer: true },
   { key: 'stock', to: '/pro/stock', icon: Package },
-  { key: 'stats', to: '/pro/stats', icon: BarChart3, ownerOnly: true },
-  { key: 'transactions', to: '/pro/transactions', icon: Receipt },
-  { key: 'till', to: '/pro/cash', icon: Wallet },
-  { key: 'money', to: '/pro/money', icon: ArrowLeftRight, ownerOnly: true },
   { key: 'purchases', to: '/pro/purchases', icon: ShoppingCart },
-  { key: 'suppliers', to: '/pro/suppliers', icon: Truck },
-  { key: 'customers', to: '/pro/customers', icon: UsersRound },
+  { key: 'finance', to: '/pro/transactions', icon: Wallet },
+  { key: 'stats', to: '/pro/stats', icon: BarChart3, ownerOnly: true },
   { key: 'team', to: '/pro/team', icon: Users, ownerOnly: true },
   { key: 'attendance', to: '/pro/attendance', icon: ClipboardList, ownerOnly: true },
   { key: 'settings', to: '/pro/settings', icon: Settings },
@@ -67,6 +60,9 @@ const NAV: NavDef[] = [
 function currentKey(pathname: string): NavKey | undefined {
   if (pathname === '/pro') return 'home'
   if (pathname.startsWith('/pro/subscription')) return 'settings'
+  if (isFinancePath(pathname)) return 'finance'
+  // The suppliers' directory is opened from the purchases and from the debts.
+  if (pathname.startsWith('/pro/suppliers')) return 'purchases'
   return NAV.find((n) => n.key !== 'home' && pathname.startsWith(n.to))?.key
 }
 
@@ -80,9 +76,8 @@ function Sidebar({ membership }: { membership: Membership }) {
   const viewer = membership.role === 'viewer'
   const vlinks = usePharmacyViewerLinks(membership.pharmacy_id, isManagerRole(membership.role)).links
   const viewerRequests = vlinks.filter((l) => l.direction === 'incoming').length
-  const credit = useMayCredit(membership.pharmacy_id, membership.role === 'worker')
   const items = NAV.filter(
-    (n) => (!n.ownerOnly || isManagerRole(membership.role) || viewer) && !(viewer && n.hideForViewer) && (n.key !== 'customers' || membership.role !== 'worker' || credit),
+    (n) => (!n.ownerOnly || isManagerRole(membership.role) || viewer) && !(viewer && n.hideForViewer),
   )
   const admin = useIsAdmin()
 
@@ -178,7 +173,7 @@ function MobileNav({ membership }: { membership: Membership }) {
           { key: 'home', label: t.proNav.home, icon: HomeIcon, to: '/pro' },
           // A viewer never sees citizens' requests (042): the stats screen takes their place.
           viewer
-            ? { key: 'transactions', label: t.proNav.transactions, icon: Receipt, to: '/pro/transactions' }
+            ? { key: 'finance', label: t.proNav.finance, icon: Wallet, to: '/pro/transactions' }
             : {
                 key: 'requests',
                 label: t.proNav.requests,

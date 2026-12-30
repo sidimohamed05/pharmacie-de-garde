@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { Bell, Check, Clock, KeyRound, LoaderCircle, LogIn, LogOut, Package, Phone as PhoneIcon, ScanBarcode, Receipt, Settings, Store, TriangleAlert, type LucideIcon, Wallet, ShoppingCart, Truck, ArrowLeftRight, UsersRound } from 'lucide-react'
+import { Bell, Check, Clock, KeyRound, LoaderCircle, LogIn, LogOut, Package, Phone as PhoneIcon, ScanBarcode, Settings, Store, TriangleAlert, type LucideIcon, Wallet, ShoppingCart } from 'lucide-react'
 import { HolderLine } from '../../citizen/HolderLine'
 import { Link, Navigate, useSearchParams } from 'react-router'
 import { useAuth } from '../../auth/context'
@@ -27,7 +27,6 @@ import { useMyPresence, usePresentCount, useStockAlerts } from '../../pro/summar
 import { ExpiryCard } from '../../pro/ExpiryCard'
 import { StatsCard } from '../../pro/stats/StatsCard'
 import { DueInvoicesCard } from '../../pro/purchases/DueInvoicesCard'
-import { useMayCredit } from '../../pro/parties/useMayCredit'
 
 function useDisplayName(): string {
   const { user } = useAuth()
@@ -351,7 +350,6 @@ function Dashboard({ membership, name, subscription }: { membership: Membership;
   const [feedback, setFeedback] = useState<Feedback>(null)
   const owner = isManagerRole(membership.role)
   const viewer = membership.role === 'viewer'
-  const credit = useMayCredit(membership.pharmacy_id, membership.role === 'worker')
   const present = usePresentCount(membership.pharmacy_id)
   const alerts = useStockAlerts(membership.pharmacy_id)
   const alertCount = alerts ? alerts.low + alerts.out : alerts
@@ -399,14 +397,12 @@ function Dashboard({ membership, name, subscription }: { membership: Membership;
               <span className="text-[15px] font-bold">{t.proNav.stock}</span>
             </Link>
           </nav>
-          {/* The bottom bar of the phone is full: purchases and suppliers are reached from here. */}
+          {/* The bottom bar of the phone is full: purchases and finance are reached from here. */}
           <div className="grid grid-cols-2 gap-2.5">
             {(
               [
                 ['/pro/purchases', ShoppingCart, t.proNav.purchases],
-                ['/pro/suppliers', Truck, t.proNav.suppliers],
-                ...(credit || membership.role !== 'worker' ? ([['/pro/customers', UsersRound, t.proNav.customers]] as const) : []),
-                ...(membership.role !== 'worker' ? ([['/pro/money', ArrowLeftRight, t.proNav.money]] as const) : []),
+                ['/pro/transactions', Wallet, t.proNav.finance],
               ] as const
             ).map(([to, Icon, label]) => (
               <Link key={to} to={to} className="flex flex-col gap-3 rounded-[22px] bg-white p-4 hover:ring-2 hover:ring-teal focus-visible:outline-3 focus-visible:outline-teal">
@@ -417,18 +413,6 @@ function Dashboard({ membership, name, subscription }: { membership: Membership;
               </Link>
             ))}
           </div>
-          <Link to="/pro/transactions" className="flex items-center gap-3 rounded-[22px] bg-white p-4 hover:ring-2 hover:ring-teal focus-visible:outline-3 focus-visible:outline-teal">
-            <span className="flex size-11 shrink-0 items-center justify-center rounded-control bg-teal-soft text-teal-dark">
-              <Receipt size={22} aria-hidden="true" />
-            </span>
-            <span className="text-[15px] font-bold">{t.proNav.transactions}</span>
-          </Link>
-          <Link to="/pro/cash" className="flex items-center gap-3 rounded-[22px] bg-white p-4 hover:ring-2 hover:ring-teal focus-visible:outline-3 focus-visible:outline-teal">
-            <span className="flex size-11 shrink-0 items-center justify-center rounded-control bg-teal-soft text-teal-dark">
-              <Wallet size={22} aria-hidden="true" />
-            </span>
-            <span className="text-[15px] font-bold">{t.proNav.till}</span>
-          </Link>
         </div>
 
         {/* Computer: the requests stay in view next to the dashboard. */}

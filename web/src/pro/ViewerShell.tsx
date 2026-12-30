@@ -8,15 +8,12 @@ import {
   Link2,
   LogOut,
   Package,
-  Receipt,
   Settings,
   ShieldCheck,
   Smartphone,
   ShoppingCart,
-  Truck,
-  Users, Wallet,
-  ArrowLeftRight,
-  UsersRound,
+  Users,
+  Wallet,
   type LucideIcon,
 } from 'lucide-react'
 import { Link, Navigate, Outlet, useLocation, useNavigate } from 'react-router'
@@ -27,6 +24,7 @@ import { signOut } from '../data'
 import { useI18n } from '../i18n/context'
 import { setMode } from '../lib/mode'
 import { AccessGate } from './AccessGate'
+import { FINANCE_PATHS, isFinancePath } from './finance'
 import { useIsAdmin } from './adminFlag'
 import { MembershipContext, useMembershipState, type Membership } from './membership'
 import { PharmacySwitcher } from './PharmacySwitcher'
@@ -39,17 +37,13 @@ import { useMyViewerLinks } from './viewerLinks'
  * of the pharmacy chosen at the top, under the same /pro addresses.
  */
 
-type SectionKey = 'stats' | 'transactions' | 'till' | 'money' | 'purchases' | 'suppliers' | 'customers' | 'stock' | 'expiry' | 'attendance' | 'team'
+type SectionKey = 'stats' | 'finance' | 'purchases' | 'stock' | 'expiry' | 'attendance' | 'team'
 type NavKey = 'home' | SectionKey | 'links' | 'settings' | 'pharmacy'
 
 const SECTIONS: { key: SectionKey; to: string; icon: LucideIcon }[] = [
   { key: 'stats', to: '/pro/stats', icon: BarChart3 },
-  { key: 'transactions', to: '/pro/transactions', icon: Receipt },
-  { key: 'till', to: '/pro/cash', icon: Wallet },
-  { key: 'money', to: '/pro/money', icon: ArrowLeftRight },
+  { key: 'finance', to: '/pro/transactions', icon: Wallet },
   { key: 'purchases', to: '/pro/purchases', icon: ShoppingCart },
-  { key: 'suppliers', to: '/pro/suppliers', icon: Truck },
-  { key: 'customers', to: '/pro/customers', icon: UsersRound },
   { key: 'stock', to: '/pro/stock', icon: Package },
   { key: 'expiry', to: '/pro/expiry', icon: Hourglass },
   { key: 'attendance', to: '/pro/attendance', icon: ClipboardList },
@@ -57,13 +51,15 @@ const SECTIONS: { key: SectionKey; to: string; icon: LucideIcon }[] = [
 ]
 
 /** The only addresses a viewer account opens; anything else goes back to the summary. */
-const ALLOWED = ['/pro', '/pro/overview', '/pro/pharmacy', '/pro/links', '/pro/settings', ...SECTIONS.map((s) => s.to)]
+const ALLOWED = ['/pro', '/pro/overview', '/pro/pharmacy', '/pro/links', '/pro/settings', '/pro/suppliers', ...FINANCE_PATHS, ...SECTIONS.map((s) => s.to)]
 
 function currentKey(pathname: string): NavKey | undefined {
   if (pathname === '/pro' || pathname === '/pro/overview') return 'home'
   if (pathname.startsWith('/pro/links')) return 'links'
   if (pathname.startsWith('/pro/settings')) return 'settings'
   if (pathname.startsWith('/pro/pharmacy')) return 'pharmacy'
+  if (isFinancePath(pathname)) return 'finance'
+  if (pathname.startsWith('/pro/suppliers')) return 'purchases'
   return SECTIONS.find((s) => pathname.startsWith(s.to))?.key
 }
 
@@ -161,7 +157,7 @@ function MobileNav() {
     <div className="lg:hidden">
       <BottomNav
         label={tv.navLabel}
-        current={pathname.startsWith('/pro/pharmacy') || SECTIONS.some((x) => x.key !== 'stats' && pathname.startsWith(x.to)) ? 'pharmacy' : currentKey(pathname)}
+        current={['home', 'links', 'settings', 'stats'].includes(currentKey(pathname) ?? '') ? currentKey(pathname) : 'pharmacy'}
         items={[
           { key: 'home', label: tv.nav.homeShort, icon: LayoutGrid, to: '/pro' },
           { key: 'pharmacy', label: tv.nav.pharmacy, icon: Building2, to: '/pro/pharmacy' },

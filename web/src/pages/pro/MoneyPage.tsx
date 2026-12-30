@@ -25,6 +25,7 @@ import { proErrorMessage } from '../../pro/errors'
 import { downloadBlob } from '../../pro/import/template'
 import { useMembership, type Membership } from '../../pro/membership'
 import { Balances } from '../../pro/parties/Balances'
+import { FinanceTabs } from '../../pro/FinanceTabs'
 import { ProPage } from '../../pro/ProPage'
 import { useMethods } from '../../pro/sales/methods'
 
@@ -40,31 +41,32 @@ export default function MoneyPage() {
   if (loading) return null
   if (!membership || membership.status !== 'active' || membership.role === 'worker') return <Navigate to="/pro" replace />
   return (
-    <ProPage title={t.parties.money} subtitle={<bdi>{membership.pharmacy.name}</bdi>} icon={ArrowLeftRight} back="/pro">
+    <ProPage title={t.proNav.debts} subtitle={<bdi>{membership.pharmacy.name}</bdi>} icon={ArrowLeftRight} back="/pro">
+      <FinanceTabs />
       <Tabs key={membership.pharmacy_id} pharmacyId={membership.pharmacy_id} role={membership.role} />
     </ProPage>
   )
 }
 
-/** The movements, or what each party owes. The tab is in the address, like the filters. */
+/** What each party owes (first), or the movements. The tab is in the address, like the filters. */
 function Tabs({ pharmacyId, role }: { pharmacyId: string; role: Membership['role'] }) {
   const { t } = useI18n()
   const [params, setParams] = useSearchParams()
-  const balances = params.get('view') === 'balances'
+  const balances = params.get('view') !== 'moves'
   const open = (view: 'moves' | 'balances') => {
     const next = new URLSearchParams(params)
-    if (view === 'balances') next.set('view', view)
+    if (view === 'moves') next.set('view', view)
     else next.delete('view')
     setParams(next, { replace: true })
   }
   return (
     <div className="contents">
       <ChipRow label={t.parties.money}>
-        <Chip selected={!balances} onClick={() => open('moves')}>
-          {t.parties.balances.movesTab}
-        </Chip>
         <Chip selected={balances} onClick={() => open('balances')}>
           {t.parties.balances.tab}
+        </Chip>
+        <Chip selected={!balances} onClick={() => open('moves')}>
+          {t.parties.balances.movesTab}
         </Chip>
       </ChipRow>
       {balances ? (
@@ -89,7 +91,7 @@ function useFilter(): [MoveFilter, (change: Partial<MoveFilter>) => void] {
   }
   const set = (change: Partial<MoveFilter>) => {
     const next = { ...filter, ...change }
-    const out = new URLSearchParams()
+    const out = new URLSearchParams({ view: 'moves' })
     if (next.from) out.set('from', next.from)
     if (next.to) out.set('to', next.to)
     if (next.kind) out.set('kind', next.kind)

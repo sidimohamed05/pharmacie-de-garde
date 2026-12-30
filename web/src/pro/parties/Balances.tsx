@@ -117,6 +117,7 @@ export function Balances({ pharmacyId, manager, readOnly }: { pharmacyId: string
           title={tb.suppliers}
           total={summary.owed_suppliers}
           empty={tp.noSuppliers}
+          manage={{ label: tb.manageSuppliers, to: '/pro/suppliers' }}
           add={writesSuppliers && { label: tp.newSupplier, onClick: () => setSheet({ kind: 'addSupplier' }) }}
         >
           {suppliers.map((s) => (
@@ -136,6 +137,7 @@ export function Balances({ pharmacyId, manager, readOnly }: { pharmacyId: string
           title={tb.customers}
           total={summary.owed_by_customers}
           empty={tc.none}
+          manage={{ label: tb.manageCustomers, to: '/pro/customers' }}
           add={!readOnly && { label: tc.newCustomer, onClick: () => setSheet({ kind: 'addCustomer' }) }}
         >
           {customers.map((c) => (
@@ -211,12 +213,15 @@ function Section({
   total,
   empty,
   add,
+  manage,
   children,
 }: {
   title: string
   total: number
   empty: string
   add: { label: string; onClick: () => void } | false
+  /** The party's own page: search, edit, archive, delete. */
+  manage: { label: string; to: string }
   children: ReactNode[]
 }) {
   const { t } = useI18n()
@@ -231,12 +236,17 @@ function Section({
           </span>
         </p>
       </div>
-      {add && (
-        <Button type="button" onClick={add.onClick} className="self-start">
-          <Plus size={20} aria-hidden="true" />
-          {add.label}
-        </Button>
-      )}
+      <div className="flex flex-wrap gap-2">
+        {add && (
+          <Button type="button" onClick={add.onClick}>
+            <Plus size={20} aria-hidden="true" />
+            {add.label}
+          </Button>
+        )}
+        <Link to={manage.to} className={action}>
+          {manage.label}
+        </Link>
+      </div>
       {children.length === 0 ? (
         <p className="rounded-card border border-dashed border-edge bg-white p-4 text-slate">{empty}</p>
       ) : (

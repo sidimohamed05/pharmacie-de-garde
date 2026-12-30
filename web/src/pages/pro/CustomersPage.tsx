@@ -11,6 +11,7 @@ import { proErrorMessage } from '../../pro/errors'
 import { useMembership } from '../../pro/membership'
 import { CustomerForm } from '../../pro/parties/CustomerForm'
 import { CustomerPaymentForm } from '../../pro/parties/CustomerPaymentForm'
+import { FinanceTabs } from '../../pro/FinanceTabs'
 import { ProPage } from '../../pro/ProPage'
 
 const action = 'inline-flex min-h-10 items-center gap-1.5 rounded-control border border-edge bg-white px-3 text-sm font-bold hover:bg-mist'
@@ -22,7 +23,8 @@ export default function CustomersPage() {
   if (loading) return null
   if (!membership || membership.status !== 'active') return <Navigate to="/pro" replace />
   return (
-    <ProPage title={t.parties.customers} subtitle={<bdi>{membership.pharmacy.name}</bdi>} icon={UsersRound} back="/pro">
+    <ProPage title={t.parties.customers} subtitle={<bdi>{membership.pharmacy.name}</bdi>} icon={UsersRound} back={membership.role === 'worker' ? '/pro' : '/pro/money'}>
+      <FinanceTabs />
       <List
         key={membership.pharmacy_id}
         pharmacyId={membership.pharmacy_id}
