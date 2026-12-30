@@ -19,7 +19,9 @@ import {
 } from '../data'
 import { useI18n } from '../i18n/context'
 import { telUrl } from '../lib/links'
+import { normalizeCode } from '../lib/reservationCode'
 import { reservationErrorMessage } from '../lib/reservationErrors'
+import { CodeInput } from './CodeInput'
 import { ExpiryCountdown } from './ExpiryCountdown'
 import { isStaleError, type ReservationRequests } from './requests'
 import { useRequests } from './shell'
@@ -38,12 +40,6 @@ const STATUS_ICON: Record<ReservationStatus, { icon: LucideIcon; className: stri
   rejected: { icon: CircleX, className: 'text-danger' },
   cancelled: { icon: CircleX, className: 'text-slate' },
   expired: { icon: Clock, className: 'text-slate' },
-}
-
-/** "dw 4821", "4821", "DW-4821" → "DW-4821". */
-function normalizeCode(raw: string): string {
-  const compact = raw.toUpperCase().replace(/[^0-9A-Z]/g, '')
-  return `DW-${compact.startsWith('DW') ? compact.slice(2) : compact}`
 }
 
 function medicineLabel(r: Reservation): string {
@@ -193,17 +189,7 @@ function CollectConfirm({ r, typedCode = '', onDone, onCancel }: { r: Reservatio
         {noCode ? (
           <input id={codeId} key="reason" className="h-11 w-full rounded-control border border-edge bg-white px-3" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={200} autoFocus />
         ) : (
-          <input
-            id={codeId}
-            key="code"
-            dir="ltr"
-            autoComplete="off"
-            autoCapitalize="characters"
-            placeholder="DW-XXXX"
-            className="h-11 w-full rounded-control border border-edge bg-white px-3 font-semibold tracking-wider uppercase"
-            value={code}
-            onChange={(e) => setCode(e.target.value)}
-          />
+          <CodeInput id={codeId} key="code" className="w-full" value={code} onValue={setCode} />
         )}
         {noCode ? (
           <p className="text-xs text-slate">{t.requests.noCodeLogged}</p>
@@ -377,16 +363,12 @@ function CollectByCode({ accepted, onFeedback }: { accepted: Reservation[]; onFe
           {t.requests.byCode}
         </label>
         <div className="flex gap-2">
-          <input
+          <CodeInput
             id={inputId}
-            dir="ltr"
-            autoComplete="off"
-            autoCapitalize="characters"
-            placeholder="DW-XXXX"
-            className="h-11 min-w-0 flex-1 rounded-control border border-edge bg-white px-3 font-semibold tracking-wider uppercase"
+            className="min-w-0 flex-1"
             value={code}
-            onChange={(e) => {
-              setCode(e.target.value)
+            onValue={(value) => {
+              setCode(value)
               setNotFound(false)
             }}
           />
