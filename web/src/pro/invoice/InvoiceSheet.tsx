@@ -8,6 +8,8 @@ import { useI18n } from '../../i18n/context'
 import { isNativeApp } from '../../lib/native'
 import { proErrorMessage } from '../errors'
 import { InvoicePaper, InvoicePrint } from './InvoicePaper'
+import { PaperWidthChips } from './PaperWidthChips'
+import { invoiceLogo, usePaperWidth } from './paperWidth'
 
 /**
  * « Invoice » of one sale (071). Opening it only reads; a number is taken by the button inside, once. A viewer
@@ -37,6 +39,7 @@ export function InvoiceSheet({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const printed = useRef(false)
+  const [width, setWidth] = usePaperWidth()
 
   const explain = (e: unknown) => {
     const key = (e as Error).message
@@ -96,12 +99,15 @@ export function InvoiceSheet({
     let active = true
     // The logo must be decoded, or it can be missing from the page.
     const logo = new Image()
-    if (invoice.logo) logo.src = invoice.logo
-    void (invoice.logo ? logo.decode().catch(() => {}) : Promise.resolve()).then(() => {
-      if (!active) return
-      printed.current = true
-      print(invoice.number)
-    })
+    logo.src = invoiceLogo(invoice)
+    void logo
+      .decode()
+      .catch(() => {})
+      .then(() => {
+        if (!active) return
+        printed.current = true
+        print(invoice.number)
+      })
     return () => {
       active = false
     }
@@ -129,11 +135,12 @@ export function InvoiceSheet({
             {ti.print}
           </Button>
         )}
-        <div className="overflow-x-auto rounded-card border border-edge p-3">
-          <InvoicePaper invoice={invoice} />
+        {!isNativeApp && <PaperWidthChips value={width} onChange={setWidth} />}
+        <div className="overflow-x-auto rounded-card border border-edge bg-white p-3">
+          <InvoicePaper invoice={invoice} width={width} />
         </div>
         {/* What the printer gets: a copy outside the app, alone on the page (see index.css). */}
-        {createPortal(<InvoicePrint invoice={invoice} />, document.body)}
+        {createPortal(<InvoicePrint invoice={invoice} width={width} />, document.body)}
       </div>
     )
 

@@ -5,6 +5,8 @@ import { getInvoiceSettings, setInvoiceSettings } from '../../data'
 import { useI18n } from '../../i18n/context'
 import { toLogo } from '../../lib/logo'
 import { proErrorMessage } from '../errors'
+import { PaperWidthChips } from './PaperWidthChips'
+import { usePaperWidth } from './paperWidth'
 
 const MAX_PHONES = 4
 
@@ -18,6 +20,8 @@ export function InvoiceSettingsPanel({ pharmacyId }: { pharmacyId: string }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [saved, setSaved] = useState(false)
+  // Of this device, applied at once: not part of what « save » sends.
+  const [width, setWidth] = usePaperWidth()
 
   useEffect(() => {
     let active = true
@@ -134,6 +138,7 @@ export function InvoiceSettingsPanel({ pharmacyId }: { pharmacyId: string }) {
           </div>
         </>
       )}
+      <PaperWidthChips value={width} onChange={setWidth} />
       {error && <Alert kind="error">{error}</Alert>}
       {saved && <Alert kind="success">{ti.saved}</Alert>}
       <Button type="submit" loading={busy} disabled={!draft} className="self-start">
