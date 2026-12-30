@@ -5,6 +5,8 @@ import { Template } from '../components/Template'
 import { getMySubscription, type MySubscription, isManagerRole } from '../data'
 import { useI18n } from '../i18n/context'
 import type { Membership } from './membership'
+import { StockInButton } from './StockInButton'
+import { PurchasesLogButton } from './PurchasesLogButton'
 
 const SubscriptionContext = createContext<MySubscription | null>(null)
 
@@ -50,8 +52,16 @@ function Banner({ sub, owner }: { sub: MySubscription; owner: boolean }) {
 function Locked({ sub, owner }: { sub: MySubscription | null; owner: boolean }) {
   const { t } = useI18n()
   const m = t.multi
+  // Receiving goods stays open when the stock is locked.
+  const stock = useLocation().pathname.startsWith('/pro/stock')
   return (
     <main className="mx-auto flex max-w-xl flex-col items-start gap-4 p-6">
+      {stock && (
+        <div className="flex flex-wrap items-center gap-2 self-start rounded-card bg-navy p-2 empty:hidden">
+          <StockInButton />
+          <PurchasesLogButton />
+        </div>
+      )}
       <Lock size={32} aria-hidden="true" className="text-slate" />
       <h1 className="font-display text-2xl font-extrabold">{m.lockTitle}</h1>
       <p>{owner ? (sub?.state === 'none' ? m.noneText : m.lockOwner) : m.lockMember}</p>

@@ -1,14 +1,15 @@
-import { LoaderCircle, Plus, ShoppingCart, Truck } from 'lucide-react'
+import { LoaderCircle, Receipt, Truck } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, Navigate, useSearchParams } from 'react-router'
 import { Alert, Button } from '../../components/Form'
 import { DateText, Price } from '../../components/Numbers'
 import { Plural } from '../../components/Template'
 import { Chip, ChipRow } from '../../components/ui/Chip'
-import { getPurchaseRights, getPurchases, type PurchaseRights, type PurchaseStatus, type PurchaseSummary } from '../../data'
+import { getPurchases, type PurchaseStatus, type PurchaseSummary } from '../../data'
 import { useI18n } from '../../i18n/context'
 import { nouakchottToday } from '../../lib/days'
 import { proErrorMessage } from '../../pro/errors'
+import { StockInButton } from '../../pro/StockInButton'
 import { useMembership } from '../../pro/membership'
 import { ProPage } from '../../pro/ProPage'
 import { InvoiceStatus } from '../../pro/purchases/InvoiceView'
@@ -20,10 +21,11 @@ const linkButton = 'inline-flex h-11 items-center gap-2 rounded-control px-4 fon
 export default function PurchasesPage() {
   const { t } = useI18n()
   const { membership, loading } = useMembership()
+  const [params] = useSearchParams()
   if (loading) return null
   if (!membership || membership.status !== 'active') return <Navigate to="/pro" replace />
   return (
-    <ProPage title={t.purchases.title} subtitle={<bdi>{membership.pharmacy.name}</bdi>} icon={ShoppingCart} back="/pro">
+    <ProPage title={t.proNav.purchases} subtitle={<bdi>{membership.pharmacy.name}</bdi>} icon={Receipt} back="/pro" actions={<StockInButton supplier={params.get('supplier')} />}>
       <List key={membership.pharmacy_id} pharmacyId={membership.pharmacy_id} />
     </ProPage>
   )
@@ -35,21 +37,10 @@ function List({ pharmacyId }: { pharmacyId: string }) {
   const [params, setParams] = useSearchParams()
   const supplier = params.get('supplier')
   const status = (['draft', 'approved', 'cancelled'] as const).find((s) => s === params.get('status')) ?? null
-  const [rights, setRights] = useState<PurchaseRights | null>(null)
   const [data, setData] = useState<{ key: string; total: number; invoices: PurchaseSummary[] } | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [more, setMore] = useState(false)
   const key = `${supplier ?? ''}|${status ?? ''}`
-
-  useEffect(() => {
-    let active = true
-    getPurchaseRights(pharmacyId)
-      .then((r) => active && setRights(r))
-      .catch(() => undefined)
-    return () => {
-      active = false
-    }
-  }, [pharmacyId])
 
   useEffect(() => {
     let active = true
@@ -91,12 +82,6 @@ function List({ pharmacyId }: { pharmacyId: string }) {
   return (
     <>
       <div className="flex flex-wrap gap-2">
-        {rights?.can_write && (
-          <Link to={`/pro/purchases/new${supplier ? `?supplier=${supplier}` : ''}`} className={`${linkButton} bg-navy text-white`}>
-            <Plus size={20} aria-hidden="true" />
-            {tp.stockIn}
-          </Link>
-        )}
         <Link to="/pro/suppliers" className={`${linkButton} border border-edge bg-white`}>
           <Truck size={20} aria-hidden="true" />
           {tp.suppliers}

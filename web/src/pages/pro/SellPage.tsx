@@ -39,6 +39,8 @@ import { PriceTrio } from '../../pro/PriceTrio'
 import { stockInPath } from '../../pro/purchases/stockIn'
 import { StockInLink } from '../../pro/purchases/StockInLink'
 import { ProPage } from '../../pro/ProPage'
+import { SellTabs } from '../../pro/HubTabs'
+import { SellLogButton } from '../../pro/SellLogButton'
 import { SaleLocationNotice } from '../../pro/SaleLocationNotice'
 import { useSaleLocation } from '../../pro/useSaleLocation'
 import { BarcodeScanner } from '../../sell/BarcodeScanner'
@@ -622,8 +624,10 @@ function Seller({ membership }: { membership: Membership }) {
 export default function SellPage() {
   const { t } = useI18n()
   const { membership, loading } = useMembership()
+  const member = membership?.status === 'active' && membership.role !== 'viewer'
   return (
-    <ProPage title={t.sell.title} icon={ScanBarcode} width="narrow">
+    <ProPage title={t.proNav.sell} subtitle={member ? <bdi>{membership.pharmacy.name}</bdi> : undefined} icon={ScanBarcode} width="narrow" actions={member ? <SellLogButton /> : undefined}>
+      {member && <SellTabs />}
       {loading ? (
         <p className="text-slate">{t.common.loading}</p>
       ) : !membership || membership.status !== 'active' || membership.role === 'viewer' ? (

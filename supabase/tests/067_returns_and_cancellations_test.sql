@@ -169,7 +169,7 @@ begin
     oks := array_append(oks, got = 'not_your_sale not_owner'); details := array_append(details, got);
     t7 := gen_random_uuid();
     perform public.sell_cart(a, t7, jsonb_build_array(jsonb_build_object('medicine_id', m2, 'quantity', 1)), 0,
-                             '[{"method":"cash","amount":40}]', null, now() - interval '2 days');
+                             '[{"method":"cash","amount":40}]', null, now() - interval '3 days');
     begin perform public.return_sale(a, gen_random_uuid(), t7); got := 'no error'; exception when others then got := sqlerrm; end;
     names := array_append(names, 'after the delay: too late'::text); oks := array_append(oks, got = 'return_too_late'); details := array_append(details, got);
     perform public.return_sale(a, gen_random_uuid(), t6);

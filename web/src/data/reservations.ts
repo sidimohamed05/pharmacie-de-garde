@@ -260,13 +260,41 @@ export async function rejectReservation(id: string, reason: string): Promise<voi
   if (error) failRpc('rejectReservation', error, RESERVATION_ERROR_CODES)
 }
 
-/** Member: the citizen picked it up. The boxes leave the stock (same rule as a sale). */
-export async function markReservationCollected(id: string, location: SalePosition | null, device: string | null): Promise<void> {
-  const { error } = await client().rpc('mark_reservation_collected_here', { p_reservation_id: id, p_location: location, p_device: device })
-  if (!error) return
+/**
+ * Member: the citizen picked it up (086). The server checks the code, or keeps the reason given for
+ * handing over without it, takes the boxes out of the stock and records the sale with the method.
+ * `paid: false`: the medicine has no sale price, no money was recorded.
+ * Errors: wrong_code, invalid_reason, method_not_enabled, and the position rule's (059).
+ */
+export async function collectReservation(
+  id: string,
+  input: { method: string; code: string | null; noCodeReason: string | null; location: SalePosition | null; device: string | null },
+): Promise<{ paid: boolean }> {
+  const { data, error } = await client().rpc('collect_reservation', {
+    p_reservation_id: id,
+    p_method: input.method,
+    p_code: input.code,
+    p_no_code_reason: input.noCodeReason,
+    p_location: input.location,
+    p_device: input.device,
+  })
+  if (!error) return data as { paid: boolean }
   // 059: the position rule answers with its own keys.
   if (/^(sale_location_required|location_stale|location_inaccurate|mock_location|outside_pharmacy)$/.test(error.message)) {
-    failServer('markReservationCollected', error)
+    failServer('collectReservation', error)
   }
-  failRpc('markReservationCollected', error, RESERVATION_ERROR_CODES)
+  failRpc('collectReservation', error, RESERVATION_ERROR_CODES)
+}
+
+/** After the hand-over: the method(s) paid with; « without code » is only sent to owner, co-owner and viewer. */
+export type ReservationHandover = {
+  id: string
+  methods: string[]
+  no_code: { reason: string; by: string | null; at: string } | null
+}
+
+export async function getReservationHandovers(pharmacyId: string): Promise<ReservationHandover[]> {
+  const { data, error } = await client().rpc('reservation_handovers', { p_pharmacy_id: pharmacyId })
+  if (error) failServer('getReservationHandovers', error)
+  return (data as ReservationHandover[] | null) ?? []
 }

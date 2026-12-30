@@ -1,5 +1,5 @@
 import { ArrowRightLeft, Ban, History, LoaderCircle, Receipt, Search, TriangleAlert, Tag, Undo2, PackagePlus, Wallet, MapPinOff } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { Link, Navigate, useSearchParams } from 'react-router'
 import { Alert, Button } from '../../components/Form'
 import { DateText, Num, Price, TimeOfDay, Distance } from '../../components/Numbers'
@@ -31,9 +31,10 @@ import { useMembership } from '../../pro/membership'
 import { PeriodPicker, usePeriod } from '../../pro/period'
 import { FinanceTabs } from '../../pro/FinanceTabs'
 import { ProPage } from '../../pro/ProPage'
-import { ExcelButton } from '../../pro/ExcelButton'
+import { useNow } from '../../hooks/useNow'
+import { addDays, nouakchottToday } from '../../lib/days'
+import { ExportButton } from '../../pro/sales/ExportButton'
 import { InvoiceSheet } from '../../pro/invoice/InvoiceSheet'
-import { downloadTickets } from '../../pro/sales/export'
 import { methodTone, useMethods } from '../../pro/sales/methods'
 import { canOfferPriceChange, PriceChangeForm, PriceHistory } from '../../pro/sales/priceChange'
 import { AddItemForm, AdditionHistory } from '../../pro/sales/addItem'
@@ -42,7 +43,7 @@ import { netTotal, ReturnBadge, ReturnBlock, ReturnForm } from '../../pro/sales/
 const field =
   'h-11 w-full rounded-control border border-edge bg-white px-3 text-navy focus-visible:border-navy focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-navy'
 
-/** /pro/transactions — read-only log, one card per sale with its medicines, payments and discounts (050), separated by day. A worker sees only his own (041). */
+/** /pro/transactions — the sales log, read only: one card per sale with its medicines, payments and discounts (050), separated by day. A worker sees only his own (041). */
 export default function TransactionsPage() {
   const { t } = useI18n()
   const { membership, loading } = useMembership()
@@ -51,31 +52,57 @@ export default function TransactionsPage() {
   return (
     <ProPage title={t.transactions.title} subtitle={<bdi>{membership.pharmacy.name}</bdi>} icon={Receipt} back="/pro" trail={[{ label: t.proNav.home, to: '/pro' }]}>
       <FinanceTabs />
+      <Log key={membership.pharmacy_id} pharmacyId={membership.pharmacy_id} canSeeProfit={membership.role !== 'worker'} />
+    </ProPage>
+  )
+}
+
+/** A sale may be returned or cancelled for this many days, its own included. Corrections: the same day only. */
+const RETURN_DAYS = 3
+
+/**
+ * /pro/sell/recent — the sales of the last days, where they are corrected. Today's: price, added item, payment,
+ * return, cancellation. Older ones: return and cancellation only. Who may do what is the server's answer on each
+ * card (a worker: his own); the day limits are this screen's.
+ */
+export function RecentSalesPage() {
+  const { t } = useI18n()
+  const { membership, loading } = useMembership()
+  // The day changes under a page left open: the limits move with it.
+  useNow(60_000)
+  const today = nouakchottToday()
+  if (loading) return null
+  if (!membership || membership.status !== 'active' || membership.role === 'viewer') return <Navigate to="/pro" replace />
+  return (
+    <ProPage title={t.transactions.recent} subtitle={<bdi>{membership.pharmacy.name}</bdi>} icon={Receipt} back="/pro/sell" width="narrow">
       <Log
-        key={membership.pharmacy_id}
+        key={`${membership.pharmacy_id}-${today}`}
         pharmacyId={membership.pharmacy_id}
         canSeeProfit={membership.role !== 'worker'}
-        canIssue={membership.role !== 'viewer'}
+        recent={{ from: addDays(today, 1 - RETURN_DAYS), today }}
         canEditHeader={isManagerRole(membership.role)}
       />
     </ProPage>
   )
 }
 
+/** With `recent` the cards can be corrected; without it the log is read only: no action on a card, only the export. */
 function Log({
   pharmacyId,
   canSeeProfit,
-  canIssue,
-  canEditHeader,
+  recent,
+  canEditHeader = false,
 }: {
   pharmacyId: string
   canSeeProfit: boolean
-  canIssue: boolean
-  canEditHeader: boolean
+  recent?: { from: string; today: string }
+  canEditHeader?: boolean
 }) {
-  const { t, dir } = useI18n()
+  const { t } = useI18n()
   const tt = t.transactions
-  const [period, setPeriod] = usePeriod('7')
+  const [chosen, setPeriod] = usePeriod('7')
+  const isRecent = !!recent
+  const period = recent ? { kind: 'custom' as const, from: recent.from, to: recent.today } : chosen
   const [seller, setSeller] = useState('')
   const [text, setText] = useState('')
   const [query, setQuery] = useState('')
@@ -87,7 +114,8 @@ function Log({
   const { methods, name } = useMethods(pharmacyId)
   const [editing, setEditing] = useState<Ticket | null>(null)
   // Coming from a closing: only the sales corrected after it (?ids=…, with the day as the period).
-  const ids = useSearchParams()[0].get('ids')
+  const params = useSearchParams()[0]
+  const ids = recent ? null : params.get('ids')
   const [version, setVersion] = useState(0)
   const [giving, setGiving] = useState<{ ticket: Ticket; mode: 'cancel' | 'return' } | null>(null)
   // 071: the sale whose invoice is open.
@@ -122,14 +150,14 @@ function Log({
 
   useEffect(() => {
     let active = true
-    if (!canSeeProfit) return // a worker only sees his own sales (041): no seller filter
+    if (!canSeeProfit || isRecent) return // a worker only sees his own sales (041), and the recent list has no seller filter
     getSellers(pharmacyId, period.from, period.to)
       .then((d) => active && setSellers(d))
       .catch(() => active && setSellers([]))
     return () => {
       active = false
     }
-  }, [pharmacyId, period.from, period.to, canSeeProfit])
+  }, [pharmacyId, period.from, period.to, canSeeProfit, isRecent])
 
   useEffect(() => {
     let active = true
@@ -197,22 +225,30 @@ function Log({
     }
   }
 
-  const save = (tickets: Ticket[], from: string, to: string) =>
-    downloadTickets(tickets, {
-      t,
-      rtl: dir === 'rtl',
-      canSeeProfit,
-      methodName: name,
-      fileName: `dawai-transactions-${from === to ? from : `${from}_${to}`}.xlsx`,
-    })
-  const exportRange = async (from: string, to: string) => {
+  // What the log holds for the chosen period, with the seller and medicine filters of the screen.
+  const ticketsFor = async (from: string, to: string) => {
     const all = await getAllSaleTickets(pharmacyId, { ...filter, from, to })
     const wanted = ids ? new Set(ids.split(',')) : null
-    await save(wanted ? all.filter((r) => wanted.has(r.id)) : all, from, to)
+    return wanted ? all.filter((r) => wanted.has(r.id)) : all
   }
 
+  // The recent list: an older sale listed for a return made since is outside the limit.
+  const soldDay = (r: Ticket) => new Date(r.sold_at).toISOString().slice(0, 10)
+  const shown = recent ? (rows?.filter((r) => soldDay(r) >= recent.from) ?? null) : rows
+
+  const actionsOf = (r: Ticket) =>
+    recent && {
+      onInvoice: () => setInvoicing(r.id),
+      onGiveBack: (mode: 'cancel' | 'return') => setGiving({ ticket: r, mode }),
+      ...(soldDay(r) === recent.today && {
+        onChangePayment: () => setEditing(r),
+        onChangePrice: () => setRepricing(r),
+        onAddItem: () => setAdding(r),
+      }),
+    }
+
   const groups: { day: string; tickets: Ticket[] }[] = []
-  for (const r of rows ?? []) {
+  for (const r of shown ?? []) {
     const day = new Date(r.at ?? r.sold_at).toISOString().slice(0, 10)
     const last = groups[groups.length - 1]
     if (last?.day === day) last.tickets.push(r)
@@ -220,10 +256,12 @@ function Log({
   }
   return (
     <>
-      <Link to="/pro/cash" className="inline-flex h-11 items-center gap-2 self-start rounded-control border border-edge bg-white px-4 font-semibold hover:bg-mist">
-        <Wallet size={18} aria-hidden="true" />
-        {t.till.title}
-      </Link>
+      {!recent && (
+        <Link to="/pro/cash" className="inline-flex h-11 items-center gap-2 self-start rounded-control border border-edge bg-white px-4 font-semibold hover:bg-mist">
+          <Wallet size={18} aria-hidden="true" />
+          {t.till.title}
+        </Link>
+      )}
       {ids ? (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-card bg-warn-soft p-4">
           <p className="font-semibold">
@@ -234,11 +272,12 @@ function Log({
           </Link>
         </div>
       ) : (
-        <PeriodPicker period={period} onChange={setPeriod} />
+        !recent && <PeriodPicker period={period} onChange={setPeriod} />
       )}
+      {!recent && <ExportButton key={ids ?? ''} ticketsFor={ticketsFor} fixed={ids ? period : null} canSeeProfit={canSeeProfit} methodName={name} />}
       {!canSeeProfit && <p className="rounded-card bg-white p-4 text-sm text-slate">{tt.ownOnly}</p>}
-      <div className={`gap-3 rounded-card bg-white p-4 ${ids ? 'hidden' : 'grid'} ${canSeeProfit ? 'sm:grid-cols-2' : ''}`}>
-        {canSeeProfit && (
+      <div className={`gap-3 rounded-card bg-white p-4 ${ids ? 'hidden' : 'grid'} ${canSeeProfit && !recent ? 'sm:grid-cols-2' : ''}`}>
+        {canSeeProfit && !recent && (
           <label className="flex flex-col gap-1.5 text-sm font-medium">
             {tt.seller}
             <select className={field} value={seller} onChange={(e) => setSeller(e.target.value)}>
@@ -262,23 +301,18 @@ function Log({
       </div>
 
       {error && <Alert kind="error">{error}</Alert>}
-      {sums && (sums.operations > 0 || !!sums.returns?.count) && <SummaryBar sums={sums} canSeeProfit={canSeeProfit} methodName={name} />}
-      {!rows ? (
+      {!recent && sums && (sums.operations > 0 || !!sums.returns?.count) && <SummaryBar sums={sums} canSeeProfit={canSeeProfit} methodName={name} />}
+      {!shown ? (
         !error && (
           <p role="status" className="inline-flex items-center gap-2 text-slate">
             <LoaderCircle size={18} aria-hidden="true" className="motion-safe:animate-spin" />
             {t.common.loading}
           </p>
         )
-      ) : rows.length === 0 ? (
+      ) : shown.length === 0 && (rows?.length ?? 0) >= total ? (
         <p className="rounded-card bg-white p-4 text-slate">{tt.empty}</p>
       ) : (
         <>
-          {!ids && (
-            <div className="flex justify-end">
-              <ExcelButton label={tt.downloadPeriod} run={() => exportRange(period.from, period.to)} />
-            </div>
-          )}
           {groups.map((g) => {
             const totals = sums?.days.find((d) => d.day === g.day)
             return (
@@ -304,17 +338,24 @@ function Log({
                       </p>
                     )}
                   </div>
-                  <ExcelButton label={tt.download} run={() => exportRange(g.day, g.day)} />
                 </div>
                 <ul className="flex flex-col gap-2">
                   {g.tickets.map((r) => (
-                    <TicketCard key={r.id} ticket={r} flag={flags.get(r.id)} canSeeProfit={canSeeProfit} methodName={name} onChangePayment={() => setEditing(r)} onGiveBack={(mode) => setGiving({ ticket: r, mode })} onChangePrice={() => setRepricing(r)} onAddItem={() => setAdding(r)} onInvoice={() => setInvoicing(r.id)} />
+                    <TicketCard
+                      key={r.id}
+                      ticket={r}
+                      flag={flags.get(r.id)}
+                      canSeeProfit={canSeeProfit}
+                      methodName={name}
+                      actions={actionsOf(r)}
+                      day={recent ? (soldDay(r) === recent.today ? t.group.periods.today : <DateText day={soldDay(r)} />) : undefined}
+                    />
                   ))}
                 </ul>
               </section>
             )
           })}
-          {rows.length < total && (
+          {rows && rows.length < total && (
             <Button type="button" variant="secondary" loading={more} loadingLabel={t.common.loading} className="self-center" onClick={() => void loadMore()}>
               {tt.more} (<Num value={Math.min(TICKETS_PAGE, total - rows.length)} />)
             </Button>
@@ -327,7 +368,7 @@ function Log({
         )}
       </BottomSheet>
       <BottomSheet open={invoicing !== null} onClose={() => setInvoicing(null)} title={t.invoice.title} wide>
-        {invoicing && <InvoiceSheet key={invoicing} pharmacyId={pharmacyId} ticketId={invoicing} canIssue={canIssue} canEditHeader={canEditHeader} />}
+        {invoicing && <InvoiceSheet key={invoicing} pharmacyId={pharmacyId} ticketId={invoicing} canIssue canEditHeader={canEditHeader} />}
       </BottomSheet>
       <BottomSheet open={giving !== null} onClose={() => setGiving(null)} title={giving?.mode === 'cancel' ? t.returns.cancelSale : t.returns.returnItems}>
         {giving && (
@@ -439,27 +480,30 @@ function TicketCard({
   flag,
   canSeeProfit,
   methodName,
-  onChangePayment,
-  onGiveBack,
-  onChangePrice,
-  onAddItem,
-  onInvoice,
+  actions,
+  day,
 }: {
   ticket: Ticket
   flag?: SaleLocationFlag
   canSeeProfit: boolean
   methodName: (code: string) => string
-  onChangePayment: () => void
-  onGiveBack: (mode: 'cancel' | 'return') => void
-  onChangePrice: () => void
-  onAddItem: () => void
-  onInvoice: () => void
+  /** Absent in the log: the card is read only. */
+  actions?: {
+    onInvoice: () => void
+    onGiveBack?: (mode: 'cancel' | 'return') => void
+    onChangePayment?: () => void
+    onChangePrice?: () => void
+    onAddItem?: () => void
+  }
+  /** The recent list: the card's day, in plain sight. */
+  day?: ReactNode
 }) {
   const { t } = useI18n()
   const tt = t.transactions
   const tk = t.tickets
   return (
     <li className="flex flex-col gap-3 rounded-card bg-white p-4">
+      {day && <p className="self-start rounded-full bg-navy px-3 py-0.5 text-sm font-bold text-white">{day}</p>}
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <p className="flex flex-wrap items-baseline gap-x-2 text-2xl font-extrabold">
@@ -617,42 +661,44 @@ function TicketCard({
       {ticket.returns?.map((entry) => (
         <ReturnBlock key={entry.id} entry={entry} methodName={methodName} />
       ))}
-      <div className="flex flex-wrap gap-2">
-          <Button type="button" variant="secondary" onClick={onInvoice}>
+      {actions && (
+        <div className="flex flex-wrap gap-2">
+          <Button type="button" variant="secondary" onClick={actions.onInvoice}>
             <Receipt size={18} aria-hidden="true" />
             {t.invoice.get}
           </Button>
-          {ticket.can_change_payment && (
-            <Button type="button" variant="secondary" onClick={onChangePayment}>
+          {actions.onChangePayment && ticket.can_change_payment && (
+            <Button type="button" variant="secondary" onClick={actions.onChangePayment}>
               <ArrowRightLeft size={18} aria-hidden="true" />
               {tk.changePayment}
             </Button>
           )}
-          {canOfferPriceChange(ticket) && (
-            <Button type="button" variant="secondary" onClick={onChangePrice}>
+          {actions.onChangePrice && canOfferPriceChange(ticket) && (
+            <Button type="button" variant="secondary" onClick={actions.onChangePrice}>
               <Tag size={18} aria-hidden="true" />
               {t.priceChange.button}
             </Button>
           )}
-          {ticket.additions !== undefined && canOfferPriceChange(ticket) && (
-            <Button type="button" variant="secondary" onClick={onAddItem}>
+          {actions.onAddItem && ticket.additions !== undefined && canOfferPriceChange(ticket) && (
+            <Button type="button" variant="secondary" onClick={actions.onAddItem}>
               <PackagePlus size={18} aria-hidden="true" />
               {t.addItem.button}
             </Button>
           )}
-          {ticket.can_return && (
+          {actions.onGiveBack && ticket.can_return && (
             <>
-              <Button type="button" variant="secondary" onClick={() => onGiveBack('cancel')}>
+              <Button type="button" variant="secondary" onClick={() => actions.onGiveBack?.('cancel')}>
                 <Ban size={18} aria-hidden="true" />
                 {t.returns.cancelSale}
               </Button>
-              <Button type="button" variant="secondary" onClick={() => onGiveBack('return')}>
+              <Button type="button" variant="secondary" onClick={() => actions.onGiveBack?.('return')}>
                 <Undo2 size={18} aria-hidden="true" />
                 {t.returns.returnItems}
               </Button>
             </>
           )}
-      </div>
+        </div>
+      )}
     </li>
   )
 }

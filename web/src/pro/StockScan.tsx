@@ -2,13 +2,11 @@ import { LoaderCircle, ScanBarcode } from 'lucide-react'
 import { lazy, Suspense, useState } from 'react'
 import { Alert } from '../components/Form'
 import { BottomSheet } from '../components/ui/BottomSheet'
-import { isResolved, identifyBarcode, type BarcodeMedicine, type BarcodeResolution, type DisputedBarcode, type ReferenceBarcode, type SuggestedBarcode, type UnknownBarcode } from '../data'
+import { isResolved, identifyBarcode, type BarcodeMedicine, type BarcodeResolution } from '../data'
 import { useI18n } from '../i18n/context'
-import { parseScan, type ScanInfo } from '../sell/gs1'
+import { parseScan } from '../sell/gs1'
 import { scanFeedback, unlockFeedback } from '../sell/scan'
-import { BarcodeResolve } from './BarcodeResolve'
 import { proErrorMessage } from './errors'
-import { scanNote } from './boxScan'
 
 const BarcodeScanner = lazy(() => import('../sell/BarcodeScanner').then((m) => ({ default: m.BarcodeScanner })))
 
@@ -32,8 +30,8 @@ export function StockScanButton({ onClick, disabled }: { onClick: () => void; di
 }
 
 /**
- * Stock: scan a box → the medicine opens through the shared dictionary (045); an unknown code asks « what is this
- * medicine? » once for every pharmacy. The expiry and the batch number read from a DataMatrix go along (`info`).
+ * Stock: scan a box → its row in the stock (shared dictionary, 045). Finding only: a code nobody knows adds
+ * nothing here, goods are received through « إدخال بضاعة ».
  */
 export function StockScanSheet({
   pharmacyId,
@@ -44,7 +42,7 @@ export function StockScanSheet({
   pharmacyId: string
   open: boolean
   onClose: () => void
-  onFound: (medicine: BarcodeMedicine, info: ScanInfo) => void
+  onFound: (medicine: BarcodeMedicine) => void
 }) {
   return (
     <BottomSheet open={open} onClose={onClose} title="">
@@ -53,37 +51,33 @@ export function StockScanSheet({
   )
 }
 
-function Body({ pharmacyId, onFound }: { pharmacyId: string; onFound: (medicine: BarcodeMedicine, info: ScanInfo) => void }) {
+function Body({ pharmacyId, onFound }: { pharmacyId: string; onFound: (medicine: BarcodeMedicine) => void }) {
   const { t } = useI18n()
   const tb = t.barcodes
-  const [info, setInfo] = useState<ScanInfo | null>(null)
-  const [pending, setPending] = useState<SuggestedBarcode | DisputedBarcode | ReferenceBarcode | UnknownBarcode | null>(null)
   const [looking, setLooking] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [unknown, setUnknown] = useState(false)
 
   const onScan = async (text: string) => {
     scanFeedback()
-    const parsed = parseScan(text)
-    setInfo(parsed)
+    const { code } = parseScan(text)
     setError(null)
-    if (!parsed.code) {
+    setUnknown(false)
+    if (!code) {
       setError(t.pro.errors.invalid_barcode)
       return
     }
     setLooking(true)
     try {
-      const res: BarcodeResolution = await identifyBarcode(pharmacyId, parsed.code)
-      if (isResolved(res)) onFound(res.medicine, parsed)
-      else setPending(res)
+      const res: BarcodeResolution = await identifyBarcode(pharmacyId, code)
+      if (isResolved(res)) onFound(res.medicine)
+      else setUnknown(true)
     } catch (e) {
       setError(proErrorMessage(e, t))
     }
     setLooking(false)
   }
 
-  if (pending && info) {
-    return <BarcodeResolve key={pending.code} pharmacyId={pharmacyId} resolution={pending} onResolved={(m) => onFound(m, info)} />
-  }
   return (
     <div className="flex flex-col gap-3">
       {looking ? (
@@ -96,7 +90,7 @@ function Body({ pharmacyId, onFound }: { pharmacyId: string; onFound: (medicine:
           <BarcodeScanner onScan={(text) => void onScan(text)} />
         </Suspense>
       )}
-      {info && scanNote(t, info) && <Alert kind="info">{scanNote(t, info)}</Alert>}
+      {unknown && <Alert kind="info">{tb.scanUnknown}</Alert>}
       {error && <Alert kind="error">{error}</Alert>}
     </div>
   )

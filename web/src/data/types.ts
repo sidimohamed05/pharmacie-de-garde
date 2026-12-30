@@ -87,6 +87,8 @@ export const RESERVATION_ERROR_CODES = [
   'not_pending',
   'not_accepted',
   'reservation_expired',
+  'wrong_code', // 086
+  'method_not_enabled',
   'insufficient_stock',
   'not_in_stock_list',
   'reservations_unavailable', // subscription ended (023)

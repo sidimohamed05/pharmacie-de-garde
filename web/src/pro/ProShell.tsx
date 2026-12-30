@@ -1,7 +1,6 @@
 import { useEffect, type ReactNode } from 'react'
 import {
   BellRing,
-  CalendarCheck,
   ClipboardList,
   Home as HomeIcon,
   LogOut,
@@ -11,8 +10,6 @@ import {
   BarChart3,
   Settings,
   ShieldCheck,
-  Smartphone,
-  ShoppingCart,
   Users,
   Wallet,
   X,
@@ -40,29 +37,32 @@ import { MembershipContext, useMembershipState, type Membership } from './member
 import { useReservationRequests } from './requests'
 import { RequestsContext, useRequests } from './shell'
 
-type NavKey = 'home' | 'requests' | 'clock' | 'sell' | 'stock' | 'purchases' | 'finance' | 'stats' | 'team' | 'attendance' | 'settings'
-type NavDef = { key: NavKey; to: string; icon: LucideIcon; ownerOnly?: boolean; hideForViewer?: boolean }
+type NavKey = 'home' | 'sell' | 'stock' | 'finance' | 'stats' | 'team' | 'clock' | 'settings'
+type NavDef = { key: NavKey; to: string; icon: LucideIcon; ownerOnly?: boolean; workerOnly?: boolean; hideForViewer?: boolean }
 
+/* One entry per section; the pages inside a section are tabs (HubTabs, FinanceTabs). */
 const NAV: NavDef[] = [
   { key: 'home', to: '/pro', icon: HomeIcon },
-  { key: 'requests', to: '/pro/requests', icon: CalendarCheck, hideForViewer: true },
-  { key: 'clock', to: '/pro/clock', icon: MapPinCheck, hideForViewer: true },
   { key: 'sell', to: '/pro/sell', icon: ScanBarcode, hideForViewer: true },
   { key: 'stock', to: '/pro/stock', icon: Package },
-  { key: 'purchases', to: '/pro/purchases', icon: ShoppingCart },
   { key: 'finance', to: '/pro/transactions', icon: Wallet },
   { key: 'stats', to: '/pro/stats', icon: BarChart3, ownerOnly: true },
   { key: 'team', to: '/pro/team', icon: Users, ownerOnly: true },
-  { key: 'attendance', to: '/pro/attendance', icon: ClipboardList, ownerOnly: true },
+  // A worker has no team to manage: straight to the clock-in.
+  { key: 'clock', to: '/pro/clock', icon: MapPinCheck, workerOnly: true },
   { key: 'settings', to: '/pro/settings', icon: Settings },
 ]
 
-function currentKey(pathname: string): NavKey | undefined {
+function currentKey(pathname: string, worker: boolean): NavKey | undefined {
   if (pathname === '/pro') return 'home'
   if (pathname.startsWith('/pro/subscription')) return 'settings'
   if (isFinancePath(pathname)) return 'finance'
-  // The suppliers' directory is opened from the purchases and from the debts.
-  if (pathname.startsWith('/pro/suppliers')) return 'purchases'
+  if (pathname.startsWith('/pro/requests')) return 'sell'
+  // The purchases are opened from the stock header, the suppliers' directory from the debts.
+  if (pathname.startsWith('/pro/purchases')) return 'stock'
+  if (pathname.startsWith('/pro/suppliers')) return 'finance'
+  if (pathname.startsWith('/pro/clock')) return worker ? 'clock' : 'team'
+  if (pathname.startsWith('/pro/attendance')) return 'team'
   return NAV.find((n) => n.key !== 'home' && pathname.startsWith(n.to))?.key
 }
 
@@ -72,12 +72,13 @@ function Sidebar({ membership }: { membership: Membership }) {
   const { pathname } = useLocation()
   const navigate = useNavigate()
   const { pendingCount } = useRequests()
-  const current = currentKey(pathname)
+  const current = currentKey(pathname, membership.role === 'worker')
   const viewer = membership.role === 'viewer'
   const vlinks = usePharmacyViewerLinks(membership.pharmacy_id, isManagerRole(membership.role)).links
   const viewerRequests = vlinks.filter((l) => l.direction === 'incoming').length
   const items = NAV.filter(
-    (n) => (!n.ownerOnly || isManagerRole(membership.role) || viewer) && !(viewer && n.hideForViewer),
+    (n) =>
+      (!n.ownerOnly || isManagerRole(membership.role) || viewer) && !(viewer && n.hideForViewer) && (!n.workerOnly || membership.role === 'worker'),
   )
   const admin = useIsAdmin()
 
@@ -109,13 +110,13 @@ function Sidebar({ membership }: { membership: Membership }) {
               }`}
             >
               <Icon size={20} strokeWidth={2} aria-hidden="true" />
-              <span className="flex-1">{t.proNav[key]}</span>
+              <span className="flex-1">{key === 'team' ? t.proNav.teamHub : t.proNav[key]}</span>
               {key === 'team' && viewerRequests > 0 && (
                 <span className={`min-w-6 rounded-full px-1.5 text-center text-xs leading-6 font-extrabold ${active ? 'bg-navy text-lime' : 'bg-lime text-navy'}`}>
                   <Num value={viewerRequests} />
                 </span>
               )}
-              {key === 'requests' && pendingCount > 0 && (
+              {key === 'sell' && pendingCount > 0 && (
                 <span className={`min-w-6 rounded-full px-1.5 text-center text-xs leading-6 font-extrabold ${active ? 'bg-navy text-lime' : 'bg-lime text-navy'}`}>
                   <Num value={pendingCount} />
                 </span>
@@ -124,14 +125,6 @@ function Sidebar({ membership }: { membership: Membership }) {
           )
         })}
       </nav>
-      <Link
-        to="/"
-        onClick={() => setMode('citizen')}
-        className="mb-1 flex h-12 items-center gap-3 rounded-[14px] px-3 text-[15px] font-medium text-on-navy-muted hover:bg-white/8 hover:text-white focus-visible:outline-2 focus-visible:outline-lime"
-      >
-        <Smartphone size={20} aria-hidden="true" />
-        {t.proNav.citizenView}
-      </Link>
       {admin && (
         <Link
           to="/admin"
@@ -161,7 +154,7 @@ function MobileNav({ membership }: { membership: Membership }) {
   const { t } = useI18n()
   const { pathname } = useLocation()
   const { pendingCount } = useRequests()
-  const current = currentKey(pathname)
+  const current = currentKey(pathname, membership.role === 'worker')
   const owner = isManagerRole(membership.role)
   const viewer = membership.role === 'viewer'
   return (
@@ -175,10 +168,11 @@ function MobileNav({ membership }: { membership: Membership }) {
           viewer
             ? { key: 'finance', label: t.proNav.finance, icon: Wallet, to: '/pro/transactions' }
             : {
-                key: 'requests',
-                label: t.proNav.requests,
-                icon: CalendarCheck,
-                to: '/pro/requests',
+                // The citizens' requests are a tab of the sell screen: their counter is on this entry.
+                key: 'sell',
+                label: t.proNav.sell,
+                icon: ScanBarcode,
+                to: '/pro/sell',
                 badge: pendingCount,
                 badgeLabel: t.proHome.waitingLabel.replace('{n}', String(pendingCount)),
               },
@@ -197,21 +191,6 @@ function MobileNav({ membership }: { membership: Membership }) {
 function ProPushPrompt() {
   const { t } = useI18n()
   return <PushPrompt text={t.push.proText} className="mx-4 mt-4 lg:mx-8" />
-}
-
-/** Phone: back to the citizen screens (the choice is remembered for the next launch). */
-function MobileCitizenLink() {
-  const { t } = useI18n()
-  return (
-    <Link
-      to="/"
-      onClick={() => setMode('citizen')}
-      className="flex h-10 items-center justify-center gap-2 bg-white text-sm font-semibold text-teal-dark focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-teal lg:hidden"
-    >
-      <Smartphone size={16} aria-hidden="true" />
-      {t.proNav.citizenView}
-    </Link>
-  )
 }
 
 /** Phone, supervisors only: the bottom bar is full, so the way to /admin is a slim strip above the page. */
@@ -281,7 +260,6 @@ function ActiveShell({ membership, children }: { membership: Membership; childre
       <div className="lg:flex">
         <Sidebar membership={membership} />
         <div className="pb-bottom-nav min-w-0 flex-1 lg:pb-12">
-          <MobileCitizenLink />
           <MobileAdminLink />
           <div className="px-4 pt-3 lg:hidden">
             <PharmacySwitcher />

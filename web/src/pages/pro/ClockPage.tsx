@@ -1,17 +1,18 @@
-import { CircleCheck, CircleX, LoaderCircle, LogIn, LogOut, MapPinCheck, TriangleAlert } from 'lucide-react'
+import { CircleCheck, CircleX, LoaderCircle, LogIn, LogOut, MapPinCheck, TriangleAlert, Users } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { useAuth } from '../../auth/context'
 import { Alert, Button } from '../../components/Form'
 import { Distance, TimeOfDay } from '../../components/Numbers'
 import { Template } from '../../components/Template'
-import { clock, getOpenShift, type ClockResult, type OpenShift } from '../../data'
+import { clock, getOpenShift, isManagerRole, type ClockResult, type OpenShift } from '../../data'
 import { useI18n } from '../../i18n/context'
 import { openLocationSettings, saleFix } from '../../lib/location'
 import { isNativeApp } from '../../lib/native'
 import { saleDeviceToken } from '../../lib/saleDevice'
 import { positionOf } from '../../lib/saleLocation'
 import { proErrorMessage } from '../../pro/errors'
+import { TeamTabs } from '../../pro/HubTabs'
 import { ProPage } from '../../pro/ProPage'
 import { useMembership, type Membership } from '../../pro/membership'
 
@@ -189,29 +190,44 @@ function Flow({ membership, userId }: { membership: Membership; userId: string }
   )
 }
 
-/** Clock in / out: one button; arriving is checked against the position on the server (072). Code-split. */
+/**
+ * Clock in / out: one button; arriving is checked against the position on the server (072). Code-split.
+ * For an owner or co-owner it is the first tab of « Team and attendance »; a worker sees it alone.
+ */
 export default function ClockPage() {
   const { t } = useI18n()
   const { user } = useAuth()
   const { membership, loading } = useMembership()
+  const manager = membership?.status === 'active' && isManagerRole(membership.role)
 
+  const content =
+    loading || !user ? (
+      <p className="inline-flex items-center gap-2 text-slate">
+        <LoaderCircle size={18} aria-hidden="true" className="motion-safe:animate-spin" />
+        {t.common.loading}
+      </p>
+    ) : !membership || membership.status !== 'active' ? (
+      <>
+        <p>{t.presence.notMember}</p>
+        <Link to="/pro" className={`self-start ${linkClass}`}>
+          {t.presence.backToDashboard}
+        </Link>
+      </>
+    ) : (
+      <Flow membership={membership} userId={user.id} />
+    )
+
+  if (!manager) {
+    return (
+      <ProPage title={t.presence.cardTitle} icon={MapPinCheck} width="narrow">
+        {content}
+      </ProPage>
+    )
+  }
   return (
-    <ProPage title={t.presence.cardTitle} icon={MapPinCheck} width="narrow">
-      {loading || !user ? (
-        <p className="inline-flex items-center gap-2 text-slate">
-          <LoaderCircle size={18} aria-hidden="true" className="motion-safe:animate-spin" />
-          {t.common.loading}
-        </p>
-      ) : !membership || membership.status !== 'active' ? (
-        <>
-          <p>{t.presence.notMember}</p>
-          <Link to="/pro" className={`self-start ${linkClass}`}>
-            {t.presence.backToDashboard}
-          </Link>
-        </>
-      ) : (
-        <Flow membership={membership} userId={user.id} />
-      )}
+    <ProPage title={t.proNav.teamHub} subtitle={<bdi>{membership.pharmacy.name}</bdi>} icon={Users}>
+      <TeamTabs />
+      <div className="mx-auto flex w-full max-w-2xl flex-col gap-4">{content}</div>
     </ProPage>
   )
 }

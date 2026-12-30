@@ -1,8 +1,9 @@
-import { Link, useLocation, useSearchParams } from 'react-router'
+import { useLocation, useSearchParams } from 'react-router'
 import { isManagerRole } from '../data'
 import { useI18n } from '../i18n/context'
 import { useMembership } from './membership'
 import { useMayCredit } from './parties/useMayCredit'
+import { SectionTabs } from './SectionTabs'
 
 /*
  * The tabs of « Finance »: sales log, till, debts. Owner, co-owner and viewer: debts are those of suppliers and
@@ -34,21 +35,5 @@ export function FinanceTabs() {
       ? [{ to: all ? '/pro/money' : '/pro/customers', label: t.proNav.debts, active: /^\/pro\/(money|customers)/.test(pathname), search: '' }]
       : []),
   ]
-  return (
-    <nav aria-label={t.proNav.finance} className="flex gap-1 rounded-card border border-edge bg-white p-1 print:hidden">
-      {tabs.map((tab) => (
-        <Link
-          key={tab.to}
-          to={`${tab.to}${tab.search}`}
-          replace
-          aria-current={tab.active ? 'page' : undefined}
-          className={`flex min-h-11 flex-1 items-center justify-center rounded-control px-2 text-center text-sm font-bold focus-visible:outline-2 focus-visible:outline-teal ${
-            tab.active ? 'bg-navy text-white' : 'hover:bg-mist'
-          }`}
-        >
-          {tab.label}
-        </Link>
-      ))}
-    </nav>
-  )
+  return <SectionTabs label={t.proNav.finance} tabs={tabs} />
 }

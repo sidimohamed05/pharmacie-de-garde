@@ -2,7 +2,6 @@ import { useEffect, type ReactNode } from 'react'
 import {
   BarChart3,
   Building2,
-  ClipboardList,
   Hourglass,
   LayoutGrid,
   Link2,
@@ -10,8 +9,6 @@ import {
   Package,
   Settings,
   ShieldCheck,
-  Smartphone,
-  ShoppingCart,
   Users,
   Wallet,
   type LucideIcon,
@@ -37,21 +34,20 @@ import { useMyViewerLinks } from './viewerLinks'
  * of the pharmacy chosen at the top, under the same /pro addresses.
  */
 
-type SectionKey = 'stats' | 'finance' | 'purchases' | 'stock' | 'expiry' | 'attendance' | 'team'
+type SectionKey = 'stats' | 'finance' | 'stock' | 'expiry' | 'team'
 type NavKey = 'home' | SectionKey | 'links' | 'settings' | 'pharmacy'
 
 const SECTIONS: { key: SectionKey; to: string; icon: LucideIcon }[] = [
   { key: 'stats', to: '/pro/stats', icon: BarChart3 },
   { key: 'finance', to: '/pro/transactions', icon: Wallet },
-  { key: 'purchases', to: '/pro/purchases', icon: ShoppingCart },
   { key: 'stock', to: '/pro/stock', icon: Package },
   { key: 'expiry', to: '/pro/expiry', icon: Hourglass },
-  { key: 'attendance', to: '/pro/attendance', icon: ClipboardList },
-  { key: 'team', to: '/pro/team', icon: Users },
+  // The attendance log first: a viewer has no clock-in (its second tab is the team).
+  { key: 'team', to: '/pro/attendance', icon: Users },
 ]
 
 /** The only addresses a viewer account opens; anything else goes back to the summary. */
-const ALLOWED = ['/pro', '/pro/overview', '/pro/pharmacy', '/pro/links', '/pro/settings', '/pro/suppliers', ...FINANCE_PATHS, ...SECTIONS.map((s) => s.to)]
+const ALLOWED = ['/pro', '/pro/overview', '/pro/pharmacy', '/pro/links', '/pro/settings', '/pro/purchases', '/pro/suppliers', '/pro/team', ...FINANCE_PATHS, ...SECTIONS.map((s) => s.to)]
 
 function currentKey(pathname: string): NavKey | undefined {
   if (pathname === '/pro' || pathname === '/pro/overview') return 'home'
@@ -59,7 +55,8 @@ function currentKey(pathname: string): NavKey | undefined {
   if (pathname.startsWith('/pro/settings')) return 'settings'
   if (pathname.startsWith('/pro/pharmacy')) return 'pharmacy'
   if (isFinancePath(pathname)) return 'finance'
-  if (pathname.startsWith('/pro/suppliers')) return 'purchases'
+  if (pathname.startsWith('/pro/purchases') || pathname.startsWith('/pro/suppliers')) return 'finance'
+  if (pathname.startsWith('/pro/team')) return 'team'
   return SECTIONS.find((s) => pathname.startsWith(s.to))?.key
 }
 
@@ -111,17 +108,9 @@ function Sidebar({ membership }: { membership: Membership | null }) {
             </p>
           )}
         </div>
-        {SECTIONS.map((s) => item(s.key, s.to, s.icon, tv.nav[s.key]))}
+        {SECTIONS.map((s) => item(s.key, s.to, s.icon, s.key === 'team' ? t.proNav.teamHub : tv.nav[s.key]))}
         <div className="mt-auto flex flex-col gap-1 pt-4">{item('settings', '/pro/settings', Settings, tv.nav.settings)}</div>
       </nav>
-      <Link
-        to="/"
-        onClick={() => setMode('citizen')}
-        className="mb-1 flex h-12 items-center gap-3 rounded-[14px] px-3 text-[15px] font-medium text-on-navy-muted hover:bg-white/8 hover:text-white focus-visible:outline-2 focus-visible:outline-lime"
-      >
-        <Smartphone size={20} aria-hidden="true" />
-        {t.proNav.citizenView}
-      </Link>
       {admin && (
         <Link
           to="/admin"
@@ -185,20 +174,12 @@ function ViewerContent({ membership, children }: { membership: Membership | null
   return membership?.status === 'active' ? <AccessGate membership={membership}>{children}</AccessGate> : <>{children}</>
 }
 
-/** Slim strips above the page (phone): back to the citizen side, and to /admin for a supervisor. */
+/** Slim strip above the page (phone): to /admin for a supervisor. */
 function MobileStrips() {
   const { t } = useI18n()
   const admin = useIsAdmin()
   return (
     <>
-      <Link
-        to="/"
-        onClick={() => setMode('citizen')}
-        className="flex h-10 items-center justify-center gap-2 bg-white text-sm font-semibold text-teal-dark focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-teal lg:hidden"
-      >
-        <Smartphone size={16} aria-hidden="true" />
-        {t.proNav.citizenView}
-      </Link>
       {admin && (
         <Link
           to="/admin"
