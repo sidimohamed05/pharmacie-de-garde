@@ -1,9 +1,10 @@
-import { LoaderCircle, UserRound } from 'lucide-react'
+import { LoaderCircle, Trash2, TriangleAlert, UserRound } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { Link, useParams } from 'react-router'
+import { Link, useNavigate, useParams } from 'react-router'
+import { ConfirmWordSheet } from '../../components/ConfirmWordSheet'
 import { Alert } from '../../components/Form'
 import { DayText, Phone } from '../../components/Numbers'
-import { adminLinkViewer, adminSetAccountKind, adminUnlinkViewer, getAdminAccount, getAdminPharmacies, isIncomplete, type AdminAccount, type AdminPharmacyRow } from '../../data'
+import { adminLinkViewer, adminSetAccountKind, adminUnlinkViewer, deleteAccount, getAdminAccount, getAdminPharmacies, isIncomplete, type AdminAccount, type AdminPharmacyRow } from '../../data'
 import { Button } from '../../components/ui/Button'
 import { TextField } from '../../components/Form'
 import { useI18n } from '../../i18n/context'
@@ -62,7 +63,11 @@ export default function AccountPage() {
               <ul className="grid gap-3 lg:grid-cols-2">
                 {data.pharmacies.map((p) => (
                   <li key={p.pharmacy_id} className="rounded-card bg-white p-4">
-                    <p className="font-bold">{p.name}</p>
+                    <p className="font-bold">
+                      <Link className="underline" to={`/admin/pharmacies/${p.pharmacy_id}`}>
+                        {p.name}
+                      </Link>
+                    </p>
                     <p className="text-sm text-slate">
                       {p.quartier} · {roleLabel(p.role)} · {ta[p.state]}
                       {p.is_test && ` · ${ta.isTest}`}
@@ -78,12 +83,74 @@ export default function AccountPage() {
               </ul>
             )}
             <KindSection account={data} onChanged={() => setVersion((v) => v + 1)} />
+            <DeleteSection account={data} />
             <Link to="/admin/pharmacies" className="text-sm underline">
               {ta.title}
             </Link>
           </>
         )}
     </ProPage>
+  )
+}
+
+/** Permanent deletion of the account. A pharmacy's primary owner is deleted only after the pharmacy (089). */
+function DeleteSection({ account }: { account: AdminAccount }) {
+  const { t } = useI18n()
+  const tp = t.adminPanel
+  const navigate = useNavigate()
+  const [open, setOpen] = useState(false)
+  const owned = account.pharmacies.filter((p) => p.role === 'owner')
+  const word = account.email || account.phone || account.user_id
+
+  return (
+    <section className="flex flex-col gap-3 rounded-card border-2 border-danger bg-white p-4">
+      <h2 className="inline-flex items-center gap-2 text-lg text-danger">
+        <TriangleAlert size={20} aria-hidden="true" />
+        {tp.dangerTitle}
+      </h2>
+      {owned.length > 0 ? (
+        <>
+          <p className="text-sm font-semibold text-warn-ink">{tp.ownerWarning}</p>
+          <ul className="text-sm">
+            {owned.map((p) => (
+              <li key={p.pharmacy_id}>
+                <Link className="font-semibold underline" to={`/admin/pharmacies/${p.pharmacy_id}`}>
+                  <bdi>{p.name}</bdi>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : (
+        <p className="text-sm">{tp.deleteAccountLead}</p>
+      )}
+      <Button variant="danger" className="self-start" disabled={owned.length > 0} onClick={() => setOpen(true)}>
+        <Trash2 size={16} aria-hidden="true" />
+        {tp.deleteAccount}
+      </Button>
+      <ConfirmWordSheet
+        open={open}
+        onClose={() => setOpen(false)}
+        title={tp.deleteAccount}
+        word={word}
+        action={tp.deleteForever}
+        onConfirm={async () => {
+          try {
+            await deleteAccount(account.user_id, word)
+            navigate('/admin/accounts', { replace: true })
+            return null
+          } catch (e) {
+            return proErrorMessage(e, t)
+          }
+        }}
+      >
+        <p className="text-sm font-bold text-warn-ink">{tp.noUndo}</p>
+        <p className="text-sm">{tp.deleteAccountLead}</p>
+        <p className="text-sm">
+          <bdi>{word}</bdi>
+        </p>
+      </ConfirmWordSheet>
+    </section>
   )
 }
 

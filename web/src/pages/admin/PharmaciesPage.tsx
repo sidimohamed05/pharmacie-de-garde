@@ -1,6 +1,6 @@
 import { Ban, CalendarCheck, CircleCheck, FlaskConical, Gift, LoaderCircle, Search, Store, Undo2 } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
-import { Link } from 'react-router'
+import { Link, useLocation } from 'react-router'
 import { Alert, Button, Form, TextField } from '../../components/Form'
 import { DayText, Num, Phone } from '../../components/Numbers'
 import { BottomSheet } from '../../components/ui/BottomSheet'
@@ -12,6 +12,7 @@ import {
   adminSuspend,
   adminUnsuspend,
   getAdminPharmacies,
+  getPharmacyCounts,
   isIncomplete,
   type AdminIncompleteRow,
   type AdminPharmacyFilter,
@@ -80,7 +81,7 @@ function ActionSheet({ kind, p, onDone, onClose }: { kind: Kind; p: AdminPharmac
   )
 }
 
-function Row({ p, onAction }: { p: AdminPharmacyRow; onAction: (k: Kind) => void }) {
+function Row({ p, counts, onAction }: { p: AdminPharmacyRow; counts?: { sales: number; items: number }; onAction: (k: Kind) => void }) {
   const { t } = useI18n()
   const ta = t.adminPh
   const roleLabel = useRoleLabel()
@@ -88,7 +89,11 @@ function Row({ p, onAction }: { p: AdminPharmacyRow; onAction: (k: Kind) => void
   return (
     <li className="flex flex-col gap-2 rounded-card bg-white p-4">
       <div className="flex flex-wrap items-center gap-2">
-        <h3 className="text-base font-bold">{p.name}</h3>
+        <h3 className="text-base font-bold">
+          <Link className="underline" to={`/admin/pharmacies/${p.pharmacy_id}`}>
+            {p.name}
+          </Link>
+        </h3>
         <span className="inline-flex items-center gap-1 rounded-full bg-mist px-2.5 py-0.5 text-xs font-semibold">
           {suspended ? <Ban size={13} aria-hidden="true" /> : <CircleCheck size={13} aria-hidden="true" />}
           {ta[p.state]}
@@ -116,8 +121,17 @@ function Row({ p, onAction }: { p: AdminPharmacyRow; onAction: (k: Kind) => void
           </>
         )}
       </p>
+      {counts && (
+        <p className="text-sm text-slate">
+          {t.adminPanel.sales}: <Num value={counts.sales} /> · {t.adminPanel.items}: <Num value={counts.items} />
+        </p>
+      )}
       {suspended && p.suspended_reason && <p className="text-sm text-warn-ink">{p.suspended_reason}</p>}
       <p className="text-sm">
+        <Link className="font-semibold underline" to={`/admin/pharmacies/${p.pharmacy_id}`}>
+          {t.adminPanel.open}
+        </Link>
+        {' · '}
         <Link className="font-semibold underline" to={`/admin/pharmacies/${p.pharmacy_id}/bgte`} state={{ name: p.name }}>
           {t.bgte.adminLink}
         </Link>
@@ -218,7 +232,21 @@ export default function PharmaciesPage() {
   const [error, setError] = useState<string | null>(null)
   const [action, setAction] = useState<{ kind: Kind; p: AdminPharmacyRow } | null>(null)
   const [version, setVersion] = useState(0)
+  const [counts, setCounts] = useState<Record<string, { sales: number; items: number }>>({})
+  // Set by the pharmacy page after a permanent deletion.
+  const deleted = useLocation().state as { deleted?: string; filesLeft?: number } | null
 
+  useEffect(() => {
+    const ids = data?.rows.flatMap((r) => (isIncomplete(r) ? [] : [r.pharmacy_id])) ?? []
+    if (ids.length === 0) return
+    let active = true
+    getPharmacyCounts(ids)
+      .then((c) => active && setCounts(c))
+      .catch(() => {}) // the list works without the counts; logged by the data layer
+    return () => {
+      active = false
+    }
+  }, [data])
   useEffect(() => {
     const id = setTimeout(() => setQuery(search), 300)
     return () => clearTimeout(id)
@@ -241,6 +269,8 @@ export default function PharmaciesPage() {
   return (
     <ProPage title={ta.title} icon={Store} back="/admin" width="wide">
       {error && <Alert kind="error">{error}</Alert>}
+      {deleted?.deleted && <Alert kind="success">{t.adminPanel.deletedPharmacy.replace('{name}', deleted.deleted)}</Alert>}
+      {!!deleted?.filesLeft && <Alert kind="error">{t.adminPanel.filesLeft.replace('{n}', String(deleted.filesLeft))}</Alert>}
       <div className="flex h-11 items-center gap-2 rounded-control border border-edge bg-white px-3 focus-within:outline-2 focus-within:outline-navy">
         <Search size={18} aria-hidden="true" className="shrink-0 text-slate" />
         <input
@@ -276,7 +306,7 @@ export default function PharmaciesPage() {
           ) : (
             <ul className="grid gap-3 lg:grid-cols-2">
               {data.rows.map((r) =>
-                isIncomplete(r) ? <IncompleteRow key={r.user_id} r={r} /> : <Row key={r.pharmacy_id} p={r} onAction={(kind) => setAction({ kind, p: r })} />,
+                isIncomplete(r) ? <IncompleteRow key={r.user_id} r={r} /> : <Row key={r.pharmacy_id} p={r} counts={counts[r.pharmacy_id]} onAction={(kind) => setAction({ kind, p: r })} />,
               )}
             </ul>
           )}

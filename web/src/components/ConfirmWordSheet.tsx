@@ -16,6 +16,7 @@ export function ConfirmWordSheet({
   word,
   action,
   onConfirm,
+  exact = false,
 }: {
   open: boolean
   onClose: () => void
@@ -25,11 +26,13 @@ export function ConfirmWordSheet({
   word: string
   action: string
   onConfirm: () => Promise<string | null>
+  /** The text must be typed letter for letter (capitals and spaces count). */
+  exact?: boolean
 }) {
   return (
     <BottomSheet open={open} onClose={onClose} title={title}>
       {open && (
-        <Steps word={word} action={action} onConfirm={onConfirm} onClose={onClose}>
+        <Steps word={word} exact={exact} action={action} onConfirm={onConfirm} onClose={onClose}>
           {children}
         </Steps>
       )}
@@ -37,14 +40,14 @@ export function ConfirmWordSheet({
   )
 }
 
-function Steps({ children, word, action, onConfirm, onClose }: { children: ReactNode; word: string; action: string; onConfirm: () => Promise<string | null>; onClose: () => void }) {
+function Steps({ children, word, exact, action, onConfirm, onClose }: { children: ReactNode; word: string; exact: boolean; action: string; onConfirm: () => Promise<string | null>; onClose: () => void }) {
   const { t } = useI18n()
   const tc = t.confirmWord
   const [second, setSecond] = useState(false)
   const [typed, setTyped] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const ok = typed.trim().toLocaleUpperCase() === word.toLocaleUpperCase()
+  const ok = exact ? typed === word : typed.trim().toLocaleUpperCase() === word.toLocaleUpperCase()
 
   const submit = async (event: FormEvent) => {
     event.preventDefault()

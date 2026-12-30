@@ -645,3 +645,8 @@ Tout est collé dans Supabase, testé (toutes les lignes « نجح »), le code 
 - **088_server_limits** ⏳ à coller (puis `088_server_limits_test.sql`, 29 lignes). Exige 086. Ferme `mark_reservation_collected` et `_here` (revoke, réversible) ; prix, ajout de ligne et mode de paiement : vente du jour seulement, pour tous les rôles (`sale_not_today`) ; retour/annulation : 3 jours pour tous (le propriétaire confirme toujours une caisse fermée).
 - Tests anciens adaptés à 088 (014, 015, 027, 029, 034, 052, 059, 067, 082, 085) : après 088 ils décrivent le nouveau comportement. 082 fait répondre `private.today_nkc()` un jour passé pendant quelques étapes (annulé avec le test) : ne pas le lancer en production sans besoin.
 - Local (Docker) : tout passe sauf 4 échecs déjà présents avant (015_clock_wrappers, 017, 035, 037). 85/85, build et lint (avertissements existants) sans erreur. Non essayé sur l'aperçu.
+
+### 2026-12-30 — لوحة الإشراف، المرحلة 1 (فرع `admin-panel`) — ⏳ **بوابة الدمج: لا دمج في v2 دون موافقة**
+- بُنيت على الموجود: `private.admins` و`admin_log` و`admin_suspend`. الجديد: عرض للقراءة، نسخة احتياطية، حذف صيدلية/حساب، `/admin/audit`.
+- **089_admin_panel** ⏳ لم تُلصق. الترتيب: 089 ← `089_admin_panel_test.sql` (34) ← 015. التفاصيل: `docs/REPORT-admin-panel.md`.
+- محلياً: البناء سليم، 85/85، فحص Chromium بخادم وهمي. لم تُجرَّب على المعاينة.

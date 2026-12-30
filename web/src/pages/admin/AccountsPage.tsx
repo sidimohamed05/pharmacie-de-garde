@@ -2,11 +2,12 @@ import { LoaderCircle, Users } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { Alert, TextField } from '../../components/Form'
-import { Phone } from '../../components/Numbers'
+import { DayText, Phone } from '../../components/Numbers'
 import { Chip, ChipRow } from '../../components/ui/Chip'
-import { getAdminAccounts, type AdminAccountFilter, type AdminAccountRow } from '../../data'
+import { getAccountMemberships, getAdminAccounts, type AccountMembership, type AdminAccountFilter, type AdminAccountRow } from '../../data'
 import { useI18n } from '../../i18n/context'
 import { proErrorMessage } from '../../pro/errors'
+import { useRoleLabel } from '../../pro/PharmacySwitcher'
 import { ProPage } from '../../pro/ProPage'
 
 /** Supervisor: every account with its kind (pharmacist or viewer), a filter and a search (044). */
@@ -17,6 +18,20 @@ export default function AccountsPage() {
   const [search, setSearch] = useState('')
   const [data, setData] = useState<{ total: number; rows: AdminAccountRow[] } | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [memberships, setMemberships] = useState<Record<string, AccountMembership[]>>({})
+  const roleLabel = useRoleLabel()
+
+  useEffect(() => {
+    const ids = data?.rows.map((r) => r.user_id) ?? []
+    if (ids.length === 0) return
+    let active = true
+    getAccountMemberships(ids)
+      .then((m) => active && setMemberships(m))
+      .catch(() => {}) // the list works without them; logged by the data layer
+    return () => {
+      active = false
+    }
+  }, [data])
 
   useEffect(() => {
     let active = true
@@ -73,7 +88,15 @@ export default function AccountsPage() {
                       <Phone value={r.phone} />
                     </>
                   )}
+                  {' · '}
+                  {t.adminPh.registered} <DayText day={r.created_at.slice(0, 10)} />
                 </span>
+                {memberships[r.user_id]?.map((m) => (
+                  <span key={`${m.pharmacy_id}${m.role}`} className="text-sm">
+                    <bdi>{m.name}</bdi> ({m.role === 'viewer' ? ta.kindViewer : roleLabel(m.role)}
+                    {m.status === 'pending' && ` · ${t.adminPanel.pending}`})
+                  </span>
+                ))}
               </Link>
             </li>
           ))}
