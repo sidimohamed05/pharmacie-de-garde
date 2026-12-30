@@ -222,7 +222,7 @@ function Journal({ pharmacyId, manager }: { pharmacyId: string; manager: boolean
       )}
       <div className="flex flex-wrap gap-2">
         {manager && (
-          <Link to="/pro/money/gti" className="inline-flex min-h-11 items-center gap-2 rounded-control bg-navy px-4 text-sm font-bold text-white hover:bg-navy-deep">
+          <Link to="/pro/money/import" className="inline-flex min-h-11 items-center gap-2 rounded-control bg-navy px-4 text-sm font-bold text-white hover:bg-navy-deep">
             <RefreshCw size={18} aria-hidden="true" />
             {t.parties.gti.button}
           </Link>

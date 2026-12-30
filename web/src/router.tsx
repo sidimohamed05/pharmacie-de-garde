@@ -99,7 +99,9 @@ export const router = createBrowserRouter([
               { path: '/pro/customers', lazy: lazyDefault(() => import('./pages/pro/CustomersPage')) },
               { path: '/pro/customers/:id', lazy: lazyDefault(() => import('./pages/pro/CustomerStatementPage')) },
               { path: '/pro/money', lazy: lazyDefault(() => import('./pages/pro/MoneyPage')) },
-              { path: '/pro/money/gti', lazy: lazyDefault(() => import('./pages/pro/GtiPage')) },
+              { path: '/pro/money/import', lazy: lazyDefault(() => import('./pages/pro/GtiPage')) },
+              // Old address of the same page.
+              { path: '/pro/money/gti', loader: () => redirect('/pro/money/import') },
               { path: '/pro/purchases', lazy: lazyDefault(() => import('./pages/pro/PurchasesPage')) },
               { path: '/pro/purchases/:id', lazy: lazyDefault(() => import('./pages/pro/PurchasePage')) },
               { path: '/pro/stats', lazy: lazyDefault(() => import('./pages/pro/StatsPage')) },

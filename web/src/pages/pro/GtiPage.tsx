@@ -6,7 +6,7 @@ import { useMembership } from '../../pro/membership'
 import { GtiSync } from '../../pro/parties/GtiSync'
 import { ProPage } from '../../pro/ProPage'
 
-/** /pro/money/gti — the invoices of GTI (owner / co-owner). */
+/** /pro/money/import — the invoices of GTI (owner / co-owner). */
 export default function GtiPage() {
   const { t } = useI18n()
   const { membership, loading } = useMembership()
