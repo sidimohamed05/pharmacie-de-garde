@@ -1,4 +1,4 @@
-import { ArrowRightLeft, Ban, History, LoaderCircle, Receipt, Search, TriangleAlert, Tag, Undo2, PackagePlus, MapPinOff } from 'lucide-react'
+import { ArrowRightLeft, Ban, History, LoaderCircle, Receipt, Search, TriangleAlert, Tag, Undo2, PackagePlus, Wallet, MapPinOff } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, Navigate, useSearchParams } from 'react-router'
 import { Alert, Button } from '../../components/Form'
@@ -218,6 +218,10 @@ function Log({
   }
   return (
     <>
+      <Link to="/pro/cash" className="inline-flex h-11 items-center gap-2 self-start rounded-control border border-edge bg-white px-4 font-semibold hover:bg-mist">
+        <Wallet size={18} aria-hidden="true" />
+        {t.till.title}
+      </Link>
       {ids ? (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-card bg-warn-soft p-4">
           <p className="font-semibold">
@@ -298,6 +302,7 @@ function Log({
                       </p>
                     )}
                   </div>
+                  <ExcelButton label={tt.download} run={() => exportRange(g.day, g.day)} />
                 </div>
                 <ul className="flex flex-col gap-2">
                   {g.tickets.map((r) => (

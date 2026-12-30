@@ -6,6 +6,7 @@ import {
   CircleCheck,
   CircleX,
   Clock,
+  Download,
   Info,
   LoaderCircle,
   Percent,
@@ -23,6 +24,7 @@ import { DateText, Num, Price } from '../../components/Numbers'
 import { Plural, Template } from '../../components/Template'
 import { Chip, ChipRow } from '../../components/ui/Chip'
 import {
+  getPharmacySales,
   getPharmacyStats,
   subscribePharmacyReservations,
   subscribeStock,
@@ -32,12 +34,15 @@ import {
 import { useLiveQuery } from '../../hooks/useLiveQuery'
 import { localeOf, useI18n } from '../../i18n/context'
 import { addDays, dayCount, isDay, nouakchottToday } from '../../lib/days'
+import { proErrorMessage } from '../../pro/errors'
+import { downloadBlob } from '../../pro/import/template'
 import { FormerBadge } from '../../pro/FormerBadge'
 import { useFormerMembers } from '../../pro/formerMembers'
 import { useMembership } from '../../pro/membership'
 import { PurchaseStatsCard } from '../../pro/purchases/PurchaseStatsCard'
 import { ProPage } from '../../pro/ProPage'
 import { BarChart, type Bar } from '../../pro/stats/BarChart'
+import { salesCsv } from '../../pro/stats/csv'
 import { Delta } from '../../pro/stats/Delta'
 
 type PeriodKind = 'today' | '7' | '30' | 'custom'
@@ -411,6 +416,7 @@ function Report({ stats, pharmacyId, period }: { stats: PharmacyStats; pharmacyI
         </div>
       </div>
 
+      <ExportButton pharmacyId={pharmacyId} period={period} />
       <p className="flex items-start gap-2 pb-4 text-xs text-slate">
         <Info size={14} aria-hidden="true" className="mt-0.5 shrink-0" />
         <span>
@@ -418,6 +424,35 @@ function Report({ stats, pharmacyId, period }: { stats: PharmacyStats; pharmacyI
         </span>
       </p>
     </>
+  )
+}
+
+function ExportButton({ pharmacyId, period }: { pharmacyId: string; period: Period }) {
+  const { t } = useI18n()
+  const ts = t.stats
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const exportCsv = async () => {
+    setBusy(true)
+    setError(null)
+    try {
+      const rows = await getPharmacySales(pharmacyId, period.from, period.to)
+      const blob = salesCsv(rows, ts.csvHeaders, { sale: ts.csvSale, reservation: ts.csvReservation, return: ts.csvReturn }, ts.csvNoPrice)
+      downloadBlob(blob, `dawai-ventes-${period.from}_${period.to}.csv`)
+    } catch (e) {
+      setError(proErrorMessage(e, t))
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <div className="flex flex-col gap-2">
+      <Button type="button" variant="secondary" loading={busy} loadingLabel={ts.exporting} className="self-start" onClick={() => void exportCsv()}>
+        <Download size={18} aria-hidden="true" />
+        {ts.exportCsv}
+      </Button>
+      {error && <Alert kind="error">{error}</Alert>}
+    </div>
   )
 }
 

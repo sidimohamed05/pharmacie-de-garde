@@ -1,4 +1,4 @@
-import { Download, LoaderCircle, Wallet } from 'lucide-react'
+import { Download, LoaderCircle, Receipt, Wallet } from 'lucide-react'
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, Navigate, useLocation, useSearchParams } from 'react-router'
 import { AmountEcho } from '../../components/AmountEcho'
@@ -67,6 +67,13 @@ function Till({ pharmacyId, readOnly, worker }: { pharmacyId: string; readOnly: 
       <PeriodPicker period={period} onChange={setPeriod} />
       {worker && <p className="text-sm text-slate">{t.till.own}</p>}
       <Summary pharmacyId={pharmacyId} from={period.from} to={period.to} name={name} />
+      <Link
+        to={`/pro/transactions?p=${period.kind}${period.kind === 'custom' ? `&from=${period.from}&to=${period.to}` : ''}`}
+        className="inline-flex h-11 items-center gap-2 self-start rounded-control border border-edge bg-white px-4 font-semibold hover:bg-mist"
+      >
+        <Receipt size={18} aria-hidden="true" />
+        {t.till.viewList}
+      </Link>
       {oneDay && <Day key={`${period.from}-${visit}`} pharmacyId={pharmacyId} day={period.from} name={name} readOnly={readOnly} />}
     </>
   )
@@ -451,13 +458,10 @@ function Closing({ pharmacyId, day, name, readOnly, shift, onClosed }: DayProps 
                   </li>
                 ))}
               </ul>
-              {/* With several shifts, the report's file holds the closings too. */}
-              {shift === undefined && (
-                <Button type="button" variant="secondary" className="self-start" onClick={() => void exportExcel()}>
-                  <Download size={18} aria-hidden="true" />
-                  {tc.export}
-                </Button>
-              )}
+              <Button type="button" variant="secondary" className="self-start" onClick={() => void exportExcel()}>
+                <Download size={18} aria-hidden="true" />
+                {tc.export}
+              </Button>
             </>
           )}
         </>
