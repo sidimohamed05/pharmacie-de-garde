@@ -1,4 +1,4 @@
-import { ArrowLeftRight, ChevronDown, FileSpreadsheet, LoaderCircle, RefreshCw, TriangleAlert, Truck, UsersRound } from 'lucide-react'
+import { ArrowLeftRight, ChevronDown, FileSpreadsheet, LoaderCircle, RefreshCw, TriangleAlert } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { Link, Navigate, useSearchParams } from 'react-router'
 import { Alert, Button } from '../../components/Form'
@@ -220,22 +220,12 @@ function Journal({ pharmacyId, manager }: { pharmacyId: string; manager: boolean
           </span>
         </p>
       )}
-      <div className="flex flex-wrap gap-2">
-        {manager && (
-          <Link to="/pro/money/import" className="inline-flex min-h-11 items-center gap-2 rounded-control bg-navy px-4 text-sm font-bold text-white hover:bg-navy-deep">
-            <RefreshCw size={18} aria-hidden="true" />
-            {t.parties.gti.button}
-          </Link>
-        )}
-        <Link to="/pro/suppliers" className={link}>
-          <Truck size={16} aria-hidden="true" />
-          {tj.suppliers}
+      {manager && (
+        <Link to="/pro/money/import" className="inline-flex self-start min-h-11 items-center gap-2 rounded-control bg-navy px-4 text-sm font-bold text-white hover:bg-navy-deep">
+          <RefreshCw size={18} aria-hidden="true" />
+          {t.parties.gti.button}
         </Link>
-        <Link to="/pro/customers" className={link}>
-          <UsersRound size={16} aria-hidden="true" />
-          {t.parties.customers}
-        </Link>
-      </div>
+      )}
 
       <section className="flex flex-col gap-2 rounded-card border border-edge bg-white p-3">
         <ChipRow label={tj.party}>

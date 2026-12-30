@@ -121,10 +121,6 @@ function List({ pharmacyId }: { pharmacyId: string }) {
         )}
       </div>
       <div className="flex flex-wrap gap-2">
-        <Link to="/pro/purchases" className={action}>
-          <Receipt size={16} aria-hidden="true" />
-          {tp.title}
-        </Link>
         {rights.can_manage && rights.can_write && (
           <button type="button" onClick={() => setSheet({ kind: 'import' })} className={action}>
             <FileSpreadsheet size={16} aria-hidden="true" />
