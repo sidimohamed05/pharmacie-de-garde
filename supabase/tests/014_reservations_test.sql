@@ -142,13 +142,13 @@ begin
     begin update public.reservations set status = 'collected' where id = r1; got := 'no error'; exception when others then got := sqlerrm; end;
     names := array_append(names, 'direct update refused'::text); oks := array_append(oks, got like 'permission denied%'); details := array_append(details, got);
 
-    j := public.mark_reservation_collected(r1);
+    j := public.collect_reservation(r1, 'cash', null, 'sql test');
     perform set_config('role', 'postgres', true);
     select quantity into n from public.inventory where pharmacy_id = ph and medicine_id = m;
     perform set_config('role', 'authenticated', true);
     names := array_append(names, 'collected: stock 5 -> 3'::text); oks := array_append(oks, n = 3 and (j ->> 'quantity')::int = 3); details := array_append(details, ('stock = ' || n || ', ' || j::text)::text);
 
-    begin perform public.mark_reservation_collected(r1); got := 'no error'; exception when others then got := sqlerrm; end;
+    begin perform public.collect_reservation(r1, 'cash', null, 'sql test'); got := 'no error'; exception when others then got := sqlerrm; end;
     names := array_append(names, 'collect twice refused'::text); oks := array_append(oks, got = 'not_accepted'); details := array_append(details, got);
 
     perform set_config('request.jwt.claims', json_build_object('sub', c1, 'role', 'authenticated', 'is_anonymous', true)::text, true);
@@ -167,7 +167,7 @@ begin
     select effective_status into got from public.reservation_details where id = r4;
     names := array_append(names, 'accepted past expires_at reads expired'::text); oks := array_append(oks, got = 'expired'); details := array_append(details, coalesce(got, 'absent'));
 
-    begin perform public.mark_reservation_collected(r4); got := 'no error'; exception when others then got := sqlerrm; end;
+    begin perform public.collect_reservation(r4, 'cash', null, 'sql test'); got := 'no error'; exception when others then got := sqlerrm; end;
     names := array_append(names, 'expired cannot be collected'::text); oks := array_append(oks, got = 'reservation_expired'); details := array_append(details, got);
 
     perform set_config('request.jwt.claims', json_build_object('sub', c2, 'role', 'authenticated', 'is_anonymous', true)::text, true);
@@ -184,7 +184,7 @@ begin
     perform set_config('role', 'postgres', true);
     update public.inventory set quantity = 1 where pharmacy_id = ph and medicine_id = m;
     perform set_config('role', 'authenticated', true);
-    begin perform public.mark_reservation_collected(r5); got := 'no error'; exception when others then got := sqlerrm; end;
+    begin perform public.collect_reservation(r5, 'cash', null, 'sql test'); got := 'no error'; exception when others then got := sqlerrm; end;
     names := array_append(names, 'pick-up with too little stock refused'::text); oks := array_append(oks, got = 'insufficient_stock'); details := array_append(details, got);
 
     select status into got from public.reservations where id = r5;

@@ -14,6 +14,8 @@ declare
   a uuid; s1 uuid; m1 uuid; cust uuid; i1 uuid := gen_random_uuid();
   t1 uuid := gen_random_uuid(); t2 uuid := gen_random_uuid(); t3 uuid := gen_random_uuid();
   l1 uuid; l2 uuid; l3 uuid; c1 uuid; cur integer; other integer;
+  real_today text;                                   -- 088: the definition put back after each use
+  as_day_d text;
   j jsonb; j2 jsonb; k uuid; got text; q numeric; q2 numeric;
   today date := (now() at time zone 'Africa/Nouakchott')::date;
   -- The last weekday before today (a sale sent late may be 7 days old at most). Nouakchott = UTC.
@@ -25,6 +27,10 @@ begin
     d := today - 1;
     while extract(isodow from d) > 5 loop d := d - 1; end loop;
     t0 := d::timestamp at time zone 'Africa/Nouakchott';
+    -- 088 refuses a correction on a past day. To correct the sales of d as on that day, private.today_nkc() answers d
+    -- for those steps only, and is put back after them. All of it is rolled back with the test.
+    real_today := pg_get_functiondef('private.today_nkc()'::regprocedure);
+    as_day_d := format('create or replace function private.today_nkc() returns date language sql stable set search_path = '''' as $q$ select date %L $q$', d);
     insert into auth.users (id, email, aud, role, is_anonymous, raw_user_meta_data) values
       (o, 't082.o@dawai.test', 'authenticated', 'authenticated', false, '{"full_name":"O 082"}'),
       (w, 't082.w@dawai.test', 'authenticated', 'authenticated', false, '{"full_name":"W 082"}'),
@@ -77,6 +83,9 @@ begin
     names := array_append(names, 'shift 1 closed: its two sales are marked, not the one of shift 2'::text); oks := array_append(oks, got = 'true,true,false'); details := array_append(details, got);
 
     step := 'the worker';
+    perform set_config('role', 'postgres', true);
+    execute as_day_d;
+    perform set_config('role', 'authenticated', true);
     perform set_config('request.jwt.claims', as_w, true);
     begin perform public.change_sale_price(a, l1, 100, 90); got := 'no error'; exception when others then got := sqlerrm; end;
     names := array_append(names, 'price of a sale of the closed shift: refused'::text); oks := array_append(oks, got = 'day_closed'); details := array_append(details, got);
@@ -85,7 +94,7 @@ begin
     begin perform public.add_sale_item(a, gen_random_uuid(), t1, m1, 1); got := 'no error'; exception when others then got := sqlerrm; end;
     names := array_append(names, 'adding to a sale of the closed shift: refused'::text); oks := array_append(oks, got = 'day_closed'); details := array_append(details, got);
     begin perform public.return_sale(a, gen_random_uuid(), t1); got := 'no error'; exception when others then got := sqlerrm; end;
-    names := array_append(names, 'returning a sale of the closed shift: refused'::text); oks := array_append(oks, got = case when d < today - 2 then 'return_too_late' else 'day_closed' end); details := array_append(details, got);
+    names := array_append(names, 'returning a sale of the closed shift: refused'::text); oks := array_append(oks, got = 'day_closed'); details := array_append(details, got);
     j := public.change_sale_price(a, l2, 100, 110);
     names := array_append(names, 'price of a sale of the open shift: accepted'::text); oks := array_append(oks, (j ->> 'total')::numeric = 220 and (j ->> 'closes')::int = 0); details := array_append(details, j::text);
     j := public.add_sale_item(a, gen_random_uuid(), t2, m1, 1);
@@ -104,6 +113,9 @@ begin
     begin perform public.change_sale_payments(a, t1, '[{"method":"bankily","amount":180}]'); got := 'no error'; exception when others then got := sqlerrm; end;
     names := array_append(names, 'payment of the closed shift asks to confirm'::text); oks := array_append(oks, got = 'day_closed_confirm'); details := array_append(details, got);
 
+    perform set_config('role', 'postgres', true);
+    execute real_today;
+    perform set_config('role', 'authenticated', true);
     step := 'money moving now';
     -- Today: a closing of the shift open now, and one of another shift number.
     perform set_config('role', 'postgres', true);
@@ -131,9 +143,15 @@ begin
 
     step := 'the whole day';
     perform public.close_cash(a, d, '[{"method":"cash","counted":0}]');
+    perform set_config('role', 'postgres', true);
+    execute as_day_d;
+    perform set_config('role', 'authenticated', true);
     perform set_config('request.jwt.claims', as_w, true);
     begin perform public.change_sale_price(a, l2, 110, 120); got := 'no error'; exception when others then got := sqlerrm; end;
     names := array_append(names, 'a closing of the whole day still locks every shift'::text); oks := array_append(oks, got = 'day_closed'); details := array_append(details, got);
+    perform set_config('role', 'postgres', true);
+    execute real_today;
+    perform set_config('role', 'authenticated', true);
 
     raise exception 'rollback_test';
   exception

@@ -65,7 +65,7 @@ begin
     names := array_append(names, 'worker, sold today: accepted'::text); oks := array_append(oks, got = 'no error'); details := array_append(details, got);
     perform set_config('request.jwt.claims', as_o, true);
     begin perform public.return_sale(a, gen_random_uuid(), t3); got := 'no error'; exception when others then got := sqlerrm; end;
-    names := array_append(names, 'owner: no limit on the server'::text); oks := array_append(oks, got = 'no error'); details := array_append(details, got);
+    names := array_append(names, 'owner, sold 3 days ago: too late as well (088)'::text); oks := array_append(oks, got = 'return_too_late'); details := array_append(details, got);
 
     step := 'a closed past day';
     perform public.close_cash(a, today - 2, '[{"method":"cash","counted":300}]');

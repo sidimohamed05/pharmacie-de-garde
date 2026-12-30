@@ -254,8 +254,8 @@ begin
     r1 := (public.create_reservation(ph, m1, 2, 'Aminetou', '22456789') ->> 'id')::uuid;
     perform set_config('request.jwt.claims', as_w, true);
     perform public.accept_reservation(r1);
-    perform public.mark_reservation_collected(r1);
-    begin perform public.mark_reservation_collected(r1); got := 'no error'; exception when others then got := sqlerrm; end;
+    perform public.collect_reservation(r1, 'cash', null, 'sql test');
+    begin perform public.collect_reservation(r1, 'cash', null, 'sql test'); got := 'no error'; exception when others then got := sqlerrm; end;
     perform set_config('role', 'postgres', true);
     select count(*) into n from private.sales where reservation_id = r1;
     names := array_append(names, 'a collected reservation cannot be sold twice'::text);

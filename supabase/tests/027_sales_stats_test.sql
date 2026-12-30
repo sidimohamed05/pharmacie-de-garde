@@ -146,7 +146,7 @@ begin
     perform set_config('request.jwt.claims', as_w, true);
     perform public.accept_reservation(r1);
     perform set_config('request.jwt.claims', as_o, true);
-    perform public.mark_reservation_collected(r1);
+    perform public.collect_reservation(r1, 'cash', null, 'sql test');
     perform set_config('role', 'postgres', true);
     select s.quantity || ' @ ' || s.unit_price || ' ' || s.source || ' ' || (s.sold_by = o) into got from private.sales s where s.reservation_id = r1;
     names := array_append(names, 'collected reservation = a sale at the current price'::text); oks := array_append(oks, got = '1 @ 200.00 reservation true'); details := array_append(details, coalesce(got, 'null'));

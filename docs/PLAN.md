@@ -640,3 +640,8 @@ Tout est collé dans Supabase, testé (toutes les lignes « نجح »), le code 
 ### 2026-12-30 — افتتاحية وإصلاحات (فرع `fixes-splash`) — ⏳ دُفع للمعاينة، **لا دمج في v2 قبل موافقة المستخدم**
 - افتتاحية متحركة، عدّادات على الخادم (حدّ 1000)، DCI للدواء الجديد في الفاتورة، إيصال 80/58mm/A4 بشعار وعنوان.
 - **087_purchase_dci_invoice_address** ⏳ لم تُلصق (محلياً 5/5). مسح بصمات الوجه: استعلام يشغّله المستخدم. التفاصيل: `docs/REPORT-fixes-splash.md`.
+
+### 2026-12-30 — Limites imposées par le serveur (branche `server-hardening`) — ⏳ **porte de fusion : pas de fusion dans v2 sans accord**
+- **088_server_limits** ⏳ à coller (puis `088_server_limits_test.sql`, 29 lignes). Exige 086. Ferme `mark_reservation_collected` et `_here` (revoke, réversible) ; prix, ajout de ligne et mode de paiement : vente du jour seulement, pour tous les rôles (`sale_not_today`) ; retour/annulation : 3 jours pour tous (le propriétaire confirme toujours une caisse fermée).
+- Tests anciens adaptés à 088 (014, 015, 027, 029, 034, 052, 059, 067, 082, 085) : après 088 ils décrivent le nouveau comportement. 082 fait répondre `private.today_nkc()` un jour passé pendant quelques étapes (annulé avec le test) : ne pas le lancer en production sans besoin.
+- Local (Docker) : tout passe sauf 4 échecs déjà présents avant (015_clock_wrappers, 017, 035, 037). 85/85, build et lint (avertissements existants) sans erreur. Non essayé sur l'aperçu.
