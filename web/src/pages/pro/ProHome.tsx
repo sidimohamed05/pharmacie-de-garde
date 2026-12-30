@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { Bell, Check, Clock, KeyRound, LoaderCircle, LogIn, LogOut, Package, PackagePlus, Phone as PhoneIcon, ScanBarcode, Settings, Store, TriangleAlert, type LucideIcon, Wallet, ShoppingCart } from 'lucide-react'
+import { Bell, Check, Clock, KeyRound, LoaderCircle, LogIn, LogOut, Package, Phone as PhoneIcon, ScanBarcode, Settings, Store, TriangleAlert, type LucideIcon, Wallet } from 'lucide-react'
 import { HolderLine } from '../../citizen/HolderLine'
 import { Link, Navigate, useSearchParams } from 'react-router'
 import { useAuth } from '../../auth/context'
@@ -27,8 +27,6 @@ import { useMyPresence, usePresentCount, useStockAlerts } from '../../pro/summar
 import { ExpiryCard } from '../../pro/ExpiryCard'
 import { StatsCard } from '../../pro/stats/StatsCard'
 import { DueInvoicesCard } from '../../pro/purchases/DueInvoicesCard'
-import { stockInPath } from '../../pro/purchases/stockIn'
-import { useCanStockIn } from '../../pro/useCanStockIn'
 
 function useDisplayName(): string {
   const { user } = useAuth()
@@ -352,7 +350,6 @@ function Dashboard({ membership, name, subscription }: { membership: Membership;
   const [feedback, setFeedback] = useState<Feedback>(null)
   const owner = isManagerRole(membership.role)
   const viewer = membership.role === 'viewer'
-  const canStockIn = useCanStockIn()
   const present = usePresentCount(membership.pharmacy_id)
   const alerts = useStockAlerts(membership.pharmacy_id)
   const alertCount = alerts ? alerts.low + alerts.out : alerts
@@ -384,27 +381,19 @@ function Dashboard({ membership, name, subscription }: { membership: Membership;
           {(owner || membership.role === 'viewer') && <StatsCard pharmacyId={membership.pharmacy_id} />}
           <ExpiryCard pharmacyId={membership.pharmacy_id} />
 
-          <nav aria-label={t.proHome.shortcuts} className="grid grid-cols-2 gap-2.5">
-            {membership.role !== 'viewer' && (
-            <Link to="/pro/sell" className="flex flex-col gap-3 rounded-[22px] bg-navy p-4 text-white hover:bg-navy-deep focus-visible:outline-3 focus-visible:outline-teal">
-              <span className="flex size-11 items-center justify-center rounded-control bg-lime text-navy">
-                <ScanBarcode size={22} aria-hidden="true" />
-              </span>
-              <span className="text-[15px] font-bold">{t.proHome.sell}</span>
-            </Link>
+          {/* Receiving goods has one button, at the top of the stock; finance has no place in the bottom bar. */}
+          <nav aria-label={t.proHome.shortcuts} className={`grid gap-2.5 ${viewer ? 'grid-cols-2' : 'grid-cols-3'}`}>
+            {!viewer && (
+              <Link to="/pro/sell" className="flex flex-col gap-3 rounded-[22px] bg-navy p-4 text-white hover:bg-navy-deep focus-visible:outline-3 focus-visible:outline-teal">
+                <span className="flex size-11 items-center justify-center rounded-control bg-lime text-navy">
+                  <ScanBarcode size={22} aria-hidden="true" />
+                </span>
+                <span className="text-[15px] font-bold">{t.proHome.sell}</span>
+              </Link>
             )}
-            <Link to="/pro/stock" className="flex flex-col gap-3 rounded-[22px] bg-white p-4 hover:ring-2 hover:ring-teal focus-visible:outline-3 focus-visible:outline-teal">
-              <span className="flex size-11 items-center justify-center rounded-control bg-teal-soft text-teal-dark">
-                <Package size={22} aria-hidden="true" />
-              </span>
-              <span className="text-[15px] font-bold">{t.proNav.stock}</span>
-            </Link>
-          </nav>
-          {/* Receiving goods stays one tap away (without that right: the purchases list); finance has no place in the bottom bar. */}
-          <div className="grid grid-cols-2 gap-2.5">
             {(
               [
-                canStockIn ? [stockInPath(), PackagePlus, t.purchases.stockIn] : ['/pro/purchases', ShoppingCart, t.proNav.purchases],
+                ['/pro/stock', Package, t.proNav.stock],
                 ['/pro/transactions', Wallet, t.proNav.finance],
               ] as [string, LucideIcon, string][]
             ).map(([to, Icon, label]) => (
@@ -415,7 +404,7 @@ function Dashboard({ membership, name, subscription }: { membership: Membership;
                 <span className="text-[15px] font-bold">{label}</span>
               </Link>
             ))}
-          </div>
+          </nav>
         </div>
 
         {/* Computer: the requests stay in view next to the dashboard. */}

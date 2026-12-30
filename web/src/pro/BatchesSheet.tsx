@@ -23,13 +23,12 @@ const MAX_QUANTITY = 100000
 /**
  * The dated batches of one medicine in the stock: date, boxes, state; the owner receives a new batch
  * (quantity + date) or removes one (an expired batch, usually). The boxes without a date are what is
- * left of the total quantity. `startAdding`: opens on the new-batch form (the « + » of the stock row).
+ * left of the total quantity.
  */
 export function BatchesSheet({
   pharmacyId,
   item,
   canEdit,
-  startAdding,
   cost,
   onClose,
   onChanged,
@@ -39,7 +38,6 @@ export function BatchesSheet({
   pharmacyId: string
   item: StockItem | null
   canEdit: boolean
-  startAdding: boolean
   /** Expiry and batch number read from a DataMatrix on the box: the new-batch form starts with them (editable). */
   onClose: () => void
   /** The stock changed (a batch added or removed): the list behind the sheet reloads. */
@@ -48,7 +46,7 @@ export function BatchesSheet({
   const { t } = useI18n()
   return (
     <BottomSheet open={item !== null} onClose={onClose} title={item ? t.expiry.batchesTitle.replace('{name}', item.medicine.name) : ''}>
-      {item && <BatchesBody key={item.medicine_id} pharmacyId={pharmacyId} item={item} canEdit={canEdit} startAdding={startAdding} cost={cost} onChanged={onChanged} />}
+      {item && <BatchesBody key={item.medicine_id} pharmacyId={pharmacyId} item={item} canEdit={canEdit} cost={cost} onChanged={onChanged} />}
     </BottomSheet>
   )
 }
@@ -57,7 +55,6 @@ function BatchesBody({
   pharmacyId,
   item,
   canEdit,
-  startAdding,
   cost,
   onChanged,
 }: {
@@ -65,14 +62,13 @@ function BatchesBody({
   pharmacyId: string
   item: StockItem
   canEdit: boolean
-  startAdding: boolean
   onChanged: (notice: string) => void
 }) {
   const { t } = useI18n()
   const tx = t.expiry
   const [batches, setBatches] = useState<StockBatch[] | null>(null)
   const [total, setTotal] = useState(item.quantity)
-  const [adding, setAdding] = useState(startAdding)
+  const [adding, setAdding] = useState(false)
   const [dating, setDating] = useState(false)
   const [busyId, setBusyId] = useState<number | null>(null)
   const [error, setError] = useState<string | null>(null)

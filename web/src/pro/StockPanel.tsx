@@ -147,14 +147,13 @@ function ExpiryLine({ summary, quantity, onOpen, name, disabled }: { summary: Ex
   )
 }
 
-/** Owner row control: − / number (typed directly, saved on Enter or blur) / +. */
+/** Owner row control: − / number (typed directly, saved on Enter or blur) / +. A count correction: the added box has no date. */
 function QuantityControl({
   item,
   busy,
   locked,
   onAdjust,
   onSet,
-  onAddBatch,
 }: {
   item: StockItem
   busy: boolean
@@ -162,8 +161,6 @@ function QuantityControl({
   locked: boolean
   onAdjust: (delta: number) => void
   onSet: (quantity: number) => void
-  /** « + » opens the new-batch form, where the expiry date can be entered (optional). */
-  onAddBatch: () => void
 }) {
   const { t } = useI18n()
   const [draft, setDraft] = useState<string | null>(null)
@@ -208,10 +205,9 @@ function QuantityControl({
       <button
         type="button"
         className={iconButtonClass}
-        aria-label={`${t.expiry.addBatch} — ${name}`}
-        title={t.expiry.addBatch}
+        aria-label={`${t.pro.stock.increase} — ${name}`}
         disabled={busy || locked || item.quantity >= MAX_QUANTITY}
-        onClick={onAddBatch}
+        onClick={() => onAdjust(1)}
       >
         <Plus size={18} aria-hidden="true" />
       </button>
@@ -411,7 +407,7 @@ function Stock({ cacheKey, pharmacyId, canEdit, filter: controlledFilter, onFilt
   const [summary, setSummary] = useState<Map<string, ExpirySummary>>(kept?.summary ?? new Map())
   const [costs, setCosts] = useState<Map<string, number>>(kept?.costs ?? new Map())
   const [withdrawItem, setWithdrawItem] = useState<StockItem | null>(null)
-  const [batchesItem, setBatchesItem] = useState<{ item: StockItem; adding: boolean } | null>(null)
+  const [batchesItem, setBatchesItem] = useState<StockItem | null>(null)
   const [scanOpen, setScanOpen] = useState(false)
   const [unnamed, setUnnamed] = useState<Set<string>>(kept?.unnamed ?? new Set())
 
@@ -729,7 +725,7 @@ function Stock({ cacheKey, pharmacyId, canEdit, filter: controlledFilter, onFilt
                     )}
                     <StockBadge quantity={item.quantity} />
                   </span>
-                  <ExpiryLine disabled={!fresh} summary={summary.get(item.medicine_id)} quantity={item.quantity} onOpen={() => setBatchesItem({ item, adding: false })} name={item.medicine.name} />
+                  <ExpiryLine disabled={!fresh} summary={summary.get(item.medicine_id)} quantity={item.quantity} onOpen={() => setBatchesItem(item)} name={item.medicine.name} />
                   {canEdit && fresh && filter === 'unnamed' && (
                     <UnnamedForm pharmacyId={pharmacyId} medicineId={item.medicine_id} label={item.medicine.name} onNamed={(name) => named(item.medicine_id, name)} />
                   )}
@@ -742,7 +738,6 @@ function Stock({ cacheKey, pharmacyId, canEdit, filter: controlledFilter, onFilt
                       locked={!fresh}
                       onAdjust={(d) => void adjust(item.medicine_id, d)}
                       onSet={(q) => void setStock(item.medicine_id, q)}
-                      onAddBatch={() => setBatchesItem({ item, adding: true })}
                     />
                     <button
                       type="button"
@@ -837,12 +832,11 @@ function Stock({ cacheKey, pharmacyId, canEdit, filter: controlledFilter, onFilt
         />
       )}
       <BatchesSheet
-        key={batchesItem ? `${batchesItem.item.medicine_id}-${batchesItem.adding}` : 'closed'}
+        key={batchesItem?.medicine_id ?? 'closed'}
         pharmacyId={pharmacyId}
-        item={batchesItem?.item ?? null}
+        item={batchesItem}
         canEdit={canEdit}
-        startAdding={batchesItem?.adding ?? false}
-        cost={batchesItem ? costs.get(batchesItem.item.medicine_id) : undefined}
+        cost={batchesItem ? costs.get(batchesItem.medicine_id) : undefined}
         onClose={() => setBatchesItem(null)}
         onChanged={(message) => {
           setNotice(message)
