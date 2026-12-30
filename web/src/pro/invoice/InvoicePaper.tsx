@@ -45,7 +45,17 @@ export function InvoicePaper({ invoice, width }: { invoice: SaleInvoice; width: 
           {header.name}
         </p>
         {header.address && <p dir="auto">{header.address}</p>}
-        {header.phones.length > 0 && <p>Tél : {header.phones.map(formatPhone).join('  ·  ')}</p>}
+        {header.phones.length > 0 && (
+          // A number is never cut in two: a line breaks between numbers only.
+          <p className="flex flex-wrap justify-center gap-x-2">
+            <span>Tél :</span>
+            {header.phones.map((phone) => (
+              <span key={phone} className="whitespace-nowrap">
+                {formatPhone(phone)}
+              </span>
+            ))}
+          </p>
+        )}
         {header.nif && <p>NIF : {header.nif}</p>}
       </header>
 
