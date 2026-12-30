@@ -1,10 +1,9 @@
-import { PackageMinus, CalendarClock, CalendarOff, CircleX, FileUp, LoaderCircle, Minus, PackagePlus, Pencil, Plus, ScanBarcode, Search, ShoppingCart, Tag as TagIcon, Trash2, TriangleAlert } from 'lucide-react'
+import { PackageMinus, CalendarClock, CalendarOff, CircleX, FileUp, LoaderCircle, Minus, Pencil, Plus, ScanBarcode, Search, Tag as TagIcon, Trash2, TriangleAlert } from 'lucide-react'
 import { useDeferredValue, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
-import { Link, useNavigate } from 'react-router'
-import { Alert, Button, Form, TextField } from '../components/Form'
+import { Link } from 'react-router'
+import { Alert, Button, Form } from '../components/Form'
 import { BottomSheet } from '../components/ui/BottomSheet'
 import { BarcodeInput } from './BarcodeInput'
-import { scanNote } from './boxScan'
 import { StockScanButton, StockScanSheet } from './StockScan'
 import { Ltr, Num, Price } from '../components/Numbers'
 import { Plural, Template } from '../components/Template'
@@ -12,12 +11,8 @@ import { useAuth } from '../auth/context'
 import { useI18n } from '../i18n/context'
 import { fold, searchText } from '../lib/search'
 import {
-  addMedicine,
-  addStockBatch,
   adjustStock,
-  findSimilarMedicines,
   getPharmacyCatalog,
-  getPriceMemory,
   getStockCosts,
   getStock,
   getStockExpirySummary,
@@ -32,27 +27,19 @@ import {
   subscribeStock,
   type CatalogMedicine,
   type ExpirySummary,
-  type PriceMemory,
-  type SimilarMedicine,
   type StockItem,
 } from '../data'
 import { settle } from '../lib/settle'
 import { proErrorMessage } from './errors'
 import { LOW_STOCK_THRESHOLD } from './stockLevels'
-import { costOk, parseCost, parsePrice, priceText } from './price'
+import { costOk, parsePrice, priceText } from './price'
 import { PriceTrio, priceChangeNotice } from './PriceTrio'
-import { MedicineSuggestBox } from './MedicineSuggestBox'
 import { useMembership } from './membership'
 import { BatchesSheet } from './BatchesSheet'
 import { WithdrawalLogButton, WithdrawSheet } from './Withdrawals'
-import { ExpiryField } from './ExpiryField'
 import { ExpiryDate } from './ExpiryDate'
 import { UnnamedForm } from './UnnamedForm'
 import { StockAlertExportButton } from './StockAlertExportButton'
-import { PriceHint } from './purchases/PriceHint'
-import { stockInPath } from './purchases/stockIn'
-import { StockInLink } from './purchases/StockInLink'
-import { expiryProblem } from '../lib/expiry'
 
 /** At or below this quantity a medicine is shown as "low". */
 export { LOW_STOCK_THRESHOLD } from './stockLevels'
@@ -233,103 +220,6 @@ function QuantityControl({
 }
 
 type AddResult = string | null // error message, or null when done
-/** Boxes already on the shelf: no supplier, no money. A purchase goes through « إدخال بضاعة ». */
-type AddInput = { quantity: number; barcode: string; price: number; expiresOn: string; batchNo: string; cost?: number }
-
-/** Step 2 of « Add a medicine »: the chosen reference medicine, its quantity and (optionally) its barcode. */
-function ChosenMedicineForm({
-  pharmacyId,
-  medicine,
-  onAdd,
-  onBack,
-}: {
-  pharmacyId: string
-  medicine: Medicine
-  onAdd: (input: AddInput) => Promise<AddResult>
-  onBack: () => void
-}) {
-  const { t } = useI18n()
-  const [quantity, setQuantity] = useState('')
-  const [expiresOn, setExpiresOn] = useState('')
-  const [batchNo, setBatchNo] = useState('')
-  // The sale price is the pharmacy's own: never pre-filled with the registry price (shown under the field as a comparison).
-  const [price, setPrice] = useState('')
-  const [cost, setCost] = useState('')
-  const [barcode, setBarcode] = useState('')
-  const [scanned, setScanned] = useState<string | null>(null)
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const [memory, setMemory] = useState<PriceMemory>()
-
-  useEffect(() => {
-    let active = true
-    getPriceMemory(pharmacyId, [medicine.id], null)
-      .then((m) => active && setMemory(m[medicine.id]))
-      .catch(() => undefined)
-    return () => {
-      active = false
-    }
-  }, [pharmacyId, medicine.id])
-
-  const submit = async (event: FormEvent) => {
-    event.preventDefault()
-    const n = parseQuantity(quantity)
-    const p = parsePrice(price)
-    if (n === null || n < 1 || p === null || expiryProblem(expiresOn) !== null || !costOk(cost)) return
-    setBusy(true)
-    setError(await onAdd({ quantity: n, barcode: barcode.trim(), price: p, expiresOn, batchNo: batchNo.trim(), ...(parseCost(cost) ? { cost: parseCost(cost)! } : {}) }))
-    setBusy(false)
-  }
-
-  return (
-    <Form onSubmit={submit} className="flex flex-col gap-3">
-      <div className="flex items-center justify-between gap-3 rounded-control border border-teal bg-teal-soft p-3">
-        <MedicineLabel m={medicine} />
-        <button type="button" className="min-h-11 shrink-0 text-sm text-navy underline" onClick={onBack}>
-          {t.pro.stock.change}
-        </button>
-      </div>
-      <StockInLink to={stockInPath({ medicineId: medicine.id })} />
-      <h3 className="font-semibold">{t.pro.stock.onShelfTitle}</h3>
-      <TextField
-        label={t.pro.stock.quantity}
-        inputMode="numeric"
-        dir="ltr"
-        required
-        autoFocus
-        value={quantity}
-        onChange={(e) => setQuantity(e.target.value.replace(/\D/g, '').slice(0, 6))}
-      />
-      <ExpiryField value={expiresOn} onChange={setExpiresOn} />
-      <TextField label={t.expiry.batchNo} dir="ltr" maxLength={40} value={batchNo} onChange={(e) => setBatchNo(e.target.value)} hint={t.expiry.batchNoHint} />
-      <PriceTrio sale={price} onSale={setPrice} cost={cost} onCost={setCost} official={medicine.official_price} />
-      <PriceHint memory={memory} onUse={(unitCost) => setCost(String(unitCost))} />
-      {!medicine.barcode && (
-        <BarcodeInput
-          value={barcode}
-          onChange={setBarcode}
-          hint={t.pro.stock.barcodeHint}
-          onScanned={(info) => {
-            if (info.expiry) setExpiresOn(info.expiry)
-            if (info.lot) setBatchNo(info.lot)
-            setScanned(scanNote(t, info))
-          }}
-        />
-      )}
-      {scanned && <Alert kind="info">{scanned}</Alert>}
-      {error && <Alert kind="error">{error}</Alert>}
-      <Button
-        type="submit"
-        loading={busy}
-        loadingLabel={t.pro.adding}
-        disabled={(parseQuantity(quantity) ?? 0) < 1 || parsePrice(price) === null || expiryProblem(expiresOn) !== null || !costOk(cost)}
-      >
-        <PackagePlus size={18} aria-hidden="true" />
-        {t.pro.stock.addToStock}
-      </Button>
-    </Form>
-  )
-}
 
 /** Owner: add or change the barcode of a medicine already in stock (link_barcode: kept in this pharmacy). */
 function BarcodeSheet({
@@ -479,311 +369,6 @@ function PriceLabel({ item, onEdit, disabled }: { item: StockItem; onEdit?: () =
   )
 }
 
-type AddStep = { kind: 'search' } | { kind: 'chosen'; medicine: Medicine } | { kind: 'new' }
-
-/**
- * Owner: « Add a medicine » sheet. A free name field; the national registry only suggests (right name, barcode).
- * Pick a suggestion, or add what was typed (after « Did you mean…? », 026). Citizens see it at once.
- */
-function AddMedicineSheet({
-  pharmacyId,
-  open,
-  onClose,
-  catalog,
-  stockIds,
-  onAdd,
-  onCreate,
-  findSimilar,
-}: {
-  pharmacyId: string
-  open: boolean
-  onClose: () => void
-  catalog: Medicine[]
-  stockIds: Set<string>
-  onAdd: (medicineId: string, input: AddInput) => Promise<AddResult>
-  onCreate: (input: NewMedicineInput) => Promise<AddResult>
-  findSimilar: (name: string, form: string) => Promise<SimilarMedicine[]>
-}) {
-  const { t } = useI18n()
-  const [step, setStep] = useState<AddStep>({ kind: 'search' })
-  const [query, setQuery] = useState('')
-  const text = query.trim()
-  const close = () => {
-    setStep({ kind: 'search' })
-    setQuery('')
-    onClose()
-  }
-  const done = (error: AddResult) => {
-    if (error === null) close()
-    return error
-  }
-  const navigate = useNavigate()
-  // A new name that was bought: « Did you mean…? » first, as for one already on the shelf.
-  const [similar, setSimilar] = useState<SimilarMedicine[] | null>(null)
-  const [checking, setChecking] = useState(false)
-  const [checkError, setCheckError] = useState<string | null>(null)
-  const buyNew = async () => {
-    setChecking(true)
-    setCheckError(null)
-    const found = await settle(findSimilar(text, ''))
-    setChecking(false)
-    if (found.error) return setCheckError(proErrorMessage(found.error, t))
-    const list = found.data as SimilarMedicine[]
-    if (list.length > 0) return setSimilar(list)
-    navigate(stockInPath({ name: text }))
-  }
-
-  return (
-    <BottomSheet open={open} onClose={close} title={step.kind === 'new' ? t.pro.stock.newMedicineTitle : t.pro.stock.addButton}>
-      {/* Built only while open: the search index of the whole catalog is not prepared for a closed sheet. */}
-      {!open ? null : similar ? (
-        <SimilarList
-          list={similar}
-          onChoose={(medicine) => navigate(stockInPath({ medicineId: medicine.id }))}
-          onCreateAnyway={() => navigate(stockInPath({ name: text }))}
-          onEdit={() => setSimilar(null)}
-          busy={false}
-          error={null}
-        />
-      ) : step.kind === 'chosen' ? (
-        <ChosenMedicineForm
-          pharmacyId={pharmacyId}
-          medicine={step.medicine}
-          onAdd={async (input) => done(await onAdd(step.medicine.id, input))}
-          onBack={() => setStep({ kind: 'search' })}
-        />
-      ) : step.kind === 'new' ? (
-        <NewMedicineForm
-          initialName={text}
-          onCreate={async (input) => done(await onCreate(input))}
-          onCancel={() => setStep({ kind: 'search' })}
-          findSimilar={findSimilar}
-          onChoose={(medicine) => setStep({ kind: 'chosen', medicine })}
-        />
-      ) : (
-        <div className="flex flex-col gap-3">
-          <MedicineSuggestBox
-            pharmacyId={pharmacyId}
-            items={catalog}
-            stockIds={stockIds}
-            disabledIds={stockIds}
-            value={query}
-            onChange={setQuery}
-            onPick={(m) => setStep({ kind: 'chosen', medicine: m })}
-            label={t.pro.stock.medicineName}
-            placeholder={t.pro.stock.searchCatalogPlaceholder}
-            hint={t.pro.stock.searchReferenceHint}
-            noMatch={t.pro.stock.noReferenceMatch}
-            renderEnd={(m) =>
-              stockIds.has(m.id) ? (
-                <span className="text-xs font-medium text-slate">{t.pro.stock.alreadyInStock}</span>
-              ) : (
-                <Plus size={18} aria-hidden="true" className="text-navy" />
-              )
-            }
-          />
-          {/* The registry only suggests: whatever is typed can be added as it is. */}
-          <Button type="button" disabled={text.length < 2} onClick={() => setStep({ kind: 'new' })}>
-            <PackagePlus size={18} aria-hidden="true" />
-            {text.length < 2 ? t.pro.stock.addByName : <Template text={t.pro.stock.addNamed} values={{ name: <bdi>{text}</bdi> }} />}
-          </Button>
-          {text.length >= 2 && (
-            <Button type="button" variant="secondary" loading={checking} onClick={() => void buyNew()}>
-              <ShoppingCart size={18} aria-hidden="true" />
-              <Template text={t.pro.stock.boughtNamed} values={{ name: <bdi>{text}</bdi> }} />
-            </Button>
-          )}
-          {checkError && <Alert kind="error">{checkError}</Alert>}
-        </div>
-      )}
-    </BottomSheet>
-  )
-}
-
-type NewMedicineInput = { name: string; dci: string; form: string } & AddInput
-
-/** « Did you mean…? »: close medicines, before a new one is created. */
-function SimilarList({
-  list,
-  onChoose,
-  onCreateAnyway,
-  onEdit,
-  busy,
-  error,
-}: {
-  list: SimilarMedicine[]
-  onChoose: (medicine: Medicine) => void
-  onCreateAnyway: () => void
-  onEdit: () => void
-  busy: boolean
-  error: string | null
-}) {
-  const { t } = useI18n()
-  return (
-    <div className="flex flex-col gap-3" aria-live="polite">
-      <div>
-        <h3 className="font-display text-lg font-extrabold">{t.pro.stock.didYouMean}</h3>
-        <p className="text-sm text-slate">{t.pro.stock.didYouMeanText}</p>
-      </div>
-      <ul className="flex flex-col divide-y divide-edge rounded-control border border-edge">
-        {list.map((m) => (
-          <li key={m.id}>
-            <button
-              type="button"
-              disabled={m.in_stock}
-              className="flex min-h-12 w-full items-center justify-between gap-3 px-3 py-2 text-start hover:bg-teal-soft disabled:cursor-default disabled:hover:bg-transparent"
-              onClick={() => onChoose(m)}
-            >
-              <MedicineLabel m={m} />
-              {m.in_stock ? (
-                <span className="shrink-0 text-xs font-medium text-slate">{t.pro.stock.alreadyInStock}</span>
-              ) : (
-                <span className="inline-flex shrink-0 items-center gap-1 text-sm font-semibold text-teal-dark">
-                  <Plus size={16} aria-hidden="true" />
-                  {t.pro.stock.useThis}
-                </span>
-              )}
-            </button>
-          </li>
-        ))}
-      </ul>
-      {error && <Alert kind="error">{error}</Alert>}
-      <div className="flex flex-wrap gap-2">
-        <Button type="button" variant="secondary" loading={busy} loadingLabel={t.pro.adding} onClick={onCreateAnyway}>
-          <PackagePlus size={18} aria-hidden="true" />
-          {t.pro.stock.createAnyway}
-        </Button>
-        <Button type="button" variant="secondary" onClick={onEdit}>
-          {t.pro.stock.back}
-        </Button>
-      </div>
-    </div>
-  )
-}
-
-/** Owner: medicine missing from the national reference. Checks « Did you mean…? » first. */
-function NewMedicineForm({
-  initialName,
-  onCreate,
-  onCancel,
-  findSimilar,
-  onChoose,
-}: {
-  initialName: string
-  onCreate: (input: NewMedicineInput) => Promise<AddResult>
-  onCancel: () => void
-  findSimilar: (name: string, form: string) => Promise<SimilarMedicine[]>
-  onChoose: (medicine: Medicine) => void
-}) {
-  const { t } = useI18n()
-  const [error, setError] = useState<string | null>(null)
-  const [name, setName] = useState(initialName)
-  const [dci, setDci] = useState('')
-  const [form, setForm] = useState('')
-  const [barcode, setBarcode] = useState('')
-  const [scanned, setScanned] = useState<string | null>(null)
-  const [quantity, setQuantity] = useState('')
-  const [price, setPrice] = useState('')
-  const [expiresOn, setExpiresOn] = useState('')
-  const [batchNo, setBatchNo] = useState('')
-  const [cost, setCost] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [similar, setSimilar] = useState<SimilarMedicine[] | null>(null)
-
-  const create = async (n: number, p: number) => {
-    setBusy(true)
-    setError(await onCreate({ name, dci, form, barcode, quantity: n, price: p, expiresOn, batchNo: batchNo.trim(), ...(parseCost(cost) ? { cost: parseCost(cost)! } : {}) }))
-    setBusy(false)
-  }
-
-  const submit = async (event: FormEvent) => {
-    event.preventDefault()
-    const n = parseQuantity(quantity)
-    const p = parsePrice(price)
-    if (n === null || n < 1 || p === null || expiryProblem(expiresOn) !== null || !costOk(cost)) return
-    setBusy(true)
-    setError(null)
-    const found = await settle(findSimilar(name.trim(), form.trim()))
-    setBusy(false)
-    if (found.error) {
-      setError(proErrorMessage(found.error, t))
-      return
-    }
-    const list = found.data as SimilarMedicine[]
-    if (list.length > 0) {
-      setSimilar(list)
-      return
-    }
-    await create(n, p)
-  }
-
-  if (similar) {
-    return (
-      <SimilarList
-        list={similar}
-        onChoose={onChoose}
-        onCreateAnyway={() => {
-          const n = parseQuantity(quantity)
-          const p = parsePrice(price)
-          if (n !== null && n >= 1 && p !== null) void create(n, p)
-        }}
-        onEdit={() => {
-          setSimilar(null)
-          setError(null)
-        }}
-        busy={busy}
-        error={error}
-      />
-    )
-  }
-
-  return (
-    <Form onSubmit={submit} className="flex flex-col gap-3">
-      <p className="text-sm text-slate">{t.pro.stock.newMedicineNote}</p>
-      <TextField label={t.pro.stock.medicineName} dir="ltr" required minLength={2} maxLength={200} value={name} onChange={(e) => setName(e.target.value)} hint={t.pro.stock.medicineNameHint} />
-      <TextField label={t.pro.stock.dci} dir="ltr" value={dci} onChange={(e) => setDci(e.target.value)} hint={t.pro.stock.dciHint} />
-      <TextField label={t.pro.stock.form} dir="ltr" value={form} onChange={(e) => setForm(e.target.value)} hint={t.pro.stock.formHint} />
-      <BarcodeInput
-        value={barcode}
-        onChange={setBarcode}
-        hint={t.pro.stock.barcodeHint}
-        onScanned={(info) => {
-          if (info.expiry) setExpiresOn(info.expiry)
-          if (info.lot) setBatchNo(info.lot)
-          setScanned(scanNote(t, info))
-        }}
-      />
-      {scanned && <Alert kind="info">{scanned}</Alert>}
-      <TextField
-        label={t.pro.stock.quantity}
-        dir="ltr"
-        inputMode="numeric"
-        required
-        value={quantity}
-        onChange={(e) => setQuantity(e.target.value.replace(/\D/g, '').slice(0, 6))}
-      />
-      <ExpiryField value={expiresOn} onChange={setExpiresOn} />
-      <TextField label={t.expiry.batchNo} dir="ltr" maxLength={40} value={batchNo} onChange={(e) => setBatchNo(e.target.value)} hint={t.expiry.batchNoHint} />
-      <PriceTrio sale={price} onSale={setPrice} cost={cost} onCost={setCost} />
-      {error && <Alert kind="error">{error}</Alert>}
-      <div className="flex flex-wrap gap-2">
-        <Button
-          type="submit"
-          loading={busy}
-          loadingLabel={t.pro.stock.checkingSimilar}
-          disabled={(parseQuantity(quantity) ?? 0) < 1 || parsePrice(price) === null || expiryProblem(expiresOn) !== null || !costOk(cost)}
-        >
-          <PackagePlus size={18} aria-hidden="true" />
-          {t.pro.stock.addToStock}
-        </Button>
-        <Button type="button" variant="secondary" onClick={onCancel}>
-          {t.pro.stock.back}
-        </Button>
-      </div>
-    </Form>
-  )
-}
-
 type StockPanelProps = {
   pharmacyId: string
   canEdit: boolean
@@ -821,13 +406,12 @@ function Stock({ cacheKey, pharmacyId, canEdit, filter: controlledFilter, onFilt
   const [busyId, setBusyId] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
-  const [adding, setAdding] = useState(false)
   const [barcodeItem, setBarcodeItem] = useState<StockItem | null>(null)
   const [priceItem, setPriceItem] = useState<StockItem | null>(null)
   const [summary, setSummary] = useState<Map<string, ExpirySummary>>(kept?.summary ?? new Map())
   const [costs, setCosts] = useState<Map<string, number>>(kept?.costs ?? new Map())
   const [withdrawItem, setWithdrawItem] = useState<StockItem | null>(null)
-  const [batchesItem, setBatchesItem] = useState<{ item: StockItem; adding: boolean; prefill?: { expiry: string | null; lot: string | null } } | null>(null)
+  const [batchesItem, setBatchesItem] = useState<{ item: StockItem; adding: boolean } | null>(null)
   const [scanOpen, setScanOpen] = useState(false)
   const [unnamed, setUnnamed] = useState<Set<string>>(kept?.unnamed ?? new Set())
 
@@ -947,36 +531,6 @@ function Stock({ cacheKey, pharmacyId, canEdit, filter: controlledFilter, onFilt
     if (res !== undefined) setItems((list) => list?.filter((i) => i.medicine_id !== item.medicine_id) ?? null)
   }
 
-  const addFromCatalog = async (medicineId: string, input: AddInput): Promise<AddResult> => {
-    setError(null)
-    setNotice(null)
-    // A new batch: quantity + expiry date (034).
-    const added = await settle(addStockBatch(pharmacyId, medicineId, { quantity: input.quantity, expiresOn: input.expiresOn, batchNo: input.batchNo, price: input.price, cost: input.cost }))
-    if (added.error) return proErrorMessage(added.error, t)
-    const m = catalog.find((c) => c.id === medicineId)
-    setNotice(t.pro.stock.addedNotice.replace('{name}', m?.name ?? ''))
-    if (input.barcode) {
-      // The medicine is in stock already: a refused barcode is reported on the page, not lost.
-      const linked = await settle(linkBarcode(pharmacyId, medicineId, input.barcode))
-      if (linked.error) setError(`${t.pro.stock.barcodeNotSaved} ${proErrorMessage(linked.error, t)}`)
-      else setCatalog(await fetchCatalog(pharmacyId))
-    }
-    await reload()
-    return null
-  }
-
-  const createMedicine = async (input: NewMedicineInput): Promise<AddResult> => {
-    setError(null)
-    setNotice(null)
-    const created = await settle(addMedicine(pharmacyId, input))
-    if (created.error) return proErrorMessage(created.error, t)
-    const { name } = created.data as { id: string; name: string }
-    setNotice(t.pro.stock.addedNotice.replace('{name}', name))
-    setCatalog(await fetchCatalog(pharmacyId))
-    await reload()
-    return null
-  }
-
   const saveBarcode = async (medicineId: string, barcode: string): Promise<AddResult> => {
     setError(null)
     setNotice(null)
@@ -999,7 +553,6 @@ function Stock({ cacheKey, pharmacyId, canEdit, filter: controlledFilter, onFilt
     return null
   }
 
-  const stockIds = useMemo(() => new Set((items ?? []).map((i) => i.medicine_id)), [items])
   const counts = useMemo(() => {
     const list = items ?? []
     return {
@@ -1115,13 +668,7 @@ function Stock({ cacheKey, pharmacyId, canEdit, filter: controlledFilter, onFilt
             )}
           </div>
           {canEdit && (
-            <div className="flex flex-wrap gap-2">
-              <StockScanButton disabled={!fresh} onClick={() => setScanOpen(true)} />
-              <Button type="button" variant="secondary" disabled={!fresh} onClick={() => setAdding(true)}>
-                <Plus size={18} aria-hidden="true" />
-                {t.pro.stock.addButton}
-              </Button>
-            </div>
+            <StockScanButton disabled={!fresh} onClick={() => setScanOpen(true)} />
           )}
         </div>
 
@@ -1250,18 +797,6 @@ function Stock({ cacheKey, pharmacyId, canEdit, filter: controlledFilter, onFilt
       </section>
 
       {canEdit && (
-        <AddMedicineSheet
-          pharmacyId={pharmacyId}
-          open={adding}
-          onClose={() => setAdding(false)}
-          catalog={catalog}
-          stockIds={stockIds}
-          onAdd={addFromCatalog}
-          onCreate={createMedicine}
-          findSimilar={(name, form) => findSimilarMedicines(pharmacyId, name, form)}
-        />
-      )}
-      {canEdit && (
         <BarcodeSheet
           item={barcodeItem}
           ownBarcode={barcodeItem ? (barcodes.get(barcodeItem.medicine_id) ?? null) : null}
@@ -1275,14 +810,14 @@ function Stock({ cacheKey, pharmacyId, canEdit, filter: controlledFilter, onFilt
           pharmacyId={pharmacyId}
           open={scanOpen}
           onClose={() => setScanOpen(false)}
-          onFound={(medicine, info) => {
+          onFound={(medicine) => {
             setScanOpen(false)
+            // Finding only: the box leads to its row. Receiving goods is « إدخال بضاعة ».
             const found = items?.find((i) => i.medicine_id === medicine.id)
+            setNotice(found ? null : t.barcodes.notInStock.replace('{name}', medicine.name))
             if (found) {
-              setNotice(null)
-              setBatchesItem({ item: found, adding: true, prefill: { expiry: info.expiry, lot: info.lot } })
-            } else {
-              setNotice(t.barcodes.notInStock.replace('{name}', medicine.name))
+              setFilter('all')
+              setQuery(found.medicine.name)
             }
           }}
         />
@@ -1302,12 +837,11 @@ function Stock({ cacheKey, pharmacyId, canEdit, filter: controlledFilter, onFilt
         />
       )}
       <BatchesSheet
-        key={batchesItem ? `${batchesItem.item.medicine_id}-${batchesItem.adding}-${batchesItem.prefill?.lot ?? ''}` : 'closed'}
+        key={batchesItem ? `${batchesItem.item.medicine_id}-${batchesItem.adding}` : 'closed'}
         pharmacyId={pharmacyId}
         item={batchesItem?.item ?? null}
         canEdit={canEdit}
         startAdding={batchesItem?.adding ?? false}
-        prefill={batchesItem?.prefill}
         cost={batchesItem ? costs.get(batchesItem.item.medicine_id) : undefined}
         onClose={() => setBatchesItem(null)}
         onChanged={(message) => {

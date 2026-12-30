@@ -1,5 +1,5 @@
 import { ArrowRightLeft, Ban, History, LoaderCircle, Receipt, Search, TriangleAlert, Tag, Undo2, PackagePlus, Wallet, MapPinOff } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { Link, Navigate, useSearchParams } from 'react-router'
 import { Alert, Button } from '../../components/Form'
 import { DateText, Num, Price, TimeOfDay, Distance } from '../../components/Numbers'
@@ -32,7 +32,7 @@ import { PeriodPicker, usePeriod } from '../../pro/period'
 import { FinanceTabs } from '../../pro/FinanceTabs'
 import { ProPage } from '../../pro/ProPage'
 import { useNow } from '../../hooks/useNow'
-import { nouakchottToday } from '../../lib/days'
+import { addDays, nouakchottToday } from '../../lib/days'
 import { ExportButton } from '../../pro/sales/ExportButton'
 import { InvoiceSheet } from '../../pro/invoice/InvoiceSheet'
 import { methodTone, useMethods } from '../../pro/sales/methods'
@@ -52,52 +52,66 @@ export default function TransactionsPage() {
   return (
     <ProPage title={t.transactions.title} subtitle={<bdi>{membership.pharmacy.name}</bdi>} icon={Receipt} back="/pro" trail={[{ label: t.proNav.home, to: '/pro' }]}>
       <FinanceTabs />
-      <Log key={membership.pharmacy_id} pharmacyId={membership.pharmacy_id} canSeeProfit={membership.role !== 'worker'} />
-    </ProPage>
-  )
-}
-
-/**
- * /pro/sell/today — the sales of the current day, the only ones that may still be corrected. Who may correct what
- * is the server's answer on each card (a worker: his own). The day restriction is this screen's.
- */
-export function TodaySalesPage() {
-  const { t } = useI18n()
-  const { membership, loading } = useMembership()
-  // The day changes under a page left open: yesterday's sales leave the list.
-  useNow(60_000)
-  const today = nouakchottToday()
-  if (loading) return null
-  if (!membership || membership.status !== 'active' || membership.role === 'viewer') return <Navigate to="/pro" replace />
-  return (
-    <ProPage title={t.transactions.today} subtitle={<bdi>{membership.pharmacy.name}</bdi>} icon={Receipt} back="/pro/sell" width="narrow">
       <Log
-        key={`${membership.pharmacy_id}-${today}`}
+        key={membership.pharmacy_id}
         pharmacyId={membership.pharmacy_id}
         canSeeProfit={membership.role !== 'worker'}
-        today={today}
+        canIssue={membership.role !== 'viewer'}
         canEditHeader={isManagerRole(membership.role)}
       />
     </ProPage>
   )
 }
 
-/** With `today` the cards can be corrected; without it the log is read only, with its export. */
+/** A sale may be returned or cancelled for this many days, its own included. Corrections: the same day only. */
+const RETURN_DAYS = 3
+
+/**
+ * /pro/sell/recent — the sales of the last days, where they are corrected. Today's: price, added item, payment,
+ * return, cancellation. Older ones: return and cancellation only. Who may do what is the server's answer on each
+ * card (a worker: his own); the day limits are this screen's.
+ */
+export function RecentSalesPage() {
+  const { t } = useI18n()
+  const { membership, loading } = useMembership()
+  // The day changes under a page left open: the limits move with it.
+  useNow(60_000)
+  const today = nouakchottToday()
+  if (loading) return null
+  if (!membership || membership.status !== 'active' || membership.role === 'viewer') return <Navigate to="/pro" replace />
+  return (
+    <ProPage title={t.transactions.recent} subtitle={<bdi>{membership.pharmacy.name}</bdi>} icon={Receipt} back="/pro/sell" width="narrow">
+      <Log
+        key={`${membership.pharmacy_id}-${today}`}
+        pharmacyId={membership.pharmacy_id}
+        canSeeProfit={membership.role !== 'worker'}
+        recent={{ from: addDays(today, 1 - RETURN_DAYS), today }}
+        canIssue
+        canEditHeader={isManagerRole(membership.role)}
+      />
+    </ProPage>
+  )
+}
+
+/** With `recent` the cards can be corrected; without it the log is read only: invoices and the export. */
 function Log({
   pharmacyId,
   canSeeProfit,
-  today,
-  canEditHeader = false,
+  recent,
+  canIssue,
+  canEditHeader,
 }: {
   pharmacyId: string
   canSeeProfit: boolean
-  today?: string
-  canEditHeader?: boolean
+  recent?: { from: string; today: string }
+  canIssue: boolean
+  canEditHeader: boolean
 }) {
   const { t } = useI18n()
   const tt = t.transactions
   const [chosen, setPeriod] = usePeriod('7')
-  const period = today ? { kind: 'today' as const, from: today, to: today } : chosen
+  const isRecent = !!recent
+  const period = recent ? { kind: 'custom' as const, from: recent.from, to: recent.today } : chosen
   const [seller, setSeller] = useState('')
   const [text, setText] = useState('')
   const [query, setQuery] = useState('')
@@ -110,7 +124,7 @@ function Log({
   const [editing, setEditing] = useState<Ticket | null>(null)
   // Coming from a closing: only the sales corrected after it (?ids=…, with the day as the period).
   const params = useSearchParams()[0]
-  const ids = today ? null : params.get('ids')
+  const ids = recent ? null : params.get('ids')
   const [version, setVersion] = useState(0)
   const [giving, setGiving] = useState<{ ticket: Ticket; mode: 'cancel' | 'return' } | null>(null)
   // 071: the sale whose invoice is open.
@@ -145,14 +159,14 @@ function Log({
 
   useEffect(() => {
     let active = true
-    if (!canSeeProfit || today) return // a worker only sees his own sales (041), and today's list has no seller filter
+    if (!canSeeProfit || isRecent) return // a worker only sees his own sales (041), and the recent list has no seller filter
     getSellers(pharmacyId, period.from, period.to)
       .then((d) => active && setSellers(d))
       .catch(() => active && setSellers([]))
     return () => {
       active = false
     }
-  }, [pharmacyId, period.from, period.to, canSeeProfit, today])
+  }, [pharmacyId, period.from, period.to, canSeeProfit, isRecent])
 
   useEffect(() => {
     let active = true
@@ -227,8 +241,19 @@ function Log({
     return wanted ? all.filter((r) => wanted.has(r.id)) : all
   }
 
-  // Today's list: a sale of an earlier day listed for a return made today is not of today.
-  const shown = today ? (rows?.filter((r) => new Date(r.sold_at).toISOString().slice(0, 10) === today) ?? null) : rows
+  // The recent list: an older sale listed for a return made since is outside the limit.
+  const soldDay = (r: Ticket) => new Date(r.sold_at).toISOString().slice(0, 10)
+  const shown = recent ? (rows?.filter((r) => soldDay(r) >= recent.from) ?? null) : rows
+
+  const actionsOf = (r: Ticket) => ({
+    onInvoice: () => setInvoicing(r.id),
+    ...(recent && { onGiveBack: (mode: 'cancel' | 'return') => setGiving({ ticket: r, mode }) }),
+    ...(recent && soldDay(r) === recent.today && {
+      onChangePayment: () => setEditing(r),
+      onChangePrice: () => setRepricing(r),
+      onAddItem: () => setAdding(r),
+    }),
+  })
 
   const groups: { day: string; tickets: Ticket[] }[] = []
   for (const r of shown ?? []) {
@@ -239,7 +264,7 @@ function Log({
   }
   return (
     <>
-      {!today && (
+      {!recent && (
         <Link to="/pro/cash" className="inline-flex h-11 items-center gap-2 self-start rounded-control border border-edge bg-white px-4 font-semibold hover:bg-mist">
           <Wallet size={18} aria-hidden="true" />
           {t.till.title}
@@ -255,12 +280,12 @@ function Log({
           </Link>
         </div>
       ) : (
-        !today && <PeriodPicker period={period} onChange={setPeriod} />
+        !recent && <PeriodPicker period={period} onChange={setPeriod} />
       )}
-      {!today && <ExportButton key={ids ?? ''} ticketsFor={ticketsFor} fixed={ids ? period : null} canSeeProfit={canSeeProfit} methodName={name} />}
+      {!recent && <ExportButton key={ids ?? ''} ticketsFor={ticketsFor} fixed={ids ? period : null} canSeeProfit={canSeeProfit} methodName={name} />}
       {!canSeeProfit && <p className="rounded-card bg-white p-4 text-sm text-slate">{tt.ownOnly}</p>}
-      <div className={`gap-3 rounded-card bg-white p-4 ${ids ? 'hidden' : 'grid'} ${canSeeProfit && !today ? 'sm:grid-cols-2' : ''}`}>
-        {canSeeProfit && !today && (
+      <div className={`gap-3 rounded-card bg-white p-4 ${ids ? 'hidden' : 'grid'} ${canSeeProfit && !recent ? 'sm:grid-cols-2' : ''}`}>
+        {canSeeProfit && !recent && (
           <label className="flex flex-col gap-1.5 text-sm font-medium">
             {tt.seller}
             <select className={field} value={seller} onChange={(e) => setSeller(e.target.value)}>
@@ -284,7 +309,7 @@ function Log({
       </div>
 
       {error && <Alert kind="error">{error}</Alert>}
-      {!today && sums && (sums.operations > 0 || !!sums.returns?.count) && <SummaryBar sums={sums} canSeeProfit={canSeeProfit} methodName={name} />}
+      {!recent && sums && (sums.operations > 0 || !!sums.returns?.count) && <SummaryBar sums={sums} canSeeProfit={canSeeProfit} methodName={name} />}
       {!shown ? (
         !error && (
           <p role="status" className="inline-flex items-center gap-2 text-slate">
@@ -330,17 +355,8 @@ function Log({
                       flag={flags.get(r.id)}
                       canSeeProfit={canSeeProfit}
                       methodName={name}
-                      actions={
-                        today
-                          ? {
-                              onChangePayment: () => setEditing(r),
-                              onGiveBack: (mode) => setGiving({ ticket: r, mode }),
-                              onChangePrice: () => setRepricing(r),
-                              onAddItem: () => setAdding(r),
-                              onInvoice: () => setInvoicing(r.id),
-                            }
-                          : undefined
-                      }
+                      actions={actionsOf(r)}
+                      day={recent ? (soldDay(r) === recent.today ? t.group.periods.today : <DateText day={soldDay(r)} />) : undefined}
                     />
                   ))}
                 </ul>
@@ -360,7 +376,7 @@ function Log({
         )}
       </BottomSheet>
       <BottomSheet open={invoicing !== null} onClose={() => setInvoicing(null)} title={t.invoice.title} wide>
-        {invoicing && <InvoiceSheet key={invoicing} pharmacyId={pharmacyId} ticketId={invoicing} canIssue canEditHeader={canEditHeader} />}
+        {invoicing && <InvoiceSheet key={invoicing} pharmacyId={pharmacyId} ticketId={invoicing} canIssue={canIssue} canEditHeader={canEditHeader} />}
       </BottomSheet>
       <BottomSheet open={giving !== null} onClose={() => setGiving(null)} title={giving?.mode === 'cancel' ? t.returns.cancelSale : t.returns.returnItems}>
         {giving && (
@@ -473,25 +489,29 @@ function TicketCard({
   canSeeProfit,
   methodName,
   actions,
+  day,
 }: {
   ticket: Ticket
   flag?: SaleLocationFlag
   canSeeProfit: boolean
   methodName: (code: string) => string
-  /** Absent in the log: the card is read only. */
-  actions?: {
-    onChangePayment: () => void
-    onGiveBack: (mode: 'cancel' | 'return') => void
-    onChangePrice: () => void
-    onAddItem: () => void
+  /** The log gives the invoice alone: the card is read only. */
+  actions: {
     onInvoice: () => void
+    onGiveBack?: (mode: 'cancel' | 'return') => void
+    onChangePayment?: () => void
+    onChangePrice?: () => void
+    onAddItem?: () => void
   }
+  /** The recent list: the card's day, in plain sight. */
+  day?: ReactNode
 }) {
   const { t } = useI18n()
   const tt = t.transactions
   const tk = t.tickets
   return (
     <li className="flex flex-col gap-3 rounded-card bg-white p-4">
+      {day && <p className="self-start rounded-full bg-navy px-3 py-0.5 text-sm font-bold text-white">{day}</p>}
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <p className="flex flex-wrap items-baseline gap-x-2 text-2xl font-extrabold">
@@ -649,44 +669,42 @@ function TicketCard({
       {ticket.returns?.map((entry) => (
         <ReturnBlock key={entry.id} entry={entry} methodName={methodName} />
       ))}
-      {actions && (
-        <div className="flex flex-wrap gap-2">
-            <Button type="button" variant="secondary" onClick={actions.onInvoice}>
-              <Receipt size={18} aria-hidden="true" />
-              {t.invoice.get}
+      <div className="flex flex-wrap gap-2">
+        <Button type="button" variant="secondary" onClick={actions.onInvoice}>
+          <Receipt size={18} aria-hidden="true" />
+          {t.invoice.get}
+        </Button>
+        {actions.onChangePayment && ticket.can_change_payment && (
+          <Button type="button" variant="secondary" onClick={actions.onChangePayment}>
+            <ArrowRightLeft size={18} aria-hidden="true" />
+            {tk.changePayment}
+          </Button>
+        )}
+        {actions.onChangePrice && canOfferPriceChange(ticket) && (
+          <Button type="button" variant="secondary" onClick={actions.onChangePrice}>
+            <Tag size={18} aria-hidden="true" />
+            {t.priceChange.button}
+          </Button>
+        )}
+        {actions.onAddItem && ticket.additions !== undefined && canOfferPriceChange(ticket) && (
+          <Button type="button" variant="secondary" onClick={actions.onAddItem}>
+            <PackagePlus size={18} aria-hidden="true" />
+            {t.addItem.button}
+          </Button>
+        )}
+        {actions.onGiveBack && ticket.can_return && (
+          <>
+            <Button type="button" variant="secondary" onClick={() => actions.onGiveBack?.('cancel')}>
+              <Ban size={18} aria-hidden="true" />
+              {t.returns.cancelSale}
             </Button>
-            {ticket.can_change_payment && (
-              <Button type="button" variant="secondary" onClick={actions.onChangePayment}>
-                <ArrowRightLeft size={18} aria-hidden="true" />
-                {tk.changePayment}
-              </Button>
-            )}
-            {canOfferPriceChange(ticket) && (
-              <Button type="button" variant="secondary" onClick={actions.onChangePrice}>
-                <Tag size={18} aria-hidden="true" />
-                {t.priceChange.button}
-              </Button>
-            )}
-            {ticket.additions !== undefined && canOfferPriceChange(ticket) && (
-              <Button type="button" variant="secondary" onClick={actions.onAddItem}>
-                <PackagePlus size={18} aria-hidden="true" />
-                {t.addItem.button}
-              </Button>
-            )}
-            {ticket.can_return && (
-              <>
-                <Button type="button" variant="secondary" onClick={() => actions.onGiveBack('cancel')}>
-                  <Ban size={18} aria-hidden="true" />
-                  {t.returns.cancelSale}
-                </Button>
-                <Button type="button" variant="secondary" onClick={() => actions.onGiveBack('return')}>
-                  <Undo2 size={18} aria-hidden="true" />
-                  {t.returns.returnItems}
-                </Button>
-              </>
-            )}
-        </div>
-      )}
+            <Button type="button" variant="secondary" onClick={() => actions.onGiveBack?.('return')}>
+              <Undo2 size={18} aria-hidden="true" />
+              {t.returns.returnItems}
+            </Button>
+          </>
+        )}
+      </div>
     </li>
   )
 }

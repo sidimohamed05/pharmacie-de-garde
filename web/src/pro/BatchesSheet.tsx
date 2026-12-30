@@ -30,7 +30,6 @@ export function BatchesSheet({
   item,
   canEdit,
   startAdding,
-  prefill,
   cost,
   onClose,
   onChanged,
@@ -42,7 +41,6 @@ export function BatchesSheet({
   canEdit: boolean
   startAdding: boolean
   /** Expiry and batch number read from a DataMatrix on the box: the new-batch form starts with them (editable). */
-  prefill?: { expiry: string | null; lot: string | null }
   onClose: () => void
   /** The stock changed (a batch added or removed): the list behind the sheet reloads. */
   onChanged: (notice: string) => void
@@ -50,7 +48,7 @@ export function BatchesSheet({
   const { t } = useI18n()
   return (
     <BottomSheet open={item !== null} onClose={onClose} title={item ? t.expiry.batchesTitle.replace('{name}', item.medicine.name) : ''}>
-      {item && <BatchesBody key={item.medicine_id} pharmacyId={pharmacyId} item={item} canEdit={canEdit} startAdding={startAdding} prefill={prefill} cost={cost} onChanged={onChanged} />}
+      {item && <BatchesBody key={item.medicine_id} pharmacyId={pharmacyId} item={item} canEdit={canEdit} startAdding={startAdding} cost={cost} onChanged={onChanged} />}
     </BottomSheet>
   )
 }
@@ -60,7 +58,6 @@ function BatchesBody({
   item,
   canEdit,
   startAdding,
-  prefill,
   cost,
   onChanged,
 }: {
@@ -69,7 +66,6 @@ function BatchesBody({
   item: StockItem
   canEdit: boolean
   startAdding: boolean
-  prefill?: { expiry: string | null; lot: string | null }
   onChanged: (notice: string) => void
 }) {
   const { t } = useI18n()
@@ -221,7 +217,7 @@ function BatchesBody({
       {/* Receiving boxes: owner and worker (both enter the purchase and the sale price); a viewer never sees the form. */}
       {!isViewer &&
         (adding ? (
-          <NewBatchForm pharmacyId={pharmacyId} medicineId={item.medicine_id} salePrice={item.sale_price} prefill={prefill} onSave={added} onCancel={() => setAdding(false)} />
+          <NewBatchForm pharmacyId={pharmacyId} medicineId={item.medicine_id} salePrice={item.sale_price} onSave={added} onCancel={() => setAdding(false)} />
         ) : (
           <Button type="button" variant="secondary" className="self-start" onClick={() => setAdding(true)}>
             <PackagePlus size={18} aria-hidden="true" />
@@ -279,12 +275,12 @@ function DateForm({ pharmacyId, medicineId, undated, onSave, onCancel }: { pharm
   )
 }
 
-function NewBatchForm({ pharmacyId, medicineId, salePrice, prefill, onSave, onCancel }: { pharmacyId: string; medicineId: string; salePrice: number | null; prefill?: { expiry: string | null; lot: string | null }; onSave: (quantity: number, expiresOn: string, batchNo: string, cost: number | null, price: number | null) => Promise<string | null>; onCancel: () => void }) {
+function NewBatchForm({ pharmacyId, medicineId, salePrice, onSave, onCancel }: { pharmacyId: string; medicineId: string; salePrice: number | null; onSave: (quantity: number, expiresOn: string, batchNo: string, cost: number | null, price: number | null) => Promise<string | null>; onCancel: () => void }) {
   const { t } = useI18n()
   const tx = t.expiry
   const [quantity, setQuantity] = useState('')
-  const [expiresOn, setExpiresOn] = useState(prefill?.expiry ?? '')
-  const [batchNo, setBatchNo] = useState(prefill?.lot ?? '')
+  const [expiresOn, setExpiresOn] = useState('')
+  const [batchNo, setBatchNo] = useState('')
   const [cost, setCost] = useState('')
   const [price, setPrice] = useState(priceText(salePrice))
   const [busy, setBusy] = useState(false)

@@ -2,7 +2,7 @@ import { useAccountKind } from '../../auth/useAccountKind'
 import { ViewerLinksPanel } from '../../pro/ViewerLinksPanel'
 import { ViewerSettingsPage } from './ViewerPages'
 import { useEffect, useState, type ReactNode } from 'react'
-import { CreditCard, ChevronLeft, ChevronRight, LogOut, Package, House, Settings, ShieldCheck, ScanBarcode, Users } from 'lucide-react'
+import { CreditCard, ChevronLeft, ChevronRight, LogOut, Package, Settings, ShieldCheck, ScanBarcode, Users } from 'lucide-react'
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router'
 import { DeleteAccount } from '../../components/DeleteAccount'
 import { LanguageSwitcher } from '../../components/LanguageSwitcher'
@@ -23,6 +23,7 @@ import { ProPage } from '../../pro/ProPage'
 import { RequestsPanel } from '../../pro/RequestsPanel'
 import { SellTabs, TeamTabs } from '../../pro/HubTabs'
 import { StockInButton } from '../../pro/StockInButton'
+import { PurchasesLogButton } from '../../pro/PurchasesLogButton'
 import { SellLogButton } from '../../pro/SellLogButton'
 import { BackupPanel } from '../../pro/BackupPanel'
 import { SaleLocationPanel } from '../../pro/SaleLocationPanel'
@@ -72,7 +73,12 @@ export function StockPage() {
   return (
     <ActiveOnly>
       {(m) => (
-        <ProPage title={t.proNav.stock} subtitle={<bdi>{m.pharmacy.name}</bdi>} icon={Package} actions={<StockInButton />}>
+        <ProPage title={t.proNav.stock} subtitle={<bdi>{m.pharmacy.name}</bdi>} icon={Package} actions={
+          <>
+            <StockInButton />
+            <PurchasesLogButton />
+          </>
+        }>
           <StockPanel
             pharmacyId={m.pharmacy_id}
             canEdit={isManagerRole(m.role)}
@@ -159,11 +165,6 @@ export function AccountSection() {
         <span className="flex-1 font-semibold">{t.proSettings.language}</span>
         <LanguageSwitcher />
       </div>
-      <Link to="/" className={row}>
-        <House size={20} aria-hidden="true" className="text-teal-dark" />
-        <span className="flex-1 font-semibold">{t.proSettings.citizenView}</span>
-        <Chevron size={18} aria-hidden="true" className="text-slate" />
-      </Link>
       <Link to="/privacy" className={row}>
         <ShieldCheck size={20} aria-hidden="true" className="text-teal-dark" />
         <span className="flex-1 font-semibold">{t.privacy.title}</span>

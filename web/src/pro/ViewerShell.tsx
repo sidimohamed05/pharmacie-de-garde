@@ -9,7 +9,6 @@ import {
   Package,
   Settings,
   ShieldCheck,
-  Smartphone,
   Users,
   Wallet,
   type LucideIcon,
@@ -112,14 +111,6 @@ function Sidebar({ membership }: { membership: Membership | null }) {
         {SECTIONS.map((s) => item(s.key, s.to, s.icon, s.key === 'team' ? t.proNav.teamHub : tv.nav[s.key]))}
         <div className="mt-auto flex flex-col gap-1 pt-4">{item('settings', '/pro/settings', Settings, tv.nav.settings)}</div>
       </nav>
-      <Link
-        to="/"
-        onClick={() => setMode('citizen')}
-        className="mb-1 flex h-12 items-center gap-3 rounded-[14px] px-3 text-[15px] font-medium text-on-navy-muted hover:bg-white/8 hover:text-white focus-visible:outline-2 focus-visible:outline-lime"
-      >
-        <Smartphone size={20} aria-hidden="true" />
-        {t.proNav.citizenView}
-      </Link>
       {admin && (
         <Link
           to="/admin"
@@ -183,20 +174,12 @@ function ViewerContent({ membership, children }: { membership: Membership | null
   return membership?.status === 'active' ? <AccessGate membership={membership}>{children}</AccessGate> : <>{children}</>
 }
 
-/** Slim strips above the page (phone): back to the citizen side, and to /admin for a supervisor. */
+/** Slim strip above the page (phone): to /admin for a supervisor. */
 function MobileStrips() {
   const { t } = useI18n()
   const admin = useIsAdmin()
   return (
     <>
-      <Link
-        to="/"
-        onClick={() => setMode('citizen')}
-        className="flex h-10 items-center justify-center gap-2 bg-white text-sm font-semibold text-teal-dark focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-teal lg:hidden"
-      >
-        <Smartphone size={16} aria-hidden="true" />
-        {t.proNav.citizenView}
-      </Link>
       {admin && (
         <Link
           to="/admin"

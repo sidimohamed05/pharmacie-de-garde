@@ -6,6 +6,7 @@ import { getMySubscription, type MySubscription, isManagerRole } from '../data'
 import { useI18n } from '../i18n/context'
 import type { Membership } from './membership'
 import { StockInButton } from './StockInButton'
+import { PurchasesLogButton } from './PurchasesLogButton'
 
 const SubscriptionContext = createContext<MySubscription | null>(null)
 
@@ -56,8 +57,9 @@ function Locked({ sub, owner }: { sub: MySubscription | null; owner: boolean }) 
   return (
     <main className="mx-auto flex max-w-xl flex-col items-start gap-4 p-6">
       {stock && (
-        <div className="self-start empty:hidden">
+        <div className="flex flex-wrap items-center gap-2 self-start rounded-card bg-navy p-2 empty:hidden">
           <StockInButton />
+          <PurchasesLogButton />
         </div>
       )}
       <Lock size={32} aria-hidden="true" className="text-slate" />

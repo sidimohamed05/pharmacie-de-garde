@@ -10,7 +10,6 @@ import {
   BarChart3,
   Settings,
   ShieldCheck,
-  Smartphone,
   Users,
   Wallet,
   X,
@@ -59,8 +58,9 @@ function currentKey(pathname: string, worker: boolean): NavKey | undefined {
   if (pathname.startsWith('/pro/subscription')) return 'settings'
   if (isFinancePath(pathname)) return 'finance'
   if (pathname.startsWith('/pro/requests')) return 'sell'
-  // The purchases and the suppliers' directory are reached from the debts.
-  if (pathname.startsWith('/pro/purchases') || pathname.startsWith('/pro/suppliers')) return 'finance'
+  // The purchases are opened from the stock header, the suppliers' directory from the debts.
+  if (pathname.startsWith('/pro/purchases')) return 'stock'
+  if (pathname.startsWith('/pro/suppliers')) return 'finance'
   if (pathname.startsWith('/pro/clock')) return worker ? 'clock' : 'team'
   if (pathname.startsWith('/pro/attendance')) return 'team'
   return NAV.find((n) => n.key !== 'home' && pathname.startsWith(n.to))?.key
@@ -125,14 +125,6 @@ function Sidebar({ membership }: { membership: Membership }) {
           )
         })}
       </nav>
-      <Link
-        to="/"
-        onClick={() => setMode('citizen')}
-        className="mb-1 flex h-12 items-center gap-3 rounded-[14px] px-3 text-[15px] font-medium text-on-navy-muted hover:bg-white/8 hover:text-white focus-visible:outline-2 focus-visible:outline-lime"
-      >
-        <Smartphone size={20} aria-hidden="true" />
-        {t.proNav.citizenView}
-      </Link>
       {admin && (
         <Link
           to="/admin"
@@ -199,21 +191,6 @@ function MobileNav({ membership }: { membership: Membership }) {
 function ProPushPrompt() {
   const { t } = useI18n()
   return <PushPrompt text={t.push.proText} className="mx-4 mt-4 lg:mx-8" />
-}
-
-/** Phone: back to the citizen screens (the choice is remembered for the next launch). */
-function MobileCitizenLink() {
-  const { t } = useI18n()
-  return (
-    <Link
-      to="/"
-      onClick={() => setMode('citizen')}
-      className="flex h-10 items-center justify-center gap-2 bg-white text-sm font-semibold text-teal-dark focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-teal lg:hidden"
-    >
-      <Smartphone size={16} aria-hidden="true" />
-      {t.proNav.citizenView}
-    </Link>
-  )
 }
 
 /** Phone, supervisors only: the bottom bar is full, so the way to /admin is a slim strip above the page. */
@@ -283,7 +260,6 @@ function ActiveShell({ membership, children }: { membership: Membership; childre
       <div className="lg:flex">
         <Sidebar membership={membership} />
         <div className="pb-bottom-nav min-w-0 flex-1 lg:pb-12">
-          <MobileCitizenLink />
           <MobileAdminLink />
           <div className="px-4 pt-3 lg:hidden">
             <PharmacySwitcher />

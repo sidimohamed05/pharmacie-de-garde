@@ -115,7 +115,7 @@ export const router = createBrowserRouter([
               { path: '/pro/join', lazy: lazyNamed(() => import('./pages/pro/JoinPharmacy'), 'JoinPharmacy') },
               { path: '/pro/clock', lazy: lazyDefault(() => import('./pages/pro/ClockPage')) },
               { path: '/pro/sell', lazy: lazyDefault(() => import('./pages/pro/SellPage')) },
-              { path: '/pro/sell/today', lazy: lazyNamed(() => import('./pages/pro/TransactionsPage'), 'TodaySalesPage') },
+              { path: '/pro/sell/recent', lazy: lazyNamed(() => import('./pages/pro/TransactionsPage'), 'RecentSalesPage') },
             ],
           },
         ],

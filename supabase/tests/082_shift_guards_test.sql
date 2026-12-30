@@ -21,6 +21,7 @@ declare
   t0 timestamptz;
 begin
   begin
+    -- After 085 a worker's window is 3 days: on a Sunday or a Monday, d (a Friday) is outside it.
     d := today - 1;
     while extract(isodow from d) > 5 loop d := d - 1; end loop;
     t0 := d::timestamp at time zone 'Africa/Nouakchott';
@@ -84,7 +85,7 @@ begin
     begin perform public.add_sale_item(a, gen_random_uuid(), t1, m1, 1); got := 'no error'; exception when others then got := sqlerrm; end;
     names := array_append(names, 'adding to a sale of the closed shift: refused'::text); oks := array_append(oks, got = 'day_closed'); details := array_append(details, got);
     begin perform public.return_sale(a, gen_random_uuid(), t1); got := 'no error'; exception when others then got := sqlerrm; end;
-    names := array_append(names, 'returning a sale of the closed shift: refused'::text); oks := array_append(oks, got = 'day_closed'); details := array_append(details, got);
+    names := array_append(names, 'returning a sale of the closed shift: refused'::text); oks := array_append(oks, got = case when d < today - 2 then 'return_too_late' else 'day_closed' end); details := array_append(details, got);
     j := public.change_sale_price(a, l2, 100, 110);
     names := array_append(names, 'price of a sale of the open shift: accepted'::text); oks := array_append(oks, (j ->> 'total')::numeric = 220 and (j ->> 'closes')::int = 0); details := array_append(details, j::text);
     j := public.add_sale_item(a, gen_random_uuid(), t2, m1, 1);
@@ -113,12 +114,12 @@ begin
     perform set_config('request.jwt.claims', as_w, true);
     j := public.sale_tickets(a, d, d) -> 'tickets';
     select e ->> 'return_refusal' into got from jsonb_array_elements(j) e where (e ->> 'id')::uuid = t2;
-    names := array_append(names, 'another shift of today closed: the return stays allowed'::text); oks := array_append(oks, got is null); details := array_append(details, coalesce(got, 'allowed'));
+    names := array_append(names, 'another shift of today closed: the return stays allowed'::text); oks := array_append(oks, got is null or (d < today - 2 and got = 'return_too_late')); details := array_append(details, coalesce(got, 'allowed'));
     perform set_config('role', 'postgres', true);
     insert into private.cash_closes (id, pharmacy_id, day, closed_by, own_only, shift_no) values (gen_random_uuid(), a, today, o, false, cur);
     perform set_config('role', 'authenticated', true);
     begin perform public.return_sale(a, gen_random_uuid(), t2); got := 'no error'; exception when others then got := sqlerrm; end;
-    names := array_append(names, 'the shift open now closed: the worker''s return is refused'::text); oks := array_append(oks, got = 'day_closed'); details := array_append(details, got);
+    names := array_append(names, 'the shift open now closed: the worker''s return is refused'::text); oks := array_append(oks, got = case when d < today - 2 then 'return_too_late' else 'day_closed' end); details := array_append(details, got);
     perform set_config('request.jwt.claims', as_o, true);
     j := public.return_sale(a, gen_random_uuid(), t3, null, null, null, true);
     perform set_config('role', 'postgres', true);

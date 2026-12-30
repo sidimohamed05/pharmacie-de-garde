@@ -8,6 +8,9 @@ import { proErrorMessage } from './errors'
 
 type Row = SalePaymentMethod & { code_text: string }
 
+/** The return window is fixed at 3 days; the setting's column still asks for hours. */
+const RETURN_HOURS = 72
+
 /** Owner / co-owner: what a worker may do with prices, the accepted payment methods and their merchant codes (050). */
 export function SaleSettingsPanel({ pharmacyId }: { pharmacyId: string }) {
   const { t, lang } = useI18n()
@@ -19,7 +22,6 @@ export function SaleSettingsPanel({ pharmacyId }: { pharmacyId: string }) {
   const [canCredit, setCanCredit] = useState<boolean>()
   // undefined: the database does not know returns (067).
   const [canReturn, setCanReturn] = useState<boolean>()
-  const [hours, setHours] = useState('24')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [saved, setSaved] = useState(false)
@@ -32,7 +34,6 @@ export function SaleSettingsPanel({ pharmacyId }: { pharmacyId: string }) {
         setRows(s.methods.filter((m) => m.code !== 'credit').map((m) => ({ ...m, code_text: m.merchant_code ?? '' })))
         setCanCredit(s.worker_can_credit)
         setCanReturn(s.worker_can_return)
-        setHours(String(s.worker_return_hours ?? 24))
         setPrice({ workerCanEdit: s.worker_can_edit_price, workerMax: s.worker_max_discount })
       },
       (e: unknown) => active && setError(proErrorMessage(e, t)),
@@ -42,7 +43,6 @@ export function SaleSettingsPanel({ pharmacyId }: { pharmacyId: string }) {
     }
   }, [pharmacyId, t])
 
-  const valid = !canReturn || (Number(hours) >= 1 && Number(hours) <= 720)
   const change = (code: string, patch: Partial<Row>) => {
     setSaved(false)
     setRows((list) => list?.map((r) => (r.code === code ? { ...r, ...patch } : r)) ?? null)
@@ -50,7 +50,7 @@ export function SaleSettingsPanel({ pharmacyId }: { pharmacyId: string }) {
 
   const submit = async (event: FormEvent) => {
     event.preventDefault()
-    if (!rows || !valid) return
+    if (!rows) return
     setBusy(true)
     setError(null)
     setSaved(false)
@@ -60,7 +60,7 @@ export function SaleSettingsPanel({ pharmacyId }: { pharmacyId: string }) {
         methods: rows.map((r) => ({ code: r.code, enabled: r.enabled, merchant_code: r.code_text.trim() })),
       })
       if (canCredit !== undefined) await setCreditSettings(pharmacyId, canCredit)
-      if (canReturn !== undefined) await setReturnSettings(pharmacyId, canReturn, Math.min(720, Math.max(1, Number(hours) || 24)))
+      if (canReturn !== undefined) await setReturnSettings(pharmacyId, canReturn, RETURN_HOURS)
       setSaved(true)
     } catch (e) {
       setError(proErrorMessage(e, t))
@@ -102,18 +102,7 @@ export function SaleSettingsPanel({ pharmacyId }: { pharmacyId: string }) {
                 />
                 {t.returns.settingsWorker}
               </label>
-              {canReturn && (
-                <TextField
-                  label={t.returns.settingsHours}
-                  inputMode="numeric"
-                  dir="ltr"
-                  value={hours}
-                  onChange={(e) => {
-                    setHours(e.target.value.replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660)).replace(/\D/g, '').slice(0, 3))
-                    setSaved(false)
-                  }}
-                />
-              )}
+              {canReturn && <p className="text-sm text-slate">{t.returns.settingsWindow}</p>}
             </>
           )}
           <fieldset className="flex flex-col gap-2">
@@ -145,7 +134,7 @@ export function SaleSettingsPanel({ pharmacyId }: { pharmacyId: string }) {
       )}
       {error && <Alert kind="error">{error}</Alert>}
       {saved && <Alert kind="success">{ts.saved}</Alert>}
-      <Button type="submit" loading={busy} disabled={!rows || !valid} className="self-start">
+      <Button type="submit" loading={busy} className="self-start">
         <Save size={18} aria-hidden="true" />
         {ts.save}
       </Button>
