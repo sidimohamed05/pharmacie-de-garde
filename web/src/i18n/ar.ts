@@ -3096,8 +3096,6 @@ const ar = {
   },
   saleSettings: {
     title: 'البيع والدفع',
-    workerEdit: 'السماح للعامل بالخصم على مجموع البيع',
-    workerMax: 'أقصى نسبة خصم للعامل (%)',
     methods: 'وسائل الدفع المقبولة',
     merchant: 'رمز التاجر لوسيلة {method}',
     cashAlways: 'الكاش مقبول دائماً.',

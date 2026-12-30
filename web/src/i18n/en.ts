@@ -3098,8 +3098,6 @@ const en: Messages = {
   },
   saleSettings: {
     title: 'Sales and payments',
-    workerEdit: 'Let workers give a discount on the total',
-    workerMax: 'Largest discount of a worker (%)',
     methods: 'Accepted payment methods',
     merchant: 'Merchant code for {method}',
     cashAlways: 'Cash is always accepted.',

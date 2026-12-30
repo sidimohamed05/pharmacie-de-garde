@@ -13,10 +13,10 @@ export function SaleSettingsPanel({ pharmacyId }: { pharmacyId: string }) {
   const { t, lang } = useI18n()
   const ts = t.saleSettings
   const [rows, setRows] = useState<Row[] | null>(null)
-  const [canEdit, setCanEdit] = useState(false)
+  // No control here any more (the sale screen has no ticket discount): read, then saved back unchanged.
+  const [price, setPrice] = useState({ workerCanEdit: false, workerMax: 0 })
   // undefined: the database does not know credit sales.
   const [canCredit, setCanCredit] = useState<boolean>()
-  const [max, setMax] = useState('0')
   // undefined: the database does not know returns (067).
   const [canReturn, setCanReturn] = useState<boolean>()
   const [hours, setHours] = useState('24')
@@ -33,8 +33,7 @@ export function SaleSettingsPanel({ pharmacyId }: { pharmacyId: string }) {
         setCanCredit(s.worker_can_credit)
         setCanReturn(s.worker_can_return)
         setHours(String(s.worker_return_hours ?? 24))
-        setCanEdit(s.worker_can_edit_price)
-        setMax(String(s.worker_max_discount))
+        setPrice({ workerCanEdit: s.worker_can_edit_price, workerMax: s.worker_max_discount })
       },
       (e: unknown) => active && setError(proErrorMessage(e, t)),
     )
@@ -43,8 +42,7 @@ export function SaleSettingsPanel({ pharmacyId }: { pharmacyId: string }) {
     }
   }, [pharmacyId, t])
 
-  const percent = Number(max)
-  const valid = max !== '' && Number.isFinite(percent) && percent >= 0 && percent <= 100 && (!canReturn || (Number(hours) >= 1 && Number(hours) <= 720))
+  const valid = !canReturn || (Number(hours) >= 1 && Number(hours) <= 720)
   const change = (code: string, patch: Partial<Row>) => {
     setSaved(false)
     setRows((list) => list?.map((r) => (r.code === code ? { ...r, ...patch } : r)) ?? null)
@@ -58,8 +56,7 @@ export function SaleSettingsPanel({ pharmacyId }: { pharmacyId: string }) {
     setSaved(false)
     try {
       await setSaleSettings(pharmacyId, {
-        workerCanEdit: canEdit,
-        workerMax: percent,
+        ...price,
         methods: rows.map((r) => ({ code: r.code, enabled: r.enabled, merchant_code: r.code_text.trim() })),
       })
       if (canCredit !== undefined) await setCreditSettings(pharmacyId, canCredit)
@@ -77,30 +74,6 @@ export function SaleSettingsPanel({ pharmacyId }: { pharmacyId: string }) {
       <h2 className="font-semibold">{ts.title}</h2>
       {rows && (
         <>
-          <label className="flex min-h-11 items-center gap-3 text-sm font-medium">
-            <input
-              type="checkbox"
-              className="size-5 accent-navy"
-              checked={canEdit}
-              onChange={(e) => {
-                setCanEdit(e.target.checked)
-                setSaved(false)
-              }}
-            />
-            {ts.workerEdit}
-          </label>
-          {canEdit && (
-            <TextField
-              label={ts.workerMax}
-              inputMode="decimal"
-              dir="ltr"
-              value={max}
-              onChange={(e) => {
-                setMax(e.target.value.replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660)).replace(/[٫,]/g, '.').replace(/[^\d.]/g, '').slice(0, 6))
-                setSaved(false)
-              }}
-            />
-          )}
           {canCredit !== undefined && (
             <label className="flex min-h-11 items-center gap-3 text-sm font-medium">
               <input

@@ -3098,8 +3098,6 @@ const fr: Messages = {
   },
   saleSettings: {
     title: 'Vente et paiement',
-    workerEdit: 'Permettre aux employés de faire une remise sur le total',
-    workerMax: 'Remise maximale d’un employé (%)',
     methods: 'Moyens de paiement acceptés',
     merchant: 'Code marchand {method}',
     cashAlways: 'Les espèces sont toujours acceptées.',
