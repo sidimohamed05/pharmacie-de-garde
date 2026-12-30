@@ -515,7 +515,7 @@ const en: Messages = {
       has_returns: 'This invoice has a supplier return, so it cannot be cancelled. Return the rest instead.',
       boxes_sold: 'The invoice cannot be cancelled: part of its quantities left the stock.',
       not_your_sale: 'You can only change your own sales.',
-      sale_not_today: 'You can only change today’s sales. Ask the owner.',
+      sale_not_today: 'Only today’s sales can be changed.',
       day_closed: 'The till of this shift is closed. Ask the owner.',
       line_returned: 'Boxes of this item were returned: its price can no longer change.',
       price_changed: 'The price changed since the list was opened. Refresh it.',

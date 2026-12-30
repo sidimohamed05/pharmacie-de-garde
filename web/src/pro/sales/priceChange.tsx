@@ -15,7 +15,7 @@ import { netTotal } from './returns'
 
 /** Shown with the button absent: these members have nothing to change here. Undefined: before 077. */
 export const canOfferPriceChange = (ticket: Ticket) =>
-  ticket.price_refusal !== undefined && !['viewer_read_only', 'not_your_sale', 'sale_not_found', 'subscription_inactive'].includes(ticket.price_refusal ?? '')
+  ticket.price_refusal !== undefined && !['viewer_read_only', 'not_your_sale', 'sale_not_today', 'sale_not_found', 'subscription_inactive'].includes(ticket.price_refusal ?? '')
 
 /** « from X to Y (±Z) ». */
 export function Change({ from, to }: { from: number; to: number }) {

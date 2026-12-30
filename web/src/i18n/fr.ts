@@ -515,7 +515,7 @@ const fr: Messages = {
       has_returns: 'Cette facture a un retour fournisseur : elle ne peut pas être annulée. Retournez le reste.',
       boxes_sold: 'Facture non annulable : une partie des quantités est sortie du stock.',
       not_your_sale: 'Vous ne pouvez modifier que vos propres ventes.',
-      sale_not_today: 'Vous ne pouvez modifier que les ventes du jour. Demandez au propriétaire.',
+      sale_not_today: 'Seules les ventes du jour peuvent être modifiées.',
       day_closed: 'La caisse de cette équipe est clôturée. Demandez au propriétaire.',
       line_returned: 'Des boîtes de cet article ont été retournées : son prix ne change plus.',
       price_changed: 'Le prix a changé depuis l’ouverture de la liste. Actualisez.',

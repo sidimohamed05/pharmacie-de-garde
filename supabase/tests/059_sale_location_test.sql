@@ -140,11 +140,11 @@ begin
     perform set_config('role', 'authenticated', true);
 
     step := 'reservation';
-    begin perform public.mark_reservation_collected(r1); got := 'no error'; exception when others then got := sqlerrm; end;
-    begin perform public.mark_reservation_collected_here(r1, outside); more := 'no error'; exception when others then more := sqlerrm; end;
+    begin perform public.collect_reservation(r1, 'cash', null, 'sql test'); got := 'no error'; exception when others then got := sqlerrm; end;
+    begin perform public.collect_reservation(r1, 'cash', null, 'sql test', outside); more := 'no error'; exception when others then more := sqlerrm; end;
     names := array_append(names, 'collecting a reservation: refused without a position, and outside'::text);
     oks := array_append(oks, got = 'sale_location_required' and more = 'outside_pharmacy'); details := array_append(details, got || ' / ' || more);
-    j := public.mark_reservation_collected_here(r1, inside);
+    j := public.collect_reservation(r1, 'cash', null, 'sql test', inside);
     perform set_config('role', 'postgres', true);
     select status || ' ' || (ticket_id is not null) into got from private.sale_locations where reservation_id = r1;
     names := array_append(names, 'inside: collected, position kept on its ticket'::text); oks := array_append(oks, got = 'inside true'); details := array_append(details, coalesce(got, 'null'));
@@ -160,7 +160,7 @@ begin
     perform set_config('request.jwt.claims', as_w, true);
     j := public.sale_location_rule(a, dev);
     perform public.sell_cart_here(a, k6, one, 0, cash, null, null, null, dev);
-    perform public.mark_reservation_collected_here(r2, null, dev);
+    perform public.collect_reservation(r2, 'cash', null, 'sql test', null, dev);
     perform set_config('role', 'postgres', true);
     select count(*) into n from private.sale_locations where status = 'device' and device_id = d and (ticket_id = k6 or reservation_id = r2);
     names := array_append(names, 'on it, sale and collection need no position'::text);

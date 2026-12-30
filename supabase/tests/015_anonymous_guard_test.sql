@@ -24,7 +24,7 @@ declare
     'add_worker_by_email', 'get_join_code', 'set_stock', 'adjust_stock', 'remove_from_stock', 'add_medicine',
     'enroll_face', 'my_face_status', 'delete_my_face', 'check_in', 'check_out', 'set_pharmacy_settings',
     'sell_medicine', 'link_barcode', 'present_count', 'update_pharmacy',
-    'accept_reservation', 'reject_reservation', 'mark_reservation_collected'];
+    'accept_reservation', 'reject_reservation'];
   as_owner text;
   as_anon text;
 begin
@@ -75,6 +75,8 @@ begin
               from unnest(p.proargtypes::oid[]) with ordinality as a(t, k)) as nulls
       from pg_proc p join pg_namespace s on s.oid = p.pronamespace
       where s.nspname = 'public' and p.prosrc like '%private.assert_not_anonymous%'
+        -- 088: a function nobody may execute any more is closed, not guarded
+        and has_function_privilege('authenticated', p.oid, 'execute')
       order by p.proname
     loop
       begin execute format('select * from public.%I(%s)', f.name, f.nulls); got := 'no error'; exception when others then got := sqlerrm; end;
@@ -91,7 +93,7 @@ begin
       select 1 from pg_proc p join pg_namespace s on s.oid = p.pronamespace
       where s.nspname = 'public' and p.proname = e and p.prosrc like '%private.assert_not_anonymous%'
     );
-    names := array_append(names, 'all 23 pharmacist functions wrapped'::text); oks := array_append(oks, got is null); details := array_append(details, coalesce('missing in this database: ' || got, 'all present'));
+    names := array_append(names, 'all 22 pharmacist functions wrapped'::text); oks := array_append(oks, got is null); details := array_append(details, coalesce('missing in this database: ' || got, 'all present'));
 
     -- Every client-callable function in public is guarded, except the 5 a citizen needs
     -- (search_medicines: 020, get_pharmacy_services: 023, offline_catalog + offline_pharmacy_hours: 028).

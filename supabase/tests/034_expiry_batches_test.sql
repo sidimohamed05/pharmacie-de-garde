@@ -236,7 +236,7 @@ begin
     r1 := (public.create_reservation(ph, m2, 2, 'Aminetou', '22456789') ->> 'id')::uuid;
     perform set_config('request.jwt.claims', as_w, true);
     perform public.accept_reservation(r1);
-    perform public.mark_reservation_collected(r1);
+    perform public.collect_reservation(r1, 'cash', null, 'sql test');
     select string_agg(t.batch_no || ':' || t.quantity, ' ' order by t.expires_on) into got from public.medicine_batches(ph, m2) t;
     names := array_append(names, 'collected reservation takes the batch that expires first (R0 3 -> 1)'::text); oks := array_append(oks, got = 'R0:1 R1:3'); details := array_append(details, got);
 

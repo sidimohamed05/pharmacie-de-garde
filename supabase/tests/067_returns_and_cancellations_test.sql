@@ -220,7 +220,7 @@ begin
     values ('DW-T067', c, a, m2, 2, 'Client', '+22222000067', 'accepted', now(), now() + interval '30 minutes') returning id into res;
     perform set_config('role', 'authenticated', true);
     n := (select quantity from public.inventory where pharmacy_id = a and medicine_id = m2);
-    perform public.mark_reservation_collected(res);
+    perform public.collect_reservation(res, 'cash', null, 'sql test');
     select (e ->> 'id')::uuid into t6 from jsonb_array_elements(public.sale_tickets(a, today, today, null, null, 200) -> 'tickets') e
     where e ->> 'source' = 'reservation';
     perform public.return_sale(a, gen_random_uuid(), t6, null, null, null, true);

@@ -183,8 +183,8 @@ begin
     oks := array_append(oks, got = 'sale_not_today'); details := array_append(details, got);
     perform set_config('request.jwt.claims', as_o, true);
     begin perform public.change_sale_payments(a, k3, bank); got := 'ok'; exception when others then got := sqlerrm; end;
-    names := array_append(names, 'owner: yesterday''s sale (till not closed) can'::text);
-    oks := array_append(oks, got = 'ok'); details := array_append(details, got);
+    names := array_append(names, 'owner: yesterday''s sale cannot be changed either (088)'::text);
+    oks := array_append(oks, got = 'sale_not_today'); details := array_append(details, got);
     perform set_config('role', 'postgres', true);
     select coalesce(sum(revenue), 0) into q from private.sales_daily where pharmacy_id = a;
     names := array_append(names, 'revenue and stock are untouched (500 sold, 15 boxes left)'::text);

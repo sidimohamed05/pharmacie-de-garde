@@ -213,7 +213,7 @@ export type ItemAddition = {
   new_total: number
   closed_day: boolean
 }
-export type PriceRefusal = 'sale_not_found' | 'viewer_read_only' | 'not_your_sale' | 'sale_invoiced' | 'day_closed' | 'subscription_inactive'
+export type PriceRefusal = 'sale_not_found' | 'viewer_read_only' | 'not_your_sale' | 'sale_not_today' | 'sale_invoiced' | 'day_closed' | 'subscription_inactive'
 export type PriceChange = {
   at: string
   by: string | null
@@ -387,7 +387,7 @@ export async function changeSalePayments(pharmacyId: string, ticketId: string, p
 export type ReturnResult = { replayed: boolean; total: number; closes?: number; refunds: ReturnRefund[] }
 
 /**
- * Gives boxes back: items null = everything left on the sale. refundMethod null = as it was paid; a sale on credit
+ * Gives boxes back, within 3 days of the sale for every role (088): items null = everything left on the sale. refundMethod null = as it was paid; a sale on credit
  * lowers the customer's debt first. `key` is chosen by the phone: sent twice, recorded once. Needs a connection.
  * Errors: return_not_allowed, not_your_sale, return_too_late, day_closed, day_closed_confirm, already_returned,
  * invalid_quantity (details = sale line id), invalid_payment, method_not_enabled, sale_not_found, viewer_read_only,
@@ -418,9 +418,10 @@ export async function returnSale(
 }
 
 /**
- * 077. The price of one box of a sold line: the seller on his own sales, the owner / co-owner on any. Totals, profit,
+ * 077. The price of one box of a sold line: the seller on their own sales, the owner / co-owner on any; only on a
+ * sale of today (088). Totals, profit,
  * the money of the sale and the customer's debt follow; the quantity does not change.
- * Errors: invalid_price, sale_not_found, not_your_sale, sale_invoiced, day_closed, day_closed_confirm, line_returned,
+ * Errors: invalid_price, sale_not_found, not_your_sale, sale_not_today, sale_invoiced, day_closed, day_closed_confirm, line_returned,
  * price_changed, sale_returned, credit_not_allowed, debt_already_paid, sale_linked_gti, payment_mismatch,
  * debt_not_counted (079), viewer_read_only, subscription_inactive.
  */
