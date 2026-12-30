@@ -133,10 +133,9 @@ export default function UnregisteredPage() {
         {open && (
           <Decide
             group={open}
-            onDone={() => {
-              setOpen(null)
-              setReload((n) => n + 1)
-            }}
+            // Read again as soon as the server answers: the sheet may be closed with Esc or a tap outside.
+            onDecided={() => setReload((n) => n + 1)}
+            onDone={() => setOpen(null)}
           />
         )}
       </BottomSheet>
@@ -144,7 +143,7 @@ export default function UnregisteredPage() {
   )
 }
 
-function Decide({ group, onDone }: { group: UnregisteredGroup; onDone: () => void }) {
+function Decide({ group, onDecided, onDone }: { group: UnregisteredGroup; onDecided: () => void; onDone: () => void }) {
   const { t } = useI18n()
   const tu = t.unreg
   const [mode, setMode] = useState<'link' | UnregisteredDecision | null>(null)
@@ -175,6 +174,7 @@ function Decide({ group, onDone }: { group: UnregisteredGroup; onDone: () => voi
     try {
       const r = await reviewUnregistered(group.key, decision, targetId)
       setResult(tu.done.replace('{products}', String(r.products)).replace('{pharmacies}', String(r.pharmacies)))
+      onDecided()
     } catch (e) {
       setError(proErrorMessage(e, t))
       setBusy(false)

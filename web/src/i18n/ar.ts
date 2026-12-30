@@ -1898,6 +1898,7 @@ const ar = {
     ],
   },
   adminPanel: {
+    signOut: 'تسجيل الخروج',
     audit: 'سجل التدقيق',
     open: 'عرض',
     readOnly: 'للقراءة فقط',
@@ -1934,7 +1935,7 @@ const ar = {
     expiring: 'تنتهي خلال شهر',
     grace: 'مهلة',
     expired: 'منتهية',
-    suspended: 'معلّقة',
+    suspended: 'معطّلة',
     test: 'تجريبية',
     incomplete: 'تسجيل غير مكتمل',
     search: 'ابحث بالاسم أو المقاطعة أو المالك أو الهاتف',

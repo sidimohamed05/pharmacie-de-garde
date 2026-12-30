@@ -1,5 +1,5 @@
 import { Ban, CalendarCheck, CircleCheck, FlaskConical, Gift, LoaderCircle, Search, Store, Undo2 } from 'lucide-react'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { Link, useLocation } from 'react-router'
 import { Alert, Button, Form, TextField } from '../../components/Form'
 import { DayText, Num, Phone } from '../../components/Numbers'
@@ -39,7 +39,8 @@ function ActionSheet({ kind, p, onDone, onClose }: { kind: Kind; p: AdminPharmac
   const [error, setError] = useState<string | null>(null)
   const title = { trial: ta.grantTrial, activate: ta.activate, suspend: ta.suspend, unsuspend: ta.unsuspend, test: ta.markTest }[kind]
 
-  async function submit() {
+  async function submit(event: FormEvent) {
+    event.preventDefault() // otherwise the browser reloads the page and cuts the request
     if (kind === 'suspend' && !reason.trim()) {
       setError(ta.reasonRequired)
       return

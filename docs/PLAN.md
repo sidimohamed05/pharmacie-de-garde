@@ -650,3 +650,9 @@ Tout est collé dans Supabase, testé (toutes les lignes « نجح »), le code 
 - بُنيت على الموجود: `private.admins` و`admin_log` و`admin_suspend`. الجديد: عرض للقراءة، نسخة احتياطية، حذف صيدلية/حساب، `/admin/audit`.
 - **089_admin_panel** ⏳ لم تُلصق. الترتيب: 089 ← `089_admin_panel_test.sql` (34) ← 015. التفاصيل: `docs/REPORT-admin-panel.md`.
 - محلياً: البناء سليم، 85/85، فحص Chromium بخادم وهمي. لم تُجرَّب على المعاينة.
+
+## admin-panel — fixes after the merge of 089 (no migration)
+
+- /admin: the side column scrolls by itself and « sign out » stays visible at its bottom; on a phone it closes every page.
+- The action sheet of /admin/pharmacies submitted natively (page reload, request cut): fixed. Also read again: « unregistered » after a decision, the two-step banner after linking the app.
+- Pushed to admin-panel only; not merged into v2.

@@ -1900,6 +1900,7 @@ const en: Messages = {
     ],
   },
   adminPanel: {
+    signOut: 'Sign out',
     audit: 'Audit log',
     open: 'View',
     readOnly: 'Read only',

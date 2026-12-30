@@ -1,5 +1,6 @@
 import { CircleCheck, ShieldAlert, ShieldCheck } from 'lucide-react'
 import { useEffect, useState, type FormEvent } from 'react'
+import { useOutletContext } from 'react-router'
 import { Alert, Form, TextField } from '../../components/Form'
 import { Button } from '../../components/ui/Button'
 import { finishTotpEnrollment, getAdminStatus, startTotpEnrollment, type AdminStatus, type TotpEnrollment } from '../../data'
@@ -9,6 +10,7 @@ import { ProPage } from '../../pro/ProPage'
 
 /** Links the authenticator app (TOTP). Once linked, the server asks for the code at every sign-in. */
 export default function SecurityPage() {
+  const refreshShell = useOutletContext<() => void>()
   const { t } = useI18n()
   const ts = t.admin.security
   const [status, setStatus] = useState<AdminStatus | null>(null)
@@ -51,6 +53,7 @@ export default function SecurityPage() {
       setCode('')
       setDone(true)
       setAttempt((n) => n + 1)
+      refreshShell()
     } catch {
       setError(ts.wrong)
       setCode('')
