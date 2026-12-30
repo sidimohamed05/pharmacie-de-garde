@@ -1,14 +1,16 @@
 import { useEffect, useId, useState, type FormEvent } from 'react'
-import { Check, CircleX, Clock, PackageCheck, Phone as PhoneIcon, Search, StickyNote, type LucideIcon } from 'lucide-react'
+import { Check, CircleX, Clock, PackageCheck, Phone as PhoneIcon, Search, StickyNote, TriangleAlert, type LucideIcon } from 'lucide-react'
 import { HolderLine } from '../citizen/HolderLine'
 import { Alert, Button, Form } from '../components/Form'
 import { useMembership } from './membership'
-import { Ltr, Phone, TimeOfDay } from '../components/Numbers'
+import { Phone, TimeOfDay } from '../components/Numbers'
 import { Plural, Template } from '../components/Template'
 import {
   acceptReservation,
   getSaleLocationRule,
-  markReservationCollected,
+  collectReservation,
+  getReservationHandovers,
+  type ReservationHandover,
   rejectReservation,
   type SaleLocationRule,
   reservationStatusAt,
@@ -24,6 +26,7 @@ import { useRequests } from './shell'
 import { saleDeviceToken } from '../lib/saleDevice'
 import { SaleLocationNotice } from './SaleLocationNotice'
 import { useSaleLocation } from './useSaleLocation'
+import { methodTone, useMethods } from './sales/methods'
 
 export type Feedback = { kind: 'success' | 'error' | 'info'; text: string } | null
 
@@ -47,7 +50,7 @@ function medicineLabel(r: Reservation): string {
   return r.medicine.form ? `${r.medicine.name} · ${r.medicine.form}` : r.medicine.name
 }
 
-export function RejectForm({ r, onDone, onCancel }: { r: Reservation; onDone: (f: Feedback) => void; onCancel: () => void }) {
+function RejectForm({ r, onDone, onCancel }: { r: Reservation; onDone: (f: Feedback) => void; onCancel: () => void }) {
   const { t } = useI18n()
   const { act } = useRequests()
   const reasons = Object.values(t.requests.reasons)
@@ -110,11 +113,22 @@ export function RejectForm({ r, onDone, onCancel }: { r: Reservation; onDone: (f
   )
 }
 
-function CollectConfirm({ r, onDone, onCancel }: { r: Reservation; onDone: (f: Feedback) => void; onCancel: () => void }) {
+/** Hand-over: the customer's code (or a reason without it), then how it was paid. */
+function CollectConfirm({ r, typedCode = '', onDone, onCancel }: { r: Reservation; typedCode?: string; onDone: (f: Feedback) => void; onCancel: () => void }) {
   const { t } = useI18n()
   const { act } = useRequests()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [code, setCode] = useState(typedCode)
+  const [noCode, setNoCode] = useState(false)
+  const [reason, setReason] = useState('')
+  const [method, setMethod] = useState('cash')
+  const { methods, name } = useMethods(r.pharmacy.id)
+  // Credit needs a customer account: not offered for a reservation.
+  const choices = methods.filter((m) => m.enabled && m.code !== 'credit')
+  const codeOk = normalizeCode(code) === r.code
+  const ready = noCode ? reason.trim().length >= 3 : codeOk
+  const codeId = useId()
   // 059: collecting is selling. undefined: the rule is being read.
   const [rule, setRule] = useState<SaleLocationRule | null | undefined>(undefined)
   const [version, setVersion] = useState(0)
@@ -128,14 +142,26 @@ function CollectConfirm({ r, onDone, onCancel }: { r: Reservation; onDone: (f: F
       active = false
     }
   }, [r.pharmacy.id, version])
-  const confirm = async () => {
+  const confirm = async (event: FormEvent) => {
+    event.preventDefault()
+    if (!ready) return
     setBusy(true)
     setError(null)
     const checked = await where.check()
     if (!checked.ok) return setBusy(false)
     try {
-      await act(() => markReservationCollected(r.id, checked.location, checked.device))
-      onDone({ kind: 'success', text: t.requests.collectedDone })
+      let paid = true
+      await act(async () => {
+        const result = await collectReservation(r.id, {
+          method,
+          code: noCode ? null : normalizeCode(code),
+          noCodeReason: noCode ? reason.trim() : null,
+          location: checked.location,
+          device: checked.device,
+        })
+        paid = result.paid
+      })
+      onDone(paid ? { kind: 'success', text: t.requests.collectedDone } : { kind: 'info', text: t.requests.collectedNoPrice })
     } catch (e) {
       const text = reservationErrorMessage(e, t)
       // Already handled elsewhere: the list has just been reloaded, close this form.
@@ -146,7 +172,7 @@ function CollectConfirm({ r, onDone, onCancel }: { r: Reservation; onDone: (f: F
     }
   }
   return (
-    <div className="flex flex-col gap-3 rounded-control border border-teal bg-teal-soft p-3">
+    <Form onSubmit={confirm} className="flex flex-col gap-3 rounded-control border border-teal bg-teal-soft p-3">
       <p className="font-semibold">
         <Template
           text={t.requests.confirmCollect}
@@ -159,18 +185,69 @@ function CollectConfirm({ r, onDone, onCancel }: { r: Reservation; onDone: (f: F
       </p>
       {r.medicine.holder && <HolderLine holder={r.medicine.holder} />}
       <p className="text-sm text-slate">{t.requests.stockNote}</p>
+
+      <div className="flex flex-col gap-1.5">
+        <label htmlFor={codeId} className="text-sm font-semibold">
+          {noCode ? t.requests.noCodeReason : t.requests.codeLabel}
+        </label>
+        {noCode ? (
+          <input id={codeId} key="reason" className="h-11 w-full rounded-control border border-edge bg-white px-3" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={200} autoFocus />
+        ) : (
+          <input
+            id={codeId}
+            key="code"
+            dir="ltr"
+            autoComplete="off"
+            autoCapitalize="characters"
+            placeholder="DW-XXXX"
+            className="h-11 w-full rounded-control border border-edge bg-white px-3 font-semibold tracking-wider uppercase"
+            value={code}
+            onChange={(e) => setCode(e.target.value)}
+          />
+        )}
+        {noCode ? (
+          <p className="text-xs text-slate">{t.requests.noCodeLogged}</p>
+        ) : codeOk ? (
+          <p className="flex items-center gap-1 text-xs font-semibold text-teal-dark" role="status">
+            <Check size={14} aria-hidden="true" />
+            {t.requests.codeOk}
+          </p>
+        ) : normalizeCode(code).length >= 7 ? (
+          <p className="flex items-center gap-1 text-xs font-semibold text-danger" role="status">
+            <CircleX size={14} aria-hidden="true" />
+            {t.requests.codeBad}
+          </p>
+        ) : (
+          <p className="text-xs text-slate">{t.requests.codeHint}</p>
+        )}
+        <button type="button" onClick={() => setNoCode((v) => !v)} className="min-h-11 self-start text-sm font-semibold text-teal-dark underline">
+          {noCode ? t.requests.withCode : t.requests.withoutCode}
+        </button>
+      </div>
+
+      {choices.length > 0 && (
+        <fieldset className="flex flex-wrap gap-2">
+          <legend className="mb-1.5 text-sm font-semibold">{t.requests.method}</legend>
+          {choices.map((m) => (
+            <label key={m.code} className={`flex min-h-11 items-center gap-2 rounded-control border bg-white px-3 text-sm font-semibold ${method === m.code ? 'border-navy' : 'border-edge'}`}>
+              <input type="radio" name={`method-${r.id}`} value={m.code} checked={method === m.code} onChange={() => setMethod(m.code)} className="size-4 accent-navy" />
+              {name(m.code)}
+            </label>
+          ))}
+        </fieldset>
+      )}
       <SaleLocationNotice rule={rule} state={where} />
       {error && <Alert kind="error">{error}</Alert>}
       <div className="flex gap-2">
-        <Button onClick={confirm} loading={busy} disabled={rule === undefined}>
+        <Button type="submit" loading={busy} disabled={rule === undefined || !ready}>
           <PackageCheck size={18} aria-hidden="true" />
           {t.requests.collected}
         </Button>
-        <Button variant="secondary" onClick={onCancel}>
+        <Button type="button" variant="secondary" onClick={onCancel}>
           {t.requests.cancel}
         </Button>
       </div>
-    </div>
+    </Form>
   )
 }
 
@@ -209,9 +286,6 @@ function RequestCard({ r, status, onFeedback }: { r: Reservation; status: Reserv
             <Plural n={r.quantity} forms={t.tracking.boxes} />
           </p>
         </div>
-        <span className="shrink-0 font-semibold tracking-wider">
-          <Ltr>{r.code}</Ltr>
-        </span>
       </div>
 
       <div className="flex items-center justify-between gap-3">
@@ -285,14 +359,14 @@ function CollectByCode({ accepted, onFeedback }: { accepted: Reservation[]; onFe
   const { t } = useI18n()
   const inputId = useId()
   const [code, setCode] = useState('')
-  const [found, setFound] = useState<Reservation | null>(null)
+  const [found, setFound] = useState<{ r: Reservation; code: string } | null>(null)
   const [notFound, setNotFound] = useState(false)
 
   const find = (event: FormEvent) => {
     event.preventDefault()
     const wanted = normalizeCode(code)
     const match = accepted.find((r) => r.code === wanted) ?? null
-    setFound(match)
+    setFound(match && { r: match, code: wanted })
     setNotFound(match === null)
   }
 
@@ -325,7 +399,9 @@ function CollectByCode({ accepted, onFeedback }: { accepted: Reservation[]; onFe
       {notFound && <Alert kind="error">{t.requests.codeNotFound}</Alert>}
       {found && (
         <CollectConfirm
-          r={found}
+          key={found.r.id}
+          r={found.r}
+          typedCode={found.code}
           onCancel={() => setFound(null)}
           onDone={(f) => {
             setFound(null)
@@ -339,10 +415,25 @@ function CollectByCode({ accepted, onFeedback }: { accepted: Reservation[]; onFe
 }
 
 /** « Requests » tab of /pro: answer new requests, hand over accepted ones (by code or from the list). */
-export function RequestsPanel({ requests, compact = false }: { requests: ReservationRequests; compact?: boolean }) {
+export function RequestsPanel({ requests }: { requests: ReservationRequests }) {
   const { t } = useI18n()
   const { list, now, soundReady } = requests
   const [feedback, setFeedback] = useState<Feedback>(null)
+  const pharmacyId = useMembership().membership?.pharmacy_id
+  const { name: methodName } = useMethods(pharmacyId ?? '')
+  const [handovers, setHandovers] = useState<Map<string, ReservationHandover>>(new Map())
+  // Read again when a hand-over appears in the list.
+  const collected = list.state === 'ok' ? list.data.filter((r) => r.status === 'collected').length : 0
+  useEffect(() => {
+    if (!pharmacyId || collected === 0) return
+    let active = true
+    getReservationHandovers(pharmacyId)
+      .then((rows) => active && setHandovers(new Map(rows.map((h) => [h.id, h]))))
+      .catch(() => undefined) // logged by the data layer; the list stays without the details
+    return () => {
+      active = false
+    }
+  }, [pharmacyId, collected])
 
   if (list.state === 'loading') return <p className="text-slate">{t.common.loading}</p>
   if (list.state === 'error') return <Alert kind="error">{t.requests.loadError}</Alert>
@@ -380,14 +471,15 @@ export function RequestsPanel({ requests, compact = false }: { requests: Reserva
         </section>
       )}
 
-      {!compact && past.length > 0 && (
+      {past.length > 0 && (
         <details className="rounded-card border border-edge bg-white">
           <summary className="flex min-h-11 cursor-pointer items-center px-4 font-semibold">{t.requests.past}</summary>
           <ul className="divide-y divide-edge border-t border-edge">
             {past.map(({ r, status }) => {
               const { icon: Icon, className } = STATUS_ICON[status]
+              const handover = handovers.get(r.id)
               return (
-                <li key={r.id} className="flex items-center gap-3 px-4 py-2.5 text-sm">
+                <li key={r.id} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-4 py-2.5 text-sm">
                   <span className="min-w-0 flex-1">
                     <bdi dir="ltr" className="block truncate font-medium">
                       {r.medicine.name}
@@ -401,6 +493,26 @@ export function RequestsPanel({ requests, compact = false }: { requests: Reserva
                     {t.tracking.short[status]}
                     {r.returned_at && <span className="text-warn-ink"> · {t.returns.returned}</span>}
                   </span>
+                  {handover && handover.methods.length > 0 && (
+                    <span className="flex w-full flex-wrap gap-1.5">
+                      {handover.methods.map((code) => (
+                        <span key={code} className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${methodTone(code)}`}>
+                          {methodName(code)}
+                        </span>
+                      ))}
+                    </span>
+                  )}
+                  {handover?.no_code && (
+                    <span className="flex w-full items-start gap-1.5 rounded-control bg-warn-soft p-2 text-xs text-warn-ink">
+                      <TriangleAlert size={14} aria-hidden="true" className="mt-0.5 shrink-0" />
+                      <span>
+                        <span className="block font-semibold">
+                          <Template text={t.requests.noCodeMark} values={{ reason: <bdi>{handover.no_code.reason}</bdi> }} />
+                        </span>
+                        <Template text={t.requests.noCodeBy} values={{ name: <bdi>{handover.no_code.by}</bdi>, time: <TimeOfDay iso={handover.no_code.at} /> }} />
+                      </span>
+                    </span>
+                  )}
                 </li>
               )
             })}

@@ -1,24 +1,18 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { Bell, Check, Clock, KeyRound, LoaderCircle, LogIn, LogOut, Package, Phone as PhoneIcon, ScanBarcode, Settings, Store, TriangleAlert, type LucideIcon, Wallet } from 'lucide-react'
-import { HolderLine } from '../../citizen/HolderLine'
+import { Bell, Clock, KeyRound, LoaderCircle, LogIn, LogOut, Package, ScanBarcode, Settings, Store, TriangleAlert, type LucideIcon, Wallet } from 'lucide-react'
 import { Link, Navigate, useSearchParams } from 'react-router'
 import { useAuth } from '../../auth/context'
 import { Alert } from '../../components/Form'
 import { Num, TimeOfDay } from '../../components/Numbers'
 import { Plural, Template } from '../../components/Template'
 import { Button } from '../../components/ui/Button'
-import { acceptReservation, cancelJoinRequest, getMyFullName, signupInfo, getPharmacyStatus, reservationStatusAt, subscribePharmacyStatus, type MySubscription, type Reservation, isManagerRole } from '../../data'
+import { cancelJoinRequest, getMyFullName, signupInfo, getPharmacyStatus, reservationStatusAt, subscribePharmacyStatus, type MySubscription, isManagerRole } from '../../data'
 import { useLiveQuery } from '../../hooks/useLiveQuery'
 import { useI18n } from '../../i18n/context'
-import { telUrl } from '../../lib/links'
-import { reservationErrorMessage } from '../../lib/reservationErrors'
 import { proErrorMessage } from '../../pro/errors'
-import { ExpiryCountdown } from '../../pro/ExpiryCountdown'
 import { useAdminStatusState } from '../../pro/adminFlag'
 import { useMembership, type Membership } from '../../pro/membership'
 import { ProPage } from '../../pro/ProPage'
-import { RejectForm, RequestsPanel, type Feedback } from '../../pro/RequestsPanel'
-import { isStaleError } from '../../pro/requests'
 import { useRequests } from '../../pro/shell'
 import { useSubscription } from '../../pro/subscription'
 import { SubscriptionNotice } from '../../pro/SubscriptionPanel'
@@ -203,97 +197,18 @@ function StatusHeader({ membership, name }: { membership: Membership; name: stri
   )
 }
 
-/** Lime card: the oldest request still waiting, answered right here. */
-function NewRequestCard({ r, waiting, onFeedback }: { r: Reservation; waiting: number; onFeedback: (f: Feedback) => void }) {
+/** New requests are only announced here: they are answered and handed over on their own screen. */
+function RequestsNotice({ waiting }: { waiting: number }) {
   const { t } = useI18n()
-  const { act, dismissAlert } = useRequests()
-  const [busy, setBusy] = useState(false)
-  const [rejecting, setRejecting] = useState(false)
-
-  const accept = async () => {
-    setBusy(true)
-    onFeedback(null)
-    try {
-      await act(() => acceptReservation(r.id))
-      dismissAlert()
-      onFeedback({ kind: 'success', text: t.requests.acceptedDone })
-    } catch (e) {
-      onFeedback({ kind: isStaleError(e) ? 'info' : 'error', text: reservationErrorMessage(e, t) })
-    } finally {
-      setBusy(false)
-    }
-  }
-
   return (
-    <section aria-label={t.requests.newAlert} className="rounded-[24px] bg-lime p-4 text-navy shadow-float">
-      <div className="flex items-center justify-between gap-2">
-        <p className="flex items-center gap-2 text-[13px] font-bold">
-          <Bell size={18} strokeWidth={2.2} aria-hidden="true" />
-          <Template text={t.proHome.newRequest} values={{ time: <TimeOfDay iso={r.created_at} /> }} />
-        </p>
-        <span className="rounded-full bg-navy px-2.5 py-1 text-xs font-bold text-lime">
-          <Plural n={waiting} forms={t.proHome.waiting} />
-        </span>
-      </div>
-      <p className="mt-2.5 font-display text-xl leading-tight font-extrabold">
-        <bdi dir="ltr">
-          {r.medicine.name} × <Num value={r.quantity} />
-        </bdi>
+    <section aria-label={t.requests.newAlert} className="flex flex-wrap items-center justify-between gap-3 rounded-[24px] bg-lime p-4 text-navy shadow-float">
+      <p className="flex items-center gap-2 text-[15px] font-bold" role="status">
+        <Bell size={20} strokeWidth={2.2} aria-hidden="true" className="shrink-0" />
+        <Plural n={waiting} forms={t.proHome.pendingNotice} />
       </p>
-      {r.medicine.holder && <HolderLine holder={r.medicine.holder} />}
-      <p className="mt-0.5 text-[13px]">
-        <bdi>{r.customer_name}</bdi>
-      </p>
-      {r.expires_at && (
-        <p className="mt-2">
-          <ExpiryCountdown iso={r.expires_at} />
-        </p>
-      )}
-      {r.note && (
-        <p className="mt-1 text-[13px]">
-          <bdi>{r.note}</bdi>
-        </p>
-      )}
-      {rejecting ? (
-        <div className="mt-3">
-          <RejectForm
-            r={r}
-            onCancel={() => setRejecting(false)}
-            onDone={(f) => {
-              setRejecting(false)
-              dismissAlert()
-              onFeedback(f)
-            }}
-          />
-        </div>
-      ) : (
-        <div className="mt-3 flex gap-2">
-          <button
-            type="button"
-            onClick={accept}
-            disabled={busy}
-            className="flex h-12 flex-1 items-center justify-center gap-1.5 rounded-control bg-navy text-[15px] font-bold text-white disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-navy"
-          >
-            {busy ? <LoaderCircle size={18} className="animate-spin" aria-hidden="true" /> : <Check size={18} strokeWidth={2.8} aria-hidden="true" className="text-lime" />}
-            {t.requests.accept}
-          </button>
-          <a
-            href={telUrl(r.customer_phone)}
-            aria-label={t.requests.call.replace('{name}', r.customer_name)}
-            title={t.requests.call.replace('{name}', r.customer_name)}
-            className="flex size-12 shrink-0 items-center justify-center rounded-control bg-navy/10 focus-visible:outline-2 focus-visible:outline-navy"
-          >
-            <PhoneIcon size={20} aria-hidden="true" />
-          </a>
-          <button
-            type="button"
-            onClick={() => setRejecting(true)}
-            className="h-12 shrink-0 rounded-control bg-navy/10 px-4 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-navy"
-          >
-            {t.requests.reject}
-          </button>
-        </div>
-      )}
+      <Link to="/pro/requests" className="inline-flex h-11 items-center rounded-control bg-navy px-4 text-sm font-bold text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-navy">
+        {t.proHome.openRequests}
+      </Link>
     </section>
   )
 }
@@ -346,8 +261,6 @@ function ActiveHome({ membership, name }: { membership: Membership; name: string
 function Dashboard({ membership, name, subscription }: { membership: Membership; name: string; subscription: MySubscription | null }) {
   const { t } = useI18n()
   const requests = useRequests()
-  // Kept here: the card itself goes away once its request is answered.
-  const [feedback, setFeedback] = useState<Feedback>(null)
   const owner = isManagerRole(membership.role)
   const viewer = membership.role === 'viewer'
   const present = usePresentCount(membership.pharmacy_id)
@@ -355,16 +268,14 @@ function Dashboard({ membership, name, subscription }: { membership: Membership;
   const alertCount = alerts ? alerts.low + alerts.out : alerts
   const pending =
     requests.list.state === 'ok' ? requests.list.data.filter((r) => reservationStatusAt(r, requests.now) === 'pending') : []
-  const oldest = pending[pending.length - 1] // the list is newest first
 
   return (
     <main>
       <StatusHeader membership={membership} name={name} />
-      <div className={`relative mx-auto -mt-12 grid max-w-6xl lg:mt-6 gap-4 px-4 ${viewer ? 'lg:grid-cols-1' : 'lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]'} lg:gap-6 lg:px-8`}>
+      <div className="relative mx-auto -mt-12 grid max-w-3xl gap-4 px-4 lg:mt-6 lg:px-8">
         <div className="flex min-w-0 flex-col gap-3">
           {subscription && <SubscriptionNotice s={subscription} owner={owner} />}
-          {!viewer && oldest && <NewRequestCard key={oldest.id} r={oldest} waiting={pending.length} onFeedback={setFeedback} />}
-          {feedback && <Alert kind={feedback.kind}>{feedback.text}</Alert>}
+          {!viewer && pending.length > 0 && <RequestsNotice waiting={pending.length} />}
 
           {(owner || viewer) && <DueInvoicesCard pharmacyId={membership.pharmacy_id} />}
 
@@ -407,15 +318,6 @@ function Dashboard({ membership, name, subscription }: { membership: Membership;
           </nav>
         </div>
 
-        {/* Computer: the requests stay in view next to the dashboard. */}
-        {!viewer && (
-          <section aria-labelledby="home-requests" className="hidden min-w-0 flex-col gap-3 lg:flex">
-            <h2 id="home-requests" className="text-lg">
-              {t.proNav.requests}
-            </h2>
-            <RequestsPanel requests={requests} compact />
-          </section>
-        )}
       </div>
     </main>
   )
