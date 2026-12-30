@@ -11,7 +11,7 @@ import { setMode } from '../lib/mode'
 import { AdminLogin, MfaChallenge } from './AdminGate'
 import { SalesPartitionsAlert } from './SalesPartitionsAlert'
 
-const item = 'flex h-12 items-center gap-3 rounded-[14px] px-3 text-[15px] focus-visible:outline-2 focus-visible:outline-lime'
+const item = 'flex h-12 shrink-0 items-center gap-3 rounded-[14px] px-3 text-[15px] focus-visible:outline-2 focus-visible:outline-lime'
 const idle = 'font-medium text-on-navy-muted hover:bg-white/8 hover:text-white'
 
 const PAGES = [
@@ -52,11 +52,28 @@ function PhoneTabs() {
   )
 }
 
+function SignOutButton({ className }: { className: string }) {
+  const { t } = useI18n()
+  const navigate = useNavigate()
+  return (
+    <button
+      type="button"
+      onClick={async () => {
+        await signOut()
+        navigate('/admin', { replace: true })
+      }}
+      className={className}
+    >
+      <LogOut size={20} aria-hidden="true" />
+      {t.adminPanel.signOut}
+    </button>
+  )
+}
+
 /** Computer: same navy column as the pharmacist side. On a phone, the page header has a back arrow. */
 function Sidebar() {
   const { t } = useI18n()
   const { pathname } = useLocation()
-  const navigate = useNavigate()
   return (
     <aside className="sticky top-0 hidden h-dvh w-64 shrink-0 flex-col bg-navy p-4 text-white lg:flex">
       <div className="flex items-center gap-3 px-2 pt-2">
@@ -68,25 +85,21 @@ function Sidebar() {
           <p className="text-xs text-on-navy-muted">{t.admin.title}</p>
         </div>
       </div>
-      <nav aria-label={t.admin.title} className="mt-8 flex flex-1 flex-col gap-1">
+      <nav aria-label={t.admin.title} className="mt-6 flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto">
         {PAGES.map(({ to, icon: Icon, key }) => (
-          <Link key={to} to={to} aria-current={pathname === to ? 'page' : undefined} className={`${item} ${pathname === to ? 'bg-lime font-bold text-navy' : idle}`}>
+          <Link
+            key={to}
+            to={to}
+            aria-current={pathname === to ? 'page' : undefined}
+            ref={pathname === to ? (el) => el?.scrollIntoView({ block: 'nearest' }) : undefined}
+            className={`${item} ${pathname === to ? 'bg-lime font-bold text-navy' : idle}`}>
             <Icon size={20} aria-hidden="true" />
             {key === 'dashboard' ? t.adminPh.dash : key === 'pharmacies' ? t.adminPh.title : key === 'accounts' ? t.viewer.admin.nav : key === 'barcodes' ? t.barcodes.admin.nav : key === 'unregistered' ? t.unreg.nav : key === 'suppliers' ? t.directory.nav : key === 'audit' ? t.adminPanel.audit : t.admin[key].title}
           </Link>
         ))}
       </nav>
-      <button
-        type="button"
-        onClick={async () => {
-          await signOut()
-          navigate('/admin', { replace: true })
-        }}
-        className={`${item} ${idle}`}
-      >
-        <LogOut size={20} aria-hidden="true" />
-        {t.pro.signOut}
-      </button>
+      {/* Outside the scrolling list: always visible, however short the screen. */}
+      <SignOutButton className={`${item} mt-2 border border-white/20 font-semibold text-white hover:bg-white/8`} />
     </aside>
   )
 }
@@ -135,6 +148,8 @@ export default function AdminShell() {
     setLoaded(null)
     setAttempt((n) => n + 1)
   }
+  // Same status read again without leaving the page (the two-step banner goes once the app is linked).
+  const refreshStatus = () => setAttempt((n) => n + 1)
   const otherAccount = async () => {
     await signOut()
     setLoaded(null)
@@ -180,7 +195,11 @@ export default function AdminShell() {
         <PhoneTabs />
         {!status.mfa_enrolled && <MfaBanner />}
         <SalesPartitionsAlert />
-        <Outlet />
+        <Outlet context={refreshStatus} />
+        {/* Phone: no side column, so it closes every page. */}
+        <div className="mx-auto mt-8 w-full max-w-5xl px-4 lg:hidden">
+          <SignOutButton className="flex h-12 w-full items-center justify-center gap-2 rounded-[14px] border border-edge bg-white text-[15px] font-semibold text-navy focus-visible:outline-2 focus-visible:outline-teal" />
+        </div>
       </div>
     </div>
   )

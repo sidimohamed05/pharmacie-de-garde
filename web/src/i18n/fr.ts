@@ -1900,6 +1900,7 @@ const fr: Messages = {
     ],
   },
   adminPanel: {
+    signOut: 'Se déconnecter',
     audit: 'Journal d’audit',
     open: 'Consulter',
     readOnly: 'Lecture seule',
