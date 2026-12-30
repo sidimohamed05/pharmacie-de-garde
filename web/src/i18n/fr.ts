@@ -945,7 +945,6 @@ const fr: Messages = {
     invitesWaiting: '{n} invitations en attente de votre réponse',
     summaryTitle: 'Résumé de mes pharmacies',
     nav: {
-      purchases: 'Achats',
       home: 'Résumé de mes pharmacies',
       homeShort: 'Résumé',
       links: 'Mes pharmacies liées',
@@ -955,18 +954,14 @@ const fr: Messages = {
       finance: 'Finances',
       stock: 'Stock',
       expiry: 'Médicaments périmés',
-      attendance: 'Présences',
-      team: 'Équipe',
       settings: 'Réglages',
     },
     sectionHelp: {
-      purchases: 'Factures d’achat (lecture seule).',
       stats: 'Ventes et profits sur la période choisie.',
       finance: 'Transactions, caisse et dettes.',
-      stock: 'Niveau de stock par médicament (lecture seule).',
+      stock: 'Stock et achats (lecture seule).',
       expiry: 'Médicaments proches de la péremption.',
-      attendance: 'Qui était présent et quand (lecture seule).',
-      team: 'Le propriétaire et les employés.',
+      team: 'Présences et équipe de la pharmacie (lecture seule).',
     },
     empty: {
       title: "Vous ne suivez aucune pharmacie pour l'instant",
@@ -2412,6 +2407,9 @@ const fr: Messages = {
     newPharmacy: 'Nouvelle pharmacie ?',
   },
   proNav: {
+    teamHub: 'Équipe et présences',
+    myClock: 'Mon pointage',
+    sellTab: 'Vente',
     purchases: 'Achats',
     till: 'Caisse',
     finance: 'Finances',

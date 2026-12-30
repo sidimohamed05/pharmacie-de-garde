@@ -2,7 +2,7 @@ import { useAccountKind } from '../../auth/useAccountKind'
 import { ViewerLinksPanel } from '../../pro/ViewerLinksPanel'
 import { ViewerSettingsPage } from './ViewerPages'
 import { useEffect, useState, type ReactNode } from 'react'
-import { CalendarCheck, CreditCard, ChevronLeft, ChevronRight, ClipboardList, LogOut, Package, House, Settings, ShieldCheck, Users } from 'lucide-react'
+import { CreditCard, ChevronLeft, ChevronRight, LogOut, Package, House, Settings, ShieldCheck, ScanBarcode, Users } from 'lucide-react'
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router'
 import { DeleteAccount } from '../../components/DeleteAccount'
 import { LanguageSwitcher } from '../../components/LanguageSwitcher'
@@ -21,6 +21,9 @@ import { PharmacyDetailsPanel } from '../../pro/PharmacyDetailsPanel'
 import { PushSettings } from '../../pro/PushSettings'
 import { ProPage } from '../../pro/ProPage'
 import { RequestsPanel } from '../../pro/RequestsPanel'
+import { SellTabs, StockTabs, TeamTabs } from '../../pro/HubTabs'
+import { StockInButton } from '../../pro/StockInButton'
+import { SellLogButton } from '../../pro/SellLogButton'
 import { BackupPanel } from '../../pro/BackupPanel'
 import { SaleLocationPanel } from '../../pro/SaleLocationPanel'
 import { SaleSettingsPanel } from '../../pro/SaleSettingsPanel'
@@ -49,7 +52,8 @@ export function RequestsPage() {
   return (
     <ActiveOnly hideForViewer>
       {(m) => (
-        <ProPage title={t.pro.tabs.requests} subtitle={<bdi>{m.pharmacy.name}</bdi>} icon={CalendarCheck} width="narrow">
+        <ProPage title={t.proNav.sell} subtitle={<bdi>{m.pharmacy.name}</bdi>} icon={ScanBarcode} width="narrow" actions={<SellLogButton />}>
+          <SellTabs />
           <RequestsContent />
         </ProPage>
       )}
@@ -68,7 +72,8 @@ export function StockPage() {
   return (
     <ActiveOnly>
       {(m) => (
-        <ProPage title={t.pro.tabs.stock} subtitle={<bdi>{m.pharmacy.name}</bdi>} icon={Package}>
+        <ProPage title={t.proNav.stock} subtitle={<bdi>{m.pharmacy.name}</bdi>} icon={Package} actions={<StockInButton />}>
+          <StockTabs />
           <StockPanel
             pharmacyId={m.pharmacy_id}
             canEdit={isManagerRole(m.role)}
@@ -97,7 +102,8 @@ export function TeamPage() {
   return (
     <ActiveOnly ownerOnly>
       {(m) => (
-        <ProPage title={t.pro.tabs.team} subtitle={<bdi>{m.pharmacy.name}</bdi>} icon={Users}>
+        <ProPage title={t.proNav.teamHub} subtitle={<bdi>{m.pharmacy.name}</bdi>} icon={Users}>
+          <TeamTabs />
           <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] lg:items-start">
             {isManagerRole(m.role) && <JoinCode membership={m} />}
             <MembersPanel pharmacyId={m.pharmacy_id} pharmacyName={m.pharmacy.name} readOnly={!isManagerRole(m.role)} isPrimary={m.role === 'owner'} />
@@ -115,7 +121,8 @@ export function AttendancePage() {
   return (
     <ActiveOnly ownerOnly>
       {(m) => (
-        <ProPage title={t.pro.tabs.attendance} subtitle={<bdi>{m.pharmacy.name}</bdi>} icon={ClipboardList}>
+        <ProPage title={t.proNav.teamHub} subtitle={<bdi>{m.pharmacy.name}</bdi>} icon={Users}>
+          <TeamTabs />
           <AttendancePanel pharmacyId={m.pharmacy_id} />
         </ProPage>
       )}

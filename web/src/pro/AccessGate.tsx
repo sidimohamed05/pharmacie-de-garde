@@ -4,7 +4,9 @@ import { Link, useLocation } from 'react-router'
 import { Template } from '../components/Template'
 import { getMySubscription, type MySubscription, isManagerRole } from '../data'
 import { useI18n } from '../i18n/context'
+import { StockTabs } from './HubTabs'
 import type { Membership } from './membership'
+import { StockInButton } from './StockInButton'
 
 const SubscriptionContext = createContext<MySubscription | null>(null)
 
@@ -50,8 +52,18 @@ function Banner({ sub, owner }: { sub: MySubscription; owner: boolean }) {
 function Locked({ sub, owner }: { sub: MySubscription | null; owner: boolean }) {
   const { t } = useI18n()
   const m = t.multi
+  // The purchases stay open when the stock is locked: the section's tabs keep them in reach.
+  const stock = useLocation().pathname.startsWith('/pro/stock')
   return (
     <main className="mx-auto flex max-w-xl flex-col items-start gap-4 p-6">
+      {stock && (
+        <div className="flex w-full flex-col gap-3">
+          <StockTabs />
+          <div className="self-start empty:hidden">
+            <StockInButton />
+          </div>
+        </div>
+      )}
       <Lock size={32} aria-hidden="true" className="text-slate" />
       <h1 className="font-display text-2xl font-extrabold">{m.lockTitle}</h1>
       <p>{owner ? (sub?.state === 'none' ? m.noneText : m.lockOwner) : m.lockMember}</p>

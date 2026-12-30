@@ -32,7 +32,7 @@ export function ProPage({ title, subtitle, icon: Icon, back = '/pro', trail, act
     <main>
       <header className="relative overflow-hidden bg-navy px-4 pt-4.5 pb-6 text-white lg:px-8 lg:pt-8">
         <span aria-hidden="true" className="absolute -top-30 -left-20 size-60 rounded-full bg-teal opacity-30" />
-        <div className={`relative mx-auto flex ${column} items-center gap-3`}>
+        <div className={`relative mx-auto flex ${column} flex-wrap items-center gap-3`}>
           {back !== null && (
             <button
               type="button"
@@ -44,7 +44,8 @@ export function ProPage({ title, subtitle, icon: Icon, back = '/pro', trail, act
               <Back size={20} aria-hidden="true" />
             </button>
           )}
-          <div className="min-w-0 flex-1">
+          {/* A wide action goes to the next line rather than squeezing the title (narrow phones). */}
+          <div className="min-w-36 flex-1">
             {trail && trail.length > 0 && <Breadcrumb trail={trail} current={title} tone="dark" />}
             <h1 className="flex items-center gap-2 font-display text-[24px] leading-tight font-extrabold lg:text-[28px]">
               {Icon && <Icon size={24} aria-hidden="true" className="shrink-0 text-lime" />}

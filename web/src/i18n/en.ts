@@ -945,7 +945,6 @@ const en: Messages = {
     invitesWaiting: '{n} invitations waiting for your answer',
     summaryTitle: 'My pharmacies summary',
     nav: {
-      purchases: 'Purchases',
       home: 'My pharmacies summary',
       homeShort: 'Summary',
       links: 'My linked pharmacies',
@@ -955,18 +954,14 @@ const en: Messages = {
       finance: 'Finance',
       stock: 'Stock',
       expiry: 'Expired medicines',
-      attendance: 'Attendance',
-      team: 'Team',
       settings: 'Settings',
     },
     sectionHelp: {
-      purchases: 'Purchase invoices (read only).',
       stats: 'Sales and profits for the period you pick.',
       finance: 'Transactions, till and debts.',
-      stock: 'Stock level of each medicine (read only).',
+      stock: 'Stock and purchases (read only).',
       expiry: 'Medicines close to expiry.',
-      attendance: 'Who was in and when (read only).',
-      team: 'The owner and the workers.',
+      team: 'Attendance and the pharmacy’s team (read only).',
     },
     empty: {
       title: "You don't follow any pharmacy yet",
@@ -2412,6 +2407,9 @@ const en: Messages = {
     newPharmacy: 'New pharmacy?',
   },
   proNav: {
+    teamHub: 'Team and attendance',
+    myClock: 'My clock-in',
+    sellTab: 'Sale',
     purchases: 'Purchases',
     till: 'Till',
     finance: 'Finance',

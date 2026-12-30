@@ -1117,10 +1117,6 @@ function Stock({ cacheKey, pharmacyId, canEdit, filter: controlledFilter, onFilt
           {canEdit && (
             <div className="flex flex-wrap gap-2">
               <StockScanButton disabled={!fresh} onClick={() => setScanOpen(true)} />
-              <Link to={stockInPath()} className="inline-flex h-11 items-center gap-2 rounded-control bg-navy px-4 font-bold text-white">
-                <PackagePlus size={18} aria-hidden="true" />
-                {t.purchases.stockIn}
-              </Link>
               <Button type="button" variant="secondary" disabled={!fresh} onClick={() => setAdding(true)}>
                 <Plus size={18} aria-hidden="true" />
                 {t.pro.stock.addButton}
