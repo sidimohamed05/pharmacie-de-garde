@@ -89,6 +89,8 @@ export type PurchaseLine = {
   medicine_id: string | null
   name: string
   form: string | null
+  /** Only for a new product of a draft (087). */
+  dci?: string | null
   is_new: boolean
   barcode: string | null
   /** Every box of the line, free ones included. */
@@ -162,6 +164,8 @@ export type PurchaseDraftLine = {
   medicine_id: string | null
   new_name: string | null
   new_form: string | null
+  /** Active substance of a new product (087). */
+  new_dci: string | null
   barcode: string | null
   quantity: number
   free_quantity: number
