@@ -56,7 +56,7 @@ function currentKey(pathname: string): NavKey | undefined {
   if (pathname.startsWith('/pro/settings')) return 'settings'
   if (pathname.startsWith('/pro/pharmacy')) return 'pharmacy'
   if (isFinancePath(pathname)) return 'finance'
-  if (pathname.startsWith('/pro/purchases') || pathname.startsWith('/pro/suppliers')) return 'stock'
+  if (pathname.startsWith('/pro/purchases') || pathname.startsWith('/pro/suppliers')) return 'finance'
   if (pathname.startsWith('/pro/team')) return 'team'
   return SECTIONS.find((s) => pathname.startsWith(s.to))?.key
 }

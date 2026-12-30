@@ -59,8 +59,8 @@ function currentKey(pathname: string, worker: boolean): NavKey | undefined {
   if (pathname.startsWith('/pro/subscription')) return 'settings'
   if (isFinancePath(pathname)) return 'finance'
   if (pathname.startsWith('/pro/requests')) return 'sell'
-  // The purchases and the suppliers' directory are part of the stock section.
-  if (pathname.startsWith('/pro/purchases') || pathname.startsWith('/pro/suppliers')) return 'stock'
+  // The purchases and the suppliers' directory are reached from the debts.
+  if (pathname.startsWith('/pro/purchases') || pathname.startsWith('/pro/suppliers')) return 'finance'
   if (pathname.startsWith('/pro/clock')) return worker ? 'clock' : 'team'
   if (pathname.startsWith('/pro/attendance')) return 'team'
   return NAV.find((n) => n.key !== 'home' && pathname.startsWith(n.to))?.key

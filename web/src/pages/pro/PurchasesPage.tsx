@@ -1,4 +1,4 @@
-import { LoaderCircle, Package, Truck } from 'lucide-react'
+import { LoaderCircle, Receipt, Truck } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, Navigate, useSearchParams } from 'react-router'
 import { Alert, Button } from '../../components/Form'
@@ -9,7 +9,6 @@ import { getPurchases, type PurchaseStatus, type PurchaseSummary } from '../../d
 import { useI18n } from '../../i18n/context'
 import { nouakchottToday } from '../../lib/days'
 import { proErrorMessage } from '../../pro/errors'
-import { StockTabs } from '../../pro/HubTabs'
 import { StockInButton } from '../../pro/StockInButton'
 import { useMembership } from '../../pro/membership'
 import { ProPage } from '../../pro/ProPage'
@@ -26,8 +25,7 @@ export default function PurchasesPage() {
   if (loading) return null
   if (!membership || membership.status !== 'active') return <Navigate to="/pro" replace />
   return (
-    <ProPage title={t.proNav.stock} subtitle={<bdi>{membership.pharmacy.name}</bdi>} icon={Package} back="/pro" actions={<StockInButton supplier={params.get('supplier')} />}>
-      <StockTabs />
+    <ProPage title={t.proNav.purchases} subtitle={<bdi>{membership.pharmacy.name}</bdi>} icon={Receipt} back="/pro" actions={<StockInButton supplier={params.get('supplier')} />}>
       <List key={membership.pharmacy_id} pharmacyId={membership.pharmacy_id} />
     </ProPage>
   )

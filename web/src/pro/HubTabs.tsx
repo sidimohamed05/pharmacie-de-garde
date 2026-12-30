@@ -33,22 +33,6 @@ export function TeamTabs() {
   )
 }
 
-/** « Stock »: the stock and the purchases (the suppliers' directory belongs to the purchases). Every role. */
-export function StockTabs() {
-  const { t } = useI18n()
-  const { pathname } = useLocation()
-  const purchases = pathname.startsWith('/pro/purchases') || pathname.startsWith('/pro/suppliers')
-  return (
-    <SectionTabs
-      label={t.proNav.stock}
-      tabs={[
-        { to: '/pro/stock', label: t.proNav.stock, active: !purchases },
-        { to: '/pro/purchases', label: t.proNav.purchases, active: purchases },
-      ]}
-    />
-  )
-}
-
 /** « Sell »: the till screen and the citizens' requests. Not for a viewer (inside the pharmacist shell). */
 export function SellTabs() {
   const { t } = useI18n()

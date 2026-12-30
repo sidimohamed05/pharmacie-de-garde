@@ -21,7 +21,7 @@ import { PharmacyDetailsPanel } from '../../pro/PharmacyDetailsPanel'
 import { PushSettings } from '../../pro/PushSettings'
 import { ProPage } from '../../pro/ProPage'
 import { RequestsPanel } from '../../pro/RequestsPanel'
-import { SellTabs, StockTabs, TeamTabs } from '../../pro/HubTabs'
+import { SellTabs, TeamTabs } from '../../pro/HubTabs'
 import { StockInButton } from '../../pro/StockInButton'
 import { SellLogButton } from '../../pro/SellLogButton'
 import { BackupPanel } from '../../pro/BackupPanel'
@@ -73,7 +73,6 @@ export function StockPage() {
     <ActiveOnly>
       {(m) => (
         <ProPage title={t.proNav.stock} subtitle={<bdi>{m.pharmacy.name}</bdi>} icon={Package} actions={<StockInButton />}>
-          <StockTabs />
           <StockPanel
             pharmacyId={m.pharmacy_id}
             canEdit={isManagerRole(m.role)}

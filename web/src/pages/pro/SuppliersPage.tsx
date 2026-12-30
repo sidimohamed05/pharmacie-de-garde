@@ -9,7 +9,6 @@ import { archiveSupplier, deleteSupplier, getPurchaseRights, getSuppliers, type 
 import { useI18n } from '../../i18n/context'
 import { fold } from '../../lib/search'
 import { proErrorMessage } from '../../pro/errors'
-import { StockTabs } from '../../pro/HubTabs'
 import { StockInButton } from '../../pro/StockInButton'
 import { useMembership } from '../../pro/membership'
 import { ProPage } from '../../pro/ProPage'
@@ -29,7 +28,6 @@ export default function SuppliersPage() {
   if (!membership || membership.status !== 'active') return <Navigate to="/pro" replace />
   return (
     <ProPage title={t.purchases.suppliers} subtitle={<bdi>{membership.pharmacy.name}</bdi>} icon={Truck} back="/pro" actions={<StockInButton />}>
-      <StockTabs />
       <List key={membership.pharmacy_id} pharmacyId={membership.pharmacy_id} />
     </ProPage>
   )
