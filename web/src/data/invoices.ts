@@ -4,6 +4,8 @@ import { client, failServer } from './client'
 
 export type InvoiceHeader = {
   name: string
+  /** The pharmacy's address when the invoice was issued (087); absent on older ones. */
+  address?: string | null
   nif: string | null
   phones: string[]
   bank_name: string | null

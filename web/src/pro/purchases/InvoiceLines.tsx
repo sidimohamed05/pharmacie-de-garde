@@ -170,6 +170,18 @@ function Row({
             <bdi className="text-xs text-slate">{line.form}</bdi>
           )
         )}
+        {line.medicineId === null && (
+          <input
+            dir="auto"
+            autoComplete="off"
+            maxLength={200}
+            aria-label={tp.dci}
+            placeholder={tp.dci}
+            value={line.dci}
+            onChange={(e) => onPatch({ dci: e.target.value })}
+            className={inputClass}
+          />
+        )}
         {seesCosts && <PriceHint memory={memory} onUse={(cost) => onPatch({ cost: { text: String(cost), per: 'unit' } }, true)} />}
         {seesCosts && free > 0 && !!unit && (
           <p className="text-xs text-slate">

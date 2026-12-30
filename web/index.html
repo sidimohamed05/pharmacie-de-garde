@@ -13,6 +13,83 @@
   </head>
   <body>
     <div id="root"></div>
+    <!--
+      Opening screen: once per launch (a page load), never on navigation inside the app. It is plain HTML and CSS so it
+      shows before the app's code arrives and cannot be stopped by it: the CSS alone takes it away after 2 s, even if
+      no script runs. A tap or a key skips it.
+    -->
+    <style>
+      #splash { position: fixed; inset: 0; z-index: 2147483647; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1.25rem; overflow: hidden; cursor: pointer; background: radial-gradient(120% 80% at 50% 38%, #0b2e59 0%, #06182f 70%); font-family: Cairo, 'IBM Plex Sans Arabic', system-ui, sans-serif; animation: sp-out 0.35s ease-in 1.75s forwards; }
+      #splash * { transform-box: fill-box; transform-origin: center; }
+      #splash svg { position: relative; width: min(42vw, 11rem); height: auto; overflow: visible; }
+      .sp-halo { position: absolute; width: min(90vw, 26rem); aspect-ratio: 1; border-radius: 50%; border: 2px solid #e3f34a; opacity: 0; animation: sp-halo 1.3s ease-out 0.35s both; }
+      .sp-halo + .sp-halo { animation-delay: 0.65s; }
+      .sp-lens { animation: sp-pop 0.55s cubic-bezier(0.2, 1.6, 0.4, 1) both; }
+      .sp-ring { stroke-dasharray: 920; animation: sp-draw 0.8s ease-out 0.1s both; }
+      .sp-handle { stroke-dasharray: 170; animation: sp-handle 0.35s ease-out 0.55s both; }
+      .sp-capsule { animation: sp-spin 0.75s cubic-bezier(0.2, 1.4, 0.4, 1) 0.25s both; }
+      .sp-leaf { transform-origin: left bottom !important; animation: sp-pop 0.45s cubic-bezier(0.2, 1.8, 0.4, 1) 0.8s both; }
+      .sp-name { position: relative; margin: 0; color: #fff; font-size: 2.75rem; font-weight: 800; line-height: 1.3; animation: sp-rise 0.5s ease-out 0.6s both; }
+      .sp-bar { width: 7rem; height: 0.3rem; border-radius: 1rem; background: #e3f34a; animation: sp-sweep 0.5s cubic-bezier(0.6, 0, 0.2, 1) 0.95s both; }
+      .sp-latin { position: relative; margin: 0; color: #e3f34a; font-size: 0.95rem; font-weight: 800; letter-spacing: 0.5em; padding-inline-start: 0.5em; animation: sp-rise 0.5s ease-out 1.05s both; }
+      @keyframes sp-out { to { opacity: 0; transform: scale(1.06); visibility: hidden; } }
+      @keyframes sp-halo { from { opacity: 0.5; transform: scale(0.2); } to { opacity: 0; transform: scale(1); } }
+      @keyframes sp-pop { from { opacity: 0; transform: scale(0.3); } }
+      @keyframes sp-draw { from { stroke-dashoffset: 920; } }
+      @keyframes sp-handle { from { stroke-dashoffset: 170; opacity: 0; } }
+      @keyframes sp-spin { from { opacity: 0; transform: rotate(-200deg) scale(0.2); } }
+      @keyframes sp-rise { from { opacity: 0; transform: translateY(1rem); } }
+      @keyframes sp-sweep { from { transform: scaleX(0); } }
+      @media (prefers-reduced-motion: reduce) { #splash *, .sp-halo { animation: none !important; } .sp-halo { display: none; } #splash { animation-name: sp-fade; } @keyframes sp-fade { to { opacity: 0; visibility: hidden; } } }
+      @media print { #splash { display: none; } }
+    </style>
+    <div id="splash" aria-hidden="true">
+      <span class="sp-halo"></span><span class="sp-halo"></span>
+      <svg viewBox="290 40 460 520">
+        <defs>
+          <linearGradient id="sp-g-ring" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#e3f34a" /><stop offset="1" stop-color="#16b3a3" /></linearGradient>
+          <linearGradient id="sp-g-leaf" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#4cc25a" /><stop offset="1" stop-color="#e3f34a" /></linearGradient>
+          <clipPath id="sp-cap-top"><rect x="-60" y="-130" width="120" height="130" /></clipPath>
+          <clipPath id="sp-cap-bottom"><rect x="-60" y="0" width="120" height="130" /></clipPath>
+        </defs>
+        <!-- A path, not a line: the box of a horizontal or vertical line is empty and would break its transform. -->
+        <path class="sp-handle" d="M572 392 L690 510" stroke="#e3f34a" stroke-width="70" stroke-linecap="round" fill="none" />
+        <g class="sp-lens">
+          <circle cx="470" cy="290" r="146" fill="#fff" />
+          <circle class="sp-ring" cx="470" cy="290" r="146" fill="none" stroke="url(#sp-g-ring)" stroke-width="48" />
+        </g>
+        <g class="sp-capsule">
+          <g transform="translate(470,290) rotate(-45)">
+            <rect x="-46" y="-110" width="92" height="220" rx="46" fill="#16b3a3" clip-path="url(#sp-cap-top)" />
+            <rect x="-46" y="-110" width="92" height="220" rx="46" fill="#0b2e59" clip-path="url(#sp-cap-bottom)" />
+            <rect x="-46" y="-3" width="92" height="6" fill="#fff" />
+          </g>
+        </g>
+        <g transform="translate(588,112) rotate(4)">
+          <g class="sp-leaf">
+            <path d="M 0 60 C -10 10, 20 -40, 70 -55 C 75 0, 50 50, 0 60 Z" fill="url(#sp-g-leaf)" />
+            <path d="M 4 54 C 20 20, 40 -10, 62 -42" stroke="#fff" stroke-width="5" fill="none" stroke-linecap="round" />
+          </g>
+        </g>
+      </svg>
+      <p class="sp-name" lang="ar" dir="rtl">دوائي</p>
+      <span class="sp-bar"></span>
+      <p class="sp-latin" dir="ltr">DAWAÏ</p>
+    </div>
+    <script>
+      ;(function () {
+        var splash = document.getElementById('splash')
+        if (!splash) return
+        function close() {
+          splash.remove()
+          removeEventListener('keydown', close)
+        }
+        // click, not pointerdown: the tap is used up here and never reaches the screen underneath.
+        splash.addEventListener('click', close)
+        addEventListener('keydown', close)
+        setTimeout(close, 2150)
+      })()
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

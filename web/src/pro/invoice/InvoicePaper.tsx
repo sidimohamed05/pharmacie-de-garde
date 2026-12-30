@@ -1,9 +1,11 @@
 import type { SaleInvoice } from '../../data'
 import { formatPhone } from '../../lib/format'
+import { invoiceLogo, PRINT_AREA, type PaperWidth } from './paperWidth'
 
 /*
- * The paper itself (A4, like the pharmacy's receipt). Always in French and left-to-right, whatever the language of
- * the app: it is a document handed to the customer, not a screen.
+ * The paper itself, a receipt: one column that fits an 80 mm or 58 mm thermal roll, or A4. Black only (thermal printers
+ * have no grey). Always in French and left-to-right, whatever the language of the app: it is a document handed to the
+ * customer, not a screen.
  */
 const amount = new Intl.NumberFormat('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 const when = new Intl.DateTimeFormat('fr-FR', {
@@ -15,110 +17,106 @@ const when = new Intl.DateTimeFormat('fr-FR', {
   timeZone: 'Africa/Nouakchott',
 })
 
-const head = 'border border-black px-1 py-1 font-bold'
-const cell = 'border border-black px-1 py-1 align-top'
-// A very large amount goes on two lines rather than over its neighbour.
-const figure = `${cell} text-end tabular-nums wrap-anywhere`
+const rule = 'border-t border-dashed border-black'
+const TEXT: Record<PaperWidth, string> = { '80': 'text-[12px]', '58': 'text-[10.5px]', a4: 'text-[13px]' }
 
-export function InvoicePaper({ invoice }: { invoice: SaleInvoice }) {
+function Row({ label, value, className = '' }: { label: string; value: string; className?: string }) {
+  return (
+    <p className={`flex flex-wrap items-baseline justify-between gap-x-2 ${className}`}>
+      <span>{label}</span>
+      <span className="ms-auto tabular-nums">{value}</span>
+    </p>
+  )
+}
+
+export function InvoicePaper({ invoice, width }: { invoice: SaleInvoice; width: PaperWidth }) {
   const { header } = invoice
   return (
-    <article dir="ltr" lang="fr" className="min-w-[34rem] bg-white text-start text-[13px] leading-snug text-black print:min-w-0 print:text-[12px]">
-      <header className="flex items-start justify-between gap-4 border-b-2 border-black pb-3">
-        <div className="flex min-w-0 items-start gap-3">
-          {invoice.logo && <img src={invoice.logo} alt="" className="max-h-16 max-w-24 shrink-0 object-contain" />}
-          <div className="min-w-0">
-            <p className="text-lg font-extrabold wrap-anywhere" dir="auto">
-              {header.name}
-            </p>
-            {header.nif && <p>NIF : {header.nif}</p>}
-          </div>
-        </div>
-        <p className="shrink-0 text-lg font-extrabold">FACTURE</p>
+    <article
+      dir="ltr"
+      lang="fr"
+      // The width is the printable length of the paper itself, never the screen's: nothing can be cut off.
+      style={{ width: PRINT_AREA[width] }}
+      className={`mx-auto box-border max-w-full bg-white text-start leading-snug wrap-anywhere text-black ${TEXT[width]}`}
+    >
+      <header className="flex flex-col items-center gap-0.5 pb-2 text-center">
+        <img src={invoiceLogo(invoice)} alt="" className="mb-1 max-h-16 max-w-[60%] object-contain" />
+        <p className="text-[1.35em] leading-tight font-extrabold" dir="auto">
+          {header.name}
+        </p>
+        {header.address && <p dir="auto">{header.address}</p>}
+        {header.phones.length > 0 && (
+          // A number is never cut in two: a line breaks between numbers only.
+          <p className="flex flex-wrap justify-center gap-x-2">
+            <span>Tél :</span>
+            {header.phones.map((phone) => (
+              <span key={phone} className="whitespace-nowrap">
+                {formatPhone(phone)}
+              </span>
+            ))}
+          </p>
+        )}
+        {header.nif && <p>NIF : {header.nif}</p>}
       </header>
 
-      <dl className="my-3 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-0.5">
-        <dt className="font-bold">Client :</dt>
-        <dd className="wrap-anywhere">
-          <bdi>{invoice.customer ?? 'Client cash'}</bdi>
-        </dd>
-        <dt className="font-bold">Référence :</dt>
-        <dd className="font-bold">{invoice.number}</dd>
-        <dt className="font-bold">Date :</dt>
-        <dd>{when.format(new Date(invoice.sold_at))}</dd>
-      </dl>
+      <section className={`${rule} py-2`}>
+        <p className="text-center text-[1.15em] font-extrabold tracking-wide">FACTURE {invoice.number}</p>
+        <Row label="Date" value={when.format(new Date(invoice.sold_at))} />
+        <p>
+          Client : <bdi>{invoice.customer ?? 'Client cash'}</bdi>
+        </p>
+      </section>
 
       {invoice.returned && (
-        <p className="mb-3 border-2 border-black p-2 text-center font-extrabold">
+        <p className="mb-2 border-2 border-black p-1.5 text-center font-extrabold">
           {invoice.returned === 'full' ? 'VENTE ANNULÉE APRÈS L’ÉMISSION' : 'ARTICLES RETOURNÉS APRÈS L’ÉMISSION'}
         </p>
       )}
 
-      {/* Fixed shares of the page: no content can widen the table. */}
-      <table className="w-full table-fixed border-collapse">
-        <colgroup>
-          <col className="w-[18%]" />
-          <col className="w-[41%]" />
-          <col className="w-[8%]" />
-          <col className="w-[15%]" />
-          <col className="w-[18%]" />
-        </colgroup>
-        <thead>
-          <tr>
-            <th className={`${head} text-start`}>Code/REF</th>
-            <th className={`${head} text-start`}>Désignation</th>
-            <th className={`${head} text-end`}>Qté</th>
-            <th className={`${head} text-end`}>PU</th>
-            <th className={`${head} text-end`}>S.Total</th>
-          </tr>
-        </thead>
-        <tbody>
-          {invoice.lines.map((line, i) => (
-            <tr key={i} className="break-inside-avoid">
-              <td className={`${cell} tabular-nums wrap-anywhere`}>{line.code}</td>
-              <td className={`${cell} wrap-anywhere`}>{line.name}</td>
-              <td className={figure}>{line.quantity}</td>
-              <td className={figure}>{amount.format(line.unit_price)}</td>
-              <td className={figure}>{amount.format(line.subtotal)}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      <ul className={`${rule} py-1`}>
+        {invoice.lines.map((line, i) => (
+          <li key={i} className="break-inside-avoid py-1">
+            <p className="font-bold" dir="auto">
+              {line.name}
+            </p>
+            {line.code && <p className="text-[0.85em] tabular-nums">{line.code}</p>}
+            <Row label={`${line.quantity} × ${amount.format(line.unit_price)}`} value={amount.format(line.subtotal)} />
+          </li>
+        ))}
+      </ul>
 
-      <dl className="ms-auto mt-3 grid w-fit break-inside-avoid grid-cols-[auto_auto] gap-x-6 gap-y-0.5 text-end">
-        <dt className="text-start font-bold">Total</dt>
-        <dd className="tabular-nums">{amount.format(invoice.subtotal)}</dd>
+      <section className={`${rule} break-inside-avoid py-2`}>
         {invoice.discount !== 0 && (
           <>
-            <dt className="text-start font-bold">Remise</dt>
-            <dd className="tabular-nums">{amount.format(-invoice.discount)}</dd>
+            <Row label="Total" value={amount.format(invoice.subtotal)} />
+            <Row label="Remise" value={amount.format(-invoice.discount)} />
           </>
         )}
-        <dt className="border-t-2 border-black pt-1 text-start text-base font-extrabold">Net à payer (MRU)</dt>
-        <dd className="border-t-2 border-black pt-1 text-base font-extrabold tabular-nums">{amount.format(invoice.total)}</dd>
-      </dl>
+        <Row label="Net à payer (MRU)" value={amount.format(invoice.total)} className="mt-1 border-y-2 border-black py-1 text-[1.25em] font-extrabold" />
+      </section>
 
-      {(header.phones.length > 0 || header.bank_account || header.bank_name) && (
-        <footer className="mt-6 break-inside-avoid border-t border-black pt-2 text-center wrap-anywhere">
-          {header.phones.length > 0 && <p>Tél : {header.phones.map(formatPhone).join('  ·  ')}</p>}
-          {(header.bank_name || header.bank_account) && (
-            <p>Compte bancaire : {[header.bank_name, header.bank_account].filter(Boolean).join(' — ')}</p>
-          )}
-        </footer>
-      )}
+      <footer className="break-inside-avoid pt-1 text-center">
+        {(header.bank_name || header.bank_account) && (
+          <p>Compte bancaire : {[header.bank_name, header.bank_account].filter(Boolean).join(' — ')}</p>
+        )}
+        <p className="mt-1 font-bold">Merci de votre visite</p>
+      </footer>
     </article>
   )
 }
 
 /*
  * What the printer gets (see index.css). The @page rule is unnamed, so it does not depend on a browser's support for
- * named pages, and it exists only while an invoice is open.
+ * named pages, and it exists only while an invoice is open. A roll has no fixed page size: none is set (the printer's
+ * own applies), without margins, and the column is centred in it.
  */
-export function InvoicePrint({ invoice }: { invoice: SaleInvoice }) {
+export function InvoicePrint({ invoice, width }: { invoice: SaleInvoice; width: PaperWidth }) {
   return (
     <div className="invoice-print">
-      <style>{'@page { size: A4; margin: 12mm 15mm; }'}</style>
-      <InvoicePaper invoice={invoice} />
+      <style>{width === 'a4' ? '@page { size: A4; margin: 12mm 15mm; }' : '@page { margin: 0; }'}</style>
+      <div className={width === 'a4' ? '' : 'px-[1mm] py-[2mm]'}>
+        <InvoicePaper invoice={invoice} width={width} />
+      </div>
     </div>
   )
 }

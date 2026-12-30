@@ -305,7 +305,7 @@
   }
 }
 
-/* The invoice of a sale (071): when its sheet is open, printing gives the invoice alone, on A4.
+/* The invoice of a sale (071): when its sheet is open, printing gives the invoice alone.
    The paper's margins come with it (InvoicePrint), so other printed pages keep theirs. */
 .invoice-print {
   display: none;
@@ -326,10 +326,7 @@
   }
   body > .invoice-print {
     display: block;
-    /* A length of the paper (210 mm less two 15 mm margins), not of the screen: some browsers lay the page out
-       wider. The padding is the safety for a printer, or margins, cutting into the sides. */
+    /* The paper's own length is on the invoice itself (InvoicePaper), by the chosen width. */
     width: 100%;
-    max-width: 180mm;
-    padding-inline: 3mm;
   }
 }

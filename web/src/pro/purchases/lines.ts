@@ -11,6 +11,8 @@ export type EditLine = {
   medicineId: string | null
   name: string
   form: string
+  /** Active substance of a new product; unused once the line has a medicine. */
+  dci: string
   barcode: string
   /** The boxes paid for. */
   quantity: string
@@ -44,6 +46,7 @@ export function newLine(product: { medicineId: string | null; name: string; form
     medicineId: product.medicineId,
     name: product.name,
     form: product.form ?? '',
+    dci: '',
     barcode: '',
     quantity: '',
     free: '',
@@ -74,6 +77,7 @@ export function fromServer(l: PurchaseLine): EditLine {
     medicineId: l.medicine_id,
     name: l.name,
     form: l.form ?? '',
+    dci: l.dci ?? '',
     barcode: l.barcode ?? '',
     quantity: String(l.quantity - (l.free_quantity ?? 0)),
     free: l.free_quantity ? String(l.free_quantity) : '',
@@ -136,6 +140,7 @@ export function toServer(line: EditLine): PurchaseDraftLine {
     medicine_id: line.medicineId,
     new_name: line.medicineId ? null : line.name.trim(),
     new_form: line.medicineId ? null : line.form.trim() || null,
+    new_dci: line.medicineId ? null : line.dci.trim() || null,
     barcode: line.barcode || null,
     quantity: f.quantity,
     free_quantity: boxesOf(line).free,
@@ -205,6 +210,7 @@ function join(a: EditLine, b: EditLine): EditLine {
     expiry: main.expiry || other.expiry,
     expiryText: null,
     barcode: main.barcode || other.barcode,
+    dci: main.dci || other.dci,
     supplierCode: main.supplierCode || other.supplierCode,
     publicPrice: main.publicPrice || other.publicPrice,
   }
