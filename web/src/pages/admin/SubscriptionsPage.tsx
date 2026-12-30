@@ -1,22 +1,20 @@
 import { BadgeCheck, Ban, CalendarX, Check, CircleCheck, Clock, Copy, CreditCard, Gift, KeyRound, LoaderCircle, MessageCircle, Phone as PhoneIcon, Search, Wallet, type LucideIcon } from 'lucide-react'
-import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useState } from 'react'
+import { Journal, PagedList } from '../../admin/AdminJournal'
 import { AmountEcho } from '../../components/AmountEcho'
 import { parseAmount } from '../../lib/amount'
 import { Alert, Button, Form, TextField } from '../../components/Form'
-import { DayText, Ltr, Num, Phone, Price, TimeOfDay } from '../../components/Numbers'
+import { DayText, Ltr, Num, Phone, Price } from '../../components/Numbers'
 import { Plural, Template } from '../../components/Template'
 import { BottomSheet } from '../../components/ui/BottomSheet'
 import { Chip, ChipRow } from '../../components/ui/Chip'
 import {
-  ADMIN_PAGE,
   createActivationCode,
   getActivationCodes,
-  getAdminJournal,
   getAdminSubscriptions,
   setPharmacyPrice,
   setPharmacyVerified,
   type ActivationCode,
-  type AdminLogEntry,
   type AdminSubscription,
   type AdminSubscriptions,
   type NewActivationCode,
@@ -377,82 +375,6 @@ function ActionSheet({ action, settings, onDone, onClose }: { action: Action; se
   )
 }
 
-/** A folded list read page by page; read again from the start when `version` changes. */
-function PagedList<T extends { id?: number; number?: number }>({
-  title,
-  empty,
-  version,
-  read,
-  row,
-}: {
-  title: string
-  empty: string
-  version: number
-  read: (offset: number) => Promise<T[]>
-  row: (item: T) => ReactNode
-}) {
-  const { t } = useI18n()
-  const [items, setItems] = useState<T[] | null>(null)
-  const [more, setMore] = useState(false)
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-
-  useEffect(() => {
-    let active = true
-    read(0)
-      .then((first) => {
-        if (!active) return
-        setItems(first)
-        setMore(first.length === ADMIN_PAGE)
-        setError(null)
-      })
-      .catch((e) => active && setError(proErrorMessage(e, t)))
-    return () => {
-      active = false
-    }
-  }, [read, version, t])
-
-  const next = async () => {
-    setBusy(true)
-    try {
-      const page = await read(items?.length ?? 0)
-      setItems((list) => [...(list ?? []), ...page])
-      setMore(page.length === ADMIN_PAGE)
-    } catch (e) {
-      setError(proErrorMessage(e, t))
-    }
-    setBusy(false)
-  }
-
-  return (
-    <details className="rounded-card bg-white">
-      <summary className="flex min-h-12 cursor-pointer items-center px-4 font-bold">{title}</summary>
-      <div className="border-t border-edge">
-        {error && (
-          <div className="p-3">
-            <Alert kind="error">{error}</Alert>
-          </div>
-        )}
-        {items?.length === 0 && <p className="p-4 text-sm text-slate">{empty}</p>}
-        <ul className="divide-y divide-edge">
-          {items?.map((item) => (
-            <li key={item.id ?? item.number} className="px-4 py-3 text-sm">
-              {row(item)}
-            </li>
-          ))}
-        </ul>
-        {more && (
-          <div className="p-3">
-            <Button type="button" variant="secondary" onClick={next} loading={busy}>
-              {t.admin.subscriptions.more}
-            </Button>
-          </div>
-        )}
-      </div>
-    </details>
-  )
-}
-
 function CodesList({ version }: { version: number }) {
   const { t } = useI18n()
   const ts = t.admin.subscriptions
@@ -489,32 +411,6 @@ function CodesList({ version }: { version: number }) {
           </div>
         )
       }}
-    />
-  )
-}
-
-function Journal({ version }: { version: number }) {
-  const { t } = useI18n()
-  const ts = t.admin.subscriptions
-  return (
-    <PagedList<AdminLogEntry>
-      title={ts.journal}
-      empty={ts.noJournal}
-      version={version}
-      read={getAdminJournal}
-      row={(e) => (
-        <>
-          <p className="font-semibold">
-            <Template
-              text={ts.actions[e.action] ?? e.action}
-              values={{ target: <bdi>{e.target ?? '—'}</bdi>, into: <bdi>{e.details.into ?? '—'}</bdi>, n: <Num value={e.details.number ?? e.details.line ?? 0} /> }}
-            />
-          </p>
-          <p className="text-slate">
-            <bdi>{e.admin_name ?? ts.sqlEditor}</bdi> · <DayText day={day(e.at)} /> · <TimeOfDay iso={e.at} />
-          </p>
-        </>
-      )}
     />
   )
 }

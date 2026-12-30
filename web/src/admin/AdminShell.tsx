@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { BookOpenCheck, CircleAlert, LayoutDashboard, Store, Users, CreditCard, LoaderCircle, LogOut, PackageSearch, PackageX, RefreshCw, ScanBarcode, ShieldAlert, ShieldCheck, ShieldX, Wallet, Truck } from 'lucide-react'
+import { BookOpenCheck, CircleAlert, LayoutDashboard, Store, Users, CreditCard, LoaderCircle, LogOut, PackageSearch, PackageX, RefreshCw, ScanBarcode, ScrollText, ShieldAlert, ShieldCheck, ShieldX, Wallet, Truck } from 'lucide-react'
 import { Link, Outlet, useLocation, useNavigate } from 'react-router'
 import logoMark from '../assets/logo-mark.svg'
 import { Button } from '../components/Form'
@@ -25,6 +25,7 @@ const PAGES = [
   { to: '/admin/suppliers', icon: Truck, key: 'suppliers' },
   { to: '/admin/subscriptions', icon: CreditCard, key: 'subscriptions' },
   { to: '/admin/payments', icon: Wallet, key: 'payments' },
+  { to: '/admin/audit', icon: ScrollText, key: 'audit' },
   { to: '/admin/security', icon: ShieldCheck, key: 'security' },
 ] as const
 
@@ -44,7 +45,7 @@ function PhoneTabs() {
           className={`flex h-11 flex-none items-center justify-center gap-2 rounded-control px-3 text-[13px] whitespace-nowrap focus-visible:outline-2 focus-visible:outline-lime ${pathname === to ? 'bg-lime font-bold text-navy' : 'bg-white/8 font-medium text-on-navy-muted'}`}
         >
           <Icon size={18} aria-hidden="true" className="shrink-0" />
-          <span>{key === 'dashboard' ? t.adminPh.dash : key === 'pharmacies' ? t.adminPh.title : key === 'accounts' ? t.viewer.admin.nav : key === 'barcodes' ? t.barcodes.admin.nav : key === 'unregistered' ? t.unreg.nav : key === 'suppliers' ? t.directory.nav : t.admin[key].title}</span>
+          <span>{key === 'dashboard' ? t.adminPh.dash : key === 'pharmacies' ? t.adminPh.title : key === 'accounts' ? t.viewer.admin.nav : key === 'barcodes' ? t.barcodes.admin.nav : key === 'unregistered' ? t.unreg.nav : key === 'suppliers' ? t.directory.nav : key === 'audit' ? t.adminPanel.audit : t.admin[key].title}</span>
         </Link>
       ))}
     </nav>
@@ -71,7 +72,7 @@ function Sidebar() {
         {PAGES.map(({ to, icon: Icon, key }) => (
           <Link key={to} to={to} aria-current={pathname === to ? 'page' : undefined} className={`${item} ${pathname === to ? 'bg-lime font-bold text-navy' : idle}`}>
             <Icon size={20} aria-hidden="true" />
-            {key === 'dashboard' ? t.adminPh.dash : key === 'pharmacies' ? t.adminPh.title : key === 'accounts' ? t.viewer.admin.nav : key === 'barcodes' ? t.barcodes.admin.nav : key === 'unregistered' ? t.unreg.nav : key === 'suppliers' ? t.directory.nav : t.admin[key].title}
+            {key === 'dashboard' ? t.adminPh.dash : key === 'pharmacies' ? t.adminPh.title : key === 'accounts' ? t.viewer.admin.nav : key === 'barcodes' ? t.barcodes.admin.nav : key === 'unregistered' ? t.unreg.nav : key === 'suppliers' ? t.directory.nav : key === 'audit' ? t.adminPanel.audit : t.admin[key].title}
           </Link>
         ))}
       </nav>
