@@ -22,6 +22,13 @@ const BY_CODE: Record<string, ErrorKey> = {
   insufficient_aal: 'needsMfa',
 }
 
+/** Seconds left if the sign-in was refused because of too many failures (see useLoginLock), else null. */
+export function lockSeconds(raw: unknown): number | null {
+  const error = raw instanceof DataError && raw.code === 'auth' ? raw.cause : raw
+  const e = error as { code?: string; retry_after?: number } | null
+  return e?.code === 'login_locked' ? Math.max(1, Math.ceil(e.retry_after ?? 60)) : null
+}
+
 /** Supabase Auth error → translated message (never shows raw English server text). */
 export function authErrorMessage(raw: unknown, t: Messages): string {
   // The data layer wraps the Supabase AuthError (DataError 'auth'); a network failure is plain.

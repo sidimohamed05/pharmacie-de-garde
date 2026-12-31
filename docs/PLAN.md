@@ -656,3 +656,7 @@ Tout est collé dans Supabase, testé (toutes les lignes « نجح »), le code 
 - /admin: the side column scrolls by itself and « sign out » stays visible at its bottom; on a phone it closes every page.
 - The action sheet of /admin/pharmacies submitted natively (page reload, request cut): fixed. Also read again: « unregistered » after a decision, the two-step banner after linking the app.
 - Pushed to admin-panel only; not merged into v2.
+
+### 2026-12-30 — حماية تسجيل الدخول (فرع `login-security`) — ⏳ دُفع الفرع، **لا دمج في v2 قبل موافقة المستخدم**
+- دالة Edge `password-login` + `090_login_guard` (قفل 1/5/15 دقيقة لكل بريد+IP، يُسجَّل في سجل التدقيق). ⏳ لم تُلصق 090 ولم تُنشر الدالة.
+- حدّ معروف: واجهة Auth المباشرة تتجاوز الدالة؛ علاجه اللاحق CAPTCHA. التفاصيل وخطوات التجربة: `docs/REPORT-login-security.md`.

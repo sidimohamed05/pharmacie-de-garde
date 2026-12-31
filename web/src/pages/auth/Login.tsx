@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router'
 import { useAuth } from '../../auth/context'
 import { authErrorMessage } from '../../auth/errors'
+import { useLoginLock } from '../../auth/useLoginLock'
 import { Alert, Form, PasswordField, TextField } from '../../components/Form'
 import { Button } from '../../components/ui/Button'
 import { DataError, signIn } from '../../data'
@@ -23,6 +24,8 @@ export function Login() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<{ message: string; unconfirmed: boolean } | null>(null)
 
+  const lock = useLoginLock()
+
   if (!authLoading && session) return <Navigate to={from} replace />
 
   const submit = async (event: FormEvent) => {
@@ -33,9 +36,10 @@ export function Login() {
       await signIn(email.trim(), password)
       navigate(from, { replace: true })
     } catch (e) {
+      setBusy(false)
+      if (lock.start(e)) return
       const code = e instanceof DataError ? (e.cause as { code?: string } | null)?.code : undefined
       setError({ message: authErrorMessage(e, t), unconfirmed: code === 'email_not_confirmed' })
-      setBusy(false)
     }
   }
 
@@ -54,6 +58,7 @@ export function Login() {
       }
     >
       <Form onSubmit={submit} className="flex flex-col gap-3.5" aria-label={t.auth.loginTitle}>
+        {lock.message && <Alert kind="error">{lock.message}</Alert>}
         {error && (
           <Alert kind="error">
             {error.message}
@@ -74,7 +79,7 @@ export function Login() {
             {t.auth.forgotLink}
           </Link>
         </div>
-        <Button type="submit" size="lg" fullWidth loading={busy}>
+        <Button type="submit" size="lg" fullWidth loading={busy} disabled={lock.locked}>
           {busy ? t.auth.loggingIn : t.auth.loginSubmit}
         </Button>
       </Form>
