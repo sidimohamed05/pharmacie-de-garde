@@ -192,6 +192,7 @@ export const ADMIN_ACTIONS = [
   'pharmacy_exported',
   'pharmacy_deleted',
   'account_deleted',
+  'login_locked',
 ] as const
 export type AdminAction = (typeof ADMIN_ACTIONS)[number]
 
@@ -202,7 +203,7 @@ export type AdminLogEntry = {
   admin_name: string | null
   action: AdminAction
   target: string | null
-  details: { number?: number; line?: number; decision?: string | null; into?: string; pharmacies?: number }
+  details: { number?: number; line?: number; decision?: string | null; into?: string; pharmacies?: number; minutes?: number; ip?: string }
 }
 
 /** Every action of the supervisors, newest first. */

@@ -132,6 +132,7 @@ const en: Messages = {
       samePassword: 'The new password is the same as the old one.',
       invalidEmail: 'Invalid email address.',
       rateLimit: 'Too many attempts. Wait a moment and try again.',
+      loginLocked: 'Too many failed sign-in attempts. Try again in {time}.',
       emailRateLimit: 'Too many emails sent. Wait a few minutes and try again.',
       signupDisabled: 'Sign-up is disabled at the moment.',
       codeInvalid: 'Wrong or expired code.',
@@ -2646,6 +2647,7 @@ const en: Messages = {
       journal: 'Supervisor journal',
       noJournal: 'No action yet.',
       sqlEditor: 'SQL Editor',
+      system: 'System',
       more: 'Show more',
       actions: {
         code_created: 'Generated code no. {n} for {target}',
@@ -2684,6 +2686,7 @@ const en: Messages = {
         pharmacy_exported: 'Exported a backup of: {target}',
         pharmacy_deleted: 'Permanently deleted the pharmacy: {target}',
         account_deleted: 'Deleted the account: {target}',
+        login_locked: 'Sign-in locked for {n} min: {target}',
       },
     },
     registry: {

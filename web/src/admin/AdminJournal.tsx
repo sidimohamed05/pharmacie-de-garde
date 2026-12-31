@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Alert, Button } from '../components/Form'
-import { DayText, Num, TimeOfDay } from '../components/Numbers'
+import { DayText, Ltr, Num, TimeOfDay } from '../components/Numbers'
 import { Template } from '../components/Template'
 import { ADMIN_PAGE, getAdminJournal, type AdminLogEntry } from '../data'
 import { useI18n } from '../i18n/context'
@@ -102,11 +102,17 @@ export function Journal({ version, open }: { version: number; open?: boolean }) 
           <p className="font-semibold">
             <Template
               text={ts.actions[e.action] ?? e.action}
-              values={{ target: <bdi>{e.target ?? '—'}</bdi>, into: <bdi>{e.details.into ?? '—'}</bdi>, n: <Num value={e.details.number ?? e.details.line ?? 0} /> }}
+              values={{ target: <bdi>{e.target ?? '—'}</bdi>, into: <bdi>{e.details.into ?? '—'}</bdi>, n: <Num value={e.details.number ?? e.details.line ?? e.details.minutes ?? 0} /> }}
             />
           </p>
           <p className="text-slate">
-            <bdi>{e.admin_name ?? ts.sqlEditor}</bdi> · <DayText day={day(e.at)} /> · <TimeOfDay iso={e.at} />
+            <bdi>{e.admin_name ?? (e.action === 'login_locked' ? ts.system : ts.sqlEditor)}</bdi> · <DayText day={day(e.at)} /> · <TimeOfDay iso={e.at} />
+            {e.details.ip && (
+              <>
+                {' '}
+                · <Ltr>{e.details.ip}</Ltr>
+              </>
+            )}
           </p>
         </>
       )}

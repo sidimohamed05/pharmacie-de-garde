@@ -132,6 +132,7 @@ const fr: Messages = {
       samePassword: "Le nouveau mot de passe est identique à l'ancien.",
       invalidEmail: 'Adresse e-mail invalide.',
       rateLimit: 'Trop de tentatives. Patientez un peu puis réessayez.',
+      loginLocked: 'Trop d’essais de connexion. Réessayez dans {time}.',
       emailRateLimit: "Trop d'e-mails envoyés. Patientez quelques minutes puis réessayez.",
       signupDisabled: 'La création de comptes est désactivée pour le moment.',
       codeInvalid: 'Code erroné ou expiré.',
@@ -2646,6 +2647,7 @@ const fr: Messages = {
       journal: 'Journal des superviseurs',
       noJournal: 'Aucune action.',
       sqlEditor: 'SQL Editor',
+      system: 'Système',
       more: 'Voir plus',
       actions: {
         code_created: 'Code n° {n} généré pour {target}',
@@ -2684,6 +2686,7 @@ const fr: Messages = {
         pharmacy_exported: 'Sauvegarde exportée : {target}',
         pharmacy_deleted: 'Pharmacie supprimée définitivement : {target}',
         account_deleted: 'Compte supprimé : {target}',
+        login_locked: 'Connexion bloquée {n} min : {target}',
       },
     },
     registry: {

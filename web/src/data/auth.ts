@@ -32,9 +32,32 @@ export function onAuthChange(onChange: (session: AuthSession | null) => void): U
   return () => data.subscription.unsubscribe()
 }
 
+/**
+ * Password sign-in through the Edge Function password-login, which counts the failures and locks for a
+ * while (DataError 'auth', cause { code: 'login_locked', retry_after: seconds }).
+ * If the function gives no verdict (not deployed, 090 not run, unreachable) the sign-in goes straight
+ * to Supabase Auth, so that a missing piece never shuts everybody out.
+ */
 export async function signIn(email: string, password: string): Promise<void> {
-  const { error } = await client().auth.signInWithPassword({ email, password })
-  if (error) authFail(error)
+  const { data, error } = await client().functions.invoke('password-login', { body: { email, password } })
+  if (data?.access_token && data.refresh_token) {
+    const set = await client().auth.setSession({ access_token: data.access_token, refresh_token: data.refresh_token })
+    if (set.error) authFail(set.error)
+    return
+  }
+  const refusal = await loginRefusal(error)
+  if (refusal) authFail(refusal)
+  const direct = await client().auth.signInWithPassword({ email, password })
+  if (direct.error) authFail(direct.error)
+}
+
+/** The function's verdict ({ login_error }), or null when it did not give one. */
+async function loginRefusal(error: unknown): Promise<{ code: string; status: number; retry_after?: number } | null> {
+  const response = (error as { context?: unknown } | null)?.context
+  if (!(response instanceof Response)) return null
+  const body = (await response.json().catch(() => null)) as { login_error?: string; retry_after?: number } | null
+  if (!body?.login_error || body.login_error === 'guard_unavailable') return null
+  return { code: body.login_error, status: response.status, retry_after: body.retry_after }
 }
 
 /** What the person said at sign-up: they own a pharmacy, or they work in one (join code). */

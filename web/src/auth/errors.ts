@@ -22,12 +22,20 @@ const BY_CODE: Record<string, ErrorKey> = {
   insufficient_aal: 'needsMfa',
 }
 
+/** « 5 minutes » in the page's language, rounded up, isolated from the text direction around it. */
+function waitText(seconds: number): string {
+  const lang = document.documentElement.lang || 'ar'
+  const format = new Intl.NumberFormat(lang === 'ar' ? 'ar-u-nu-latn' : lang, { style: 'unit', unit: 'minute', unitDisplay: 'long' })
+  return `\u2068${format.format(Math.max(1, Math.ceil(seconds / 60)))}\u2069`
+}
+
 /** Supabase Auth error → translated message (never shows raw English server text). */
 export function authErrorMessage(raw: unknown, t: Messages): string {
   // The data layer wraps the Supabase AuthError (DataError 'auth'); a network failure is plain.
   if (raw instanceof DataError && raw.code === 'network') return t.auth.errors.network
   const error = raw instanceof DataError && raw.code === 'auth' ? raw.cause : raw
-  const e = error as { code?: string; status?: number; name?: string } | null
+  const e = error as { code?: string; status?: number; name?: string; retry_after?: number } | null
+  if (e?.code === 'login_locked') return t.auth.errors.loginLocked.replace('{time}', waitText(e.retry_after ?? 60))
   if (e?.code && BY_CODE[e.code]) return t.auth.errors[BY_CODE[e.code]]
   if (e?.status === 429) return t.auth.errors.rateLimit
   if (e?.name === 'AuthRetryableFetchError' || e?.status === 0 || error instanceof TypeError) return t.auth.errors.network

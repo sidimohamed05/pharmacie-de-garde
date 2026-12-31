@@ -130,6 +130,7 @@ const ar = {
       samePassword: 'كلمة السر الجديدة مطابقة للقديمة.',
       invalidEmail: 'عنوان البريد غير صالح.',
       rateLimit: 'محاولات كثيرة. انتظر قليلاً ثم أعد المحاولة.',
+      loginLocked: 'محاولات دخول فاشلة كثيرة. حاول بعد {time}.',
       emailRateLimit: 'أرسلنا رسائل كثيرة. انتظر بضع دقائق ثم أعد المحاولة.',
       signupDisabled: 'إنشاء الحسابات معطّل حالياً.',
       codeInvalid: 'الرمز خاطئ أو منتهٍ.',
@@ -2644,6 +2645,7 @@ const ar = {
       journal: 'سجل المشرفين',
       noJournal: 'لا توجد إجراءات بعد.',
       sqlEditor: 'محرّر SQL',
+      system: 'النظام',
       more: 'عرض المزيد',
       actions: {
         code_created: 'ولّد الكود رقم {n}: {target}',
@@ -2682,6 +2684,7 @@ const ar = {
         pharmacy_exported: 'صدّر نسخة من: {target}',
         pharmacy_deleted: 'حذف الصيدلية نهائياً: {target}',
         account_deleted: 'حذف الحساب: {target}',
+        login_locked: 'قفل الدخول {n} دقيقة: {target}',
       },
     },
     registry: {
