@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { authErrorMessage } from '../auth/errors'
+import { useLoginLock } from '../auth/useLoginLock'
 import { Alert, Form, PasswordField, TextField } from '../components/Form'
 import { Button } from '../components/ui/Button'
 import { signIn, verifyTotpCode } from '../data'
@@ -14,6 +15,8 @@ export function AdminLogin() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
+  const lock = useLoginLock()
+
   const submit = async (event: FormEvent) => {
     event.preventDefault()
     setBusy(true)
@@ -21,8 +24,9 @@ export function AdminLogin() {
     try {
       await signIn(email.trim(), password) // the shell then asks the server who this is
     } catch (e) {
-      setError(authErrorMessage(e, t))
       setBusy(false)
+      if (lock.start(e)) return
+      setError(authErrorMessage(e, t))
     }
   }
 
@@ -30,10 +34,11 @@ export function AdminLogin() {
     <AuthCard title={t.admin.gate.loginTitle}>
       <Form onSubmit={submit} className="flex flex-col gap-3.5" aria-label={t.admin.gate.loginTitle}>
         <p className="text-sm text-slate">{t.admin.gate.loginLead}</p>
+        {lock.message && <Alert kind="error">{lock.message}</Alert>}
         {error && <Alert kind="error">{error}</Alert>}
         <TextField label={t.auth.email} type="email" dir="ltr" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
         <PasswordField label={t.auth.password} autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
-        <Button type="submit" size="lg" fullWidth loading={busy}>
+        <Button type="submit" size="lg" fullWidth loading={busy} disabled={lock.locked}>
           {busy ? t.auth.loggingIn : t.auth.loginSubmit}
         </Button>
       </Form>
